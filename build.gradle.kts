@@ -19,11 +19,9 @@ allprojects {
 subprojects {
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
-        // Fail a stuck test instead of leaving CI running for an hour. The
-        // Showdown battle tests boot GraalJS and can take minutes on a cold
-        // runner; 15 minutes leaves room for that while still exposing a hang.
+        // Fail a stuck test instead of leaving CI running for an hour.
         systemProperty("junit.jupiter.execution.timeout.default", "180 s")
-        timeout.set(Duration.ofMinutes(15))
+        timeout.set(Duration.ofMinutes(8))
         testLogging {
             events("started", "passed", "failed", "skipped")
             exceptionFormat = TestExceptionFormat.FULL

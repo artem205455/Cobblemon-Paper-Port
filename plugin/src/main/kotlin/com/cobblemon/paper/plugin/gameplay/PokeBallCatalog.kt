@@ -3,7 +3,6 @@ package com.cobblemon.paper.plugin.gameplay
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.pokemon.Pokemon
 import com.cobblemon.paper.engine.stats.Stats
-import com.cobblemon.paper.engine.types.ElementalType
 import java.util.Locale
 import kotlin.math.min
 
@@ -101,8 +100,7 @@ object PokeBallCatalog {
         add("moon_ball") { 1F }
         add("net_ball") { context ->
             val matches = context.target.form.types.any { type ->
-                val elemental = ElementalType.fromIdentifier(type)
-                elemental == ElementalType.WATER || elemental == ElementalType.BUG
+                type.path == "water" || type.path == "bug"
             }
             if (matches) 3.5F else 1F
         }

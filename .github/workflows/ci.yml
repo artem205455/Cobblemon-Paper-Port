@@ -105,6 +105,8 @@ jobs:
           if [ "$status" -ne 0 ]; then
             echo "===== Last 25 lines of Gradle log ====="
             tail -25 /tmp/gradle-build.log || true
+            echo "===== Last test events ====="
+            grep -E '(STARTED|PASSED|FAILED|SKIPPED)$' /tmp/gradle-build.log | tail -20 | sed 's/^/::error title=Test event::/' || true
             echo "===== Kotlin diagnostics ====="
             grep -nE '^e: |^w: |What went wrong|Execution failed|> Task .* FAILED' /tmp/gradle-build.log | tail -120 || true
             echo "===== JUnit failures ====="
