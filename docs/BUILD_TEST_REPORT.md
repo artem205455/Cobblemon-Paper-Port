@@ -6,10 +6,11 @@
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50046557985
-- Коммит проверки: `fe1458fb229888559c25c70cb0c96b15babc5aed`
-- Job: `Build, test and verify JAR` (`154282096640`)
-- Результат: **success**, 1m 56s, run attempt 1
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50047822863
+- Коммит проверки: `889a88377385068b16200bae3f55435a57c1565f`
+- Job: `Build, test and verify JAR` (`154286324965`)
+- Результат: **success**, run attempt 1 (сборка/тесты, Shadow JAR и Paper
+  runtime smoke test)
 
 Локально на телефоне нет shell/JDK/Docker, поэтому проверка выполнялась
 в CI на Ubuntu runner с JDK 21 и Docker. Артефакты CI намеренно не
@@ -46,7 +47,28 @@ bash ./gradlew clean build --console=plain
 Результат: **BUILD SUCCESSFUL**. Все модули `engine`, `storage-mysql`,
 `plugin` скомпилированы; Shadow JAR собран. Docker-контейнер MySQL 8.4
 поднялся, Testcontainers-тесты выполнились, включая реальные
-Showdown-бои в GraalJS.
+Showdown-бои в GraalJS. На этом запуске Gradle использовал cache для
+build-шага, после чего отдельно прошли verify-test-results, verify-jar и
+Paper runtime smoke test.
+
+## Paper runtime smoke test
+
+`scripts/paper-smoke.py` реально выполнен в CI после проверки JAR:
+
+- скачан `paper-1.21.11-133.jar` (Paper 1.21.11 build 133);
+- поднят MySQL 8.4 в Docker (`cobblemon-smoke-mysql`, порт 3307) с базой
+  `cobblemon` и пользователем `cobblemon`;
+- Shadow JAR `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar` скопирован
+  в `plugins/`, создан `eula.txt` и `server.properties` (flat world,
+  offline mode, без NPC/животных/монстров);
+- сервер запущен на JDK 21 с `COBBLEMON_DB_*` переменными;
+- в логе подтверждены `Done (` (сервер поднялся), `Showdown ready:`
+  (плагин загрузил GraalJS/Showdown и данные), после чего в консоль
+  отправлена команда `/pokemon reload`, проверено `Configuration reloaded.`;
+- отправлен `/stop`, сервер штатно завершился; контейнер MySQL удалён.
+
+Результат smoke test: **PASSED** (шаг занял ~55 секунд). Артефакты при
+этом не загружались и не публиковались.
 
 ## Результаты тестов
 
@@ -129,15 +151,14 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   shutdown repository/session, Showdown `-anim` branch, unclosed comments
   и JSON helpers.
 
-## Что ещё не проверено на реальном Paper 1.21.11
+## Что ещё не проверено в игровом клиенте/мире
 
-- Запуск плагина на настоящем Paper-сервере 1.21.11 (в CI проверены
-  сборка, тесты и Shadow JAR, но не Paper runtime).
 - Реальное открытие GUI игроком (Party/PC/бой/Pokédex), клики, shift-click
-  и сохранение через Paper-планировщик.
-- Регистрация и выполнение Brigadier-команд с permissions на Paper.
-- Реальный runtime Shadow JAR (relocation, JDBC-драйвер, SLF4J от сервера,
-  GraalJS libraries из `plugin.yml`).
-- Отсутствие утечек потоков/соединений при остановке плагина.
+  и сохранение через Paper-планировщик на живом клиенте (smoke test
+  проверяет только запуск сервера, плагин, MySQL, Showdown и reload).
+- Спавн wild-сущностей и захват в живом мире с игроком, работа
+  `/battle`/`/pokedex`/`/cobblemon` из клиента.
 - Визуальный слой/resource pack и остальные внебоевые/мировые системы
   (см. `FINAL_PORT_STATUS.md`).
+- Отсутствие утечек потоков/соединений при длительной работе сервера
+  (проверен только запуск/reload/остановка).
