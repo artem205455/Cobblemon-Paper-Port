@@ -63,7 +63,18 @@ jobs:
 
       - name: Build all modules and run unit/integration tests
         working-directory: cobblemon-paper
-        run: bash ./gradlew clean build --console=plain --stacktrace
+        run: |
+          set +e
+          bash ./gradlew clean build --console=plain --stacktrace > /tmp/gradle-build.log 2>&1
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "===== Gradle errors ====="
+            grep -nE '(^e: |^w: |FAILURE:|What went wrong|Execution failed|> Task .* FAILED|Compilation error|Could not resolve|error: )' /tmp/gradle-build.log | tail -250 || true
+            echo "===== Last 150 lines of Gradle log ====="
+            tail -150 /tmp/gradle-build.log || true
+            exit "$status"
+          fi
+          tail -80 /tmp/gradle-build.log
 
       - name: Verify mandatory tests actually executed
         working-directory: cobblemon-paper
