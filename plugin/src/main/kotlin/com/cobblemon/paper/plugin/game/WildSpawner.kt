@@ -69,6 +69,31 @@ class WildSpawner(
         player.world.getNearbyEntities(player.location, radius.toDouble(), 32.0, radius.toDouble())
             .count { it is ArmorStand && game.readWildPokemon(it) != null }
 
+    /** Spawns one wild Pokémon at an exact location, used by fishing and commands. */
+    fun spawnAt(
+        species: com.cobblemon.paper.engine.pokemon.Species,
+        level: Int,
+        location: Location,
+        random: Random = Random.Default,
+    ): Boolean {
+        val form = species.standardForm
+        val moves = MoveSetBuilder.build(form.moves, level, Moves::getByName)
+        val pokemon = PokemonFactory.create(
+            species = species,
+            level = level,
+            form = form,
+            moves = moves,
+            random = random,
+        )
+        com.cobblemon.paper.engine.battles.BattleMoveSetPreparer.ensureMoves(pokemon)
+        val world = location.world ?: return false
+        val stand = world.spawn(location, ArmorStand::class.java)
+        configureStand(stand)
+        game.registerWildEntity(pokemon.uuid, stand.uniqueId)
+        game.writeWildPayload(stand, pokemon)
+        return true
+    }
+
     private fun spawnOne(
         player: org.bukkit.entity.Player,
         radius: Int,

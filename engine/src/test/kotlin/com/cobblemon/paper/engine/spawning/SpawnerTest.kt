@@ -33,6 +33,9 @@ class SpawnerTest {
         isRaining: Boolean = false,
         isThundering: Boolean = false,
         isPokeSnack: Boolean = false,
+        isFishing: Boolean = false,
+        canSeeSky: Boolean = true,
+        lureLevel: Int = 0,
     ) = SpawnContext(
         positionType = positionType,
         biomeMatches = biomeMatches,
@@ -45,6 +48,9 @@ class SpawnerTest {
         isRaining = isRaining,
         isThundering = isThundering,
         isPokeSnack = isPokeSnack,
+        isFishing = isFishing,
+        canSeeSky = canSeeSky,
+        lureLevel = lureLevel,
     )
 
     @Test
@@ -143,6 +149,36 @@ class SpawnerTest {
             SpawnSelector.choose(rareOnly, context(), Random(1)),
             "A spawn whose bucket has no configured weight must not be selected",
         )
+    }
+
+    @Test
+    fun `fishing spawns keep lure level sky and multiplier conditions`() {
+        assertTrue(registry.parseErrors.isEmpty(), "Unexpected spawn parse errors: ${registry.parseErrors.take(5)}")
+        assertEquals(0, registry.unhandledConditionKeys.size, "Unhandled condition keys: ${registry.unhandledConditionKeys}")
+        val krabby3 = registry.entries.firstOrNull { it.id == "krabby-3" }
+        assertNotNull(krabby3, "krabby-3 fishing spawn must load")
+        assertEquals("fishing", krabby3!!.positionType)
+        assertEquals(1, krabby3.weightMultipliers.size)
+        assertEquals(0.6, krabby3.weightMultipliers.single().multiplier, 0.0001)
+        assertTrue(registry.entries.any { it.positionType == "seafloor" })
+
+        val sunny = context(
+            positionType = "fishing",
+            biomeMatches = { it == "#cobblemon:is_coast" },
+            isFishing = true,
+            canSeeSky = true,
+            lureLevel = 1,
+        )
+        assertTrue(SpawnSelector.conditionsMatch(krabby3, registry, sunny))
+        assertEquals(90.0 * 0.6, krabby3.effectiveWeight(sunny), 0.001)
+        assertEquals(90.0, krabby3.effectiveWeight(sunny.copy(lureLevel = 2)), 0.001)
+        assertFalse(SpawnSelector.conditionsMatch(krabby3, registry, sunny.copy(canSeeSky = false)))
+
+        val krabby4 = registry.entries.first { it.id == "krabby-4" }
+        val dark = sunny.copy(canSeeSky = false, skyLight = 10)
+        assertTrue(SpawnSelector.conditionsMatch(krabby4, registry, dark))
+        assertFalse(SpawnSelector.conditionsMatch(krabby4, registry, sunny))
+        assertFalse(SpawnSelector.conditionsMatch(krabby3, registry, dark))
     }
 
     @Test

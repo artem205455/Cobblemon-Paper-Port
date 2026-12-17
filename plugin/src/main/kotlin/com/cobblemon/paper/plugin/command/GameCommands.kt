@@ -2,9 +2,11 @@ package com.cobblemon.paper.plugin.command
 
 import com.cobblemon.paper.engine.battles.BattleManager
 import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.fishing.Fishing
 import com.cobblemon.paper.engine.items.GameItems
 import com.cobblemon.paper.engine.moves.toShowdownId
 import com.cobblemon.paper.engine.pokemon.Pokemon
+import com.cobblemon.paper.engine.spawning.SpawnContext
 import com.cobblemon.paper.engine.storage.StoreType
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
 import com.cobblemon.paper.plugin.game.GameItemStacks
@@ -541,6 +543,20 @@ object GameCommands {
                     }
             )
             .then(
+                Commands.literal("fish")
+                    .executes { context -> fishCommand(plugin, context, 0) }
+                    .then(
+                        Commands.argument("lure", IntegerArgumentType.integer(0, 5))
+                            .executes { context ->
+                                fishCommand(
+                                    plugin,
+                                    context,
+                                    IntegerArgumentType.getInteger(context, "lure"),
+                                )
+                            }
+                    )
+            )
+            .then(
                 Commands.literal("givegameitem")
                     .requires { it.sender.hasPermission(Permissions.COMMAND_ADMIN) }
                     .then(
@@ -809,6 +825,75 @@ object GameCommands {
         }
         save(plugin, session)
         player.sendMessage(Component.text(outcome.message, NamedTextColor.GREEN))
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun fishCommand(
+        plugin: CobblemonPaperPlugin,
+        context: com.mojang.brigadier.context.CommandContext<CommandSourceStack>,
+        lureLevel: Int,
+    ): Int {
+        val player = context.source.sender as? Player ?: return 0
+        val game = plugin.games ?: return unavailable(player)
+        val held = GameItemStacks.identify(plugin, player.inventory.itemInMainHand)
+        val rod = held?.let { GameItems.pokeRods.get(it) }
+        if (rod == null) {
+            player.sendMessage(Component.text("Hold a Poké Rod in your main hand.", NamedTextColor.RED))
+            return 0
+        }
+        val world = player.world
+        val origin = if (player.isInWater) {
+            player.location.clone()
+        } else {
+            player.location.clone().add(player.location.direction.clone().setY(0.0).normalize().multiply(3.0))
+        }
+        val block = origin.block
+        val surfaceY = world.getHighestBlockYAt(origin.blockX, origin.blockZ)
+        val base = SpawnContext(
+            positionType = "fishing",
+            biomeMatches = { spec -> game.matchesBiome(world.getBiome(origin), spec) },
+            baseBlockMatches = { spec -> game.blockMatches(block.type, spec) },
+            nearbyBlockMatches = { spec -> game.blockMatches(block.type, spec) },
+            structureMatches = { spec -> game.structureMatches(world, origin, spec) },
+            skyLight = block.lightFromSky.toInt(),
+            blockLight = block.lightFromBlocks.toInt(),
+            y = origin.blockY,
+            depth = (world.seaLevel - origin.blockY).coerceAtLeast(0),
+            timeOfDay = (world.time % 24000).toInt(),
+            isRaining = world.hasStorm(),
+            isThundering = world.isThundering(),
+            isPokeSnack = false,
+            isFishing = true,
+            dimension = game.dimensionOf(world),
+            canSeeSky = surfaceY <= origin.blockY,
+            lureLevel = lureLevel,
+            fluidMatches = { spec ->
+                val id = toShowdownId(spec)
+                when {
+                    id.contains("water") -> block.type == Material.WATER || player.isInWater
+                    id.contains("lava") -> block.type == Material.LAVA
+                    else -> false
+                }
+            },
+        )
+        val pick = Fishing.choose(game.spawnRegistry, base, lureLevel)
+        if (pick == null) {
+            player.sendMessage(Component.text("No Pokémon are biting here.", NamedTextColor.YELLOW))
+            return 0
+        }
+        val species = game.species.get(pick.entry.species) ?: return 0
+        val spawnLocation = origin.clone().apply {
+            x = blockX + 0.5
+            z = blockZ + 0.5
+        }
+        if (!game.spawnWildAt(species, pick.level, spawnLocation)) {
+            player.sendMessage(Component.text("The Pokémon could not be spawned here.", NamedTextColor.RED))
+            return 0
+        }
+        player.sendMessage(Component.text(
+            "Something is biting! ${species.name} Lv.${pick.level} appeared (${rod.id.path}, lure $lureLevel).",
+            NamedTextColor.AQUA,
+        ))
         return Command.SINGLE_SUCCESS
     }
 

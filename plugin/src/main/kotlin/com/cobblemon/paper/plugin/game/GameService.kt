@@ -167,6 +167,14 @@ class GameService private constructor(
     // Battle entry points
     // ---------------------------------------------------------------------
 
+    /** Spawns a wild Pokémon entity at [location]; used by fishing and commands. */
+    fun spawnWildAt(
+        species: com.cobblemon.paper.engine.pokemon.Species,
+        level: Int,
+        location: Location,
+        random: Random = Random.Default,
+    ): Boolean = spawner.spawnAt(species, level, location, random)
+
     fun startWildBattle(player: Player, wild: Pokemon, entity: Entity?): PokemonBattle? {
         if (!isBattleReady) return null
         val session = requireSession(player) ?: return null

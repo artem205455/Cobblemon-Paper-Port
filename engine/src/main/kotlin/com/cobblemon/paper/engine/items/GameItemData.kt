@@ -150,6 +150,58 @@ class BerryRegistry(private val byId: Map<Identifier, BerryDefinition>) {
     }
 }
 
+data class PokeRod(
+    val id: Identifier,
+    val pokeBallId: Identifier,
+    val lineColor: String,
+)
+
+class PokeRodRegistry(private val byId: Map<Identifier, PokeRod>) {
+    private val byPath = byId.values.associateBy { it.id.path.lowercase(Locale.ROOT) }
+    private val byShowdown = byId.values.associateBy { toShowdownId(it.id.path) }
+
+    val size: Int get() = byId.size
+
+    fun get(id: Identifier): PokeRod? = byId[id]
+
+    fun get(id: String): PokeRod? {
+        Identifier.tryParse(id)?.let { byId[it] }?.let { return it }
+        val normalized = toShowdownId(id)
+        return byShowdown[normalized] ?: byPath[normalized]
+    }
+
+    fun all(): Collection<PokeRod> = byId.values
+
+    companion object {
+        private const val INDEX_PATH = "META-INF/cobblemon/paper/poke-rod-files.txt"
+        private const val RESOURCE_ROOT = "data/cobblemon/pokerods/"
+
+        fun loadFromClasspath(): PokeRodRegistry {
+            val loader = PokeRodRegistry::class.java.classLoader
+            val index = loader.getResourceAsStream(INDEX_PATH)
+                ?: error("Missing generated Poké Rod index $INDEX_PATH. Run the Gradle build first.")
+            val paths = index.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                lines.filter { it.isNotBlank() }.toList()
+            }
+            val map = linkedMapOf<Identifier, PokeRod>()
+            paths.forEach { path ->
+                val resource = loader.getResourceAsStream(RESOURCE_ROOT + path)
+                    ?: error("Missing Poké Rod resource $RESOURCE_ROOT$path")
+                resource.bufferedReader(Charsets.UTF_8).use { reader ->
+                    val json = JsonParser.parseReader(reader).asJsonObject
+                    val fileName = path.substringAfterLast('/').removeSuffix(".json")
+                    val id = Identifier.cobblemon(fileName)
+                    val ball = json.string("pokeBallId")?.let { Identifier.parse(it, Identifier.COBBLEMON_NAMESPACE) }
+                        ?: Identifier.cobblemon("poke_ball")
+                    val color = json.string("lineColor") ?: "#000000"
+                    map[id] = PokeRod(id, ball, color)
+                }
+            }
+            return PokeRodRegistry(map)
+        }
+    }
+}
+
 data class FossilDefinition(
     val id: Identifier,
     val result: Identifier,

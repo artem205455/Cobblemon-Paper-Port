@@ -61,12 +61,14 @@ object GameItems {
     val tms: TmRegistry by lazy { TmRegistry.loadFromClasspath() }
     val berries: BerryRegistry by lazy { BerryRegistry.loadFromClasspath() }
     val fossils: FossilRegistry by lazy { FossilRegistry.loadFromClasspath() }
+    val pokeRods: PokeRodRegistry by lazy { PokeRodRegistry.loadFromClasspath() }
 
     /** Forces all original item data registries to load off the main thread. */
     fun preload() {
         tms
         berries
         fossils
+        pokeRods
     }
 
     private val GLASS_BOTTLE = Identifier.cobblemon("glass_bottle")
@@ -383,6 +385,7 @@ object GameItems {
         val id = toShowdownId(trimmed)
         if (id.isEmpty()) return false
         if (berries.get(id) != null) return true
+        if (pokeRods.get(id) != null) return true
         if (fossils.get(id) != null || fossils.forItem(id).isNotEmpty()) return true
         if (POTION_HEALS.containsKey(id) || STATUS_CURES.containsKey(id) || REMEDY_HEALS.containsKey(id)) return true
         if (id in setOf(

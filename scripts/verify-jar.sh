@@ -43,6 +43,7 @@ require_entry "META-INF/cobblemon/paper/spawn-preset-files.txt"
 require_entry "META-INF/cobblemon/paper/tm-files.txt"
 require_entry "META-INF/cobblemon/paper/berry-files.txt"
 require_entry "META-INF/cobblemon/paper/fossil-files.txt"
+require_entry "META-INF/cobblemon/paper/poke-rod-files.txt"
 require_entry "META-INF/cobblemon/paper/mechanics-files.txt"
 require_entry "META-INF/cobblemon/paper/tag-files.txt"
 require_entry "data/cobblemon/species/generation1/pikachu.json"
@@ -54,6 +55,7 @@ require_entry "data/cobblemon/spawning/best-spawner-config.json"
 require_entry "data/cobblemon/tms/thunderbolt.json"
 require_entry "data/cobblemon/berries/cheri_berry.json"
 require_entry "data/cobblemon/fossils/omanyte.json"
+require_entry "data/cobblemon/pokerods/poke_rod.json"
 require_entry "data/cobblemon/mechanics/potions.json"
 require_entry "data/cobblemon/tags/worldgen/biome/is_jungle.json"
 require_entry "data/cobblemon/showdown.zip"
@@ -89,6 +91,7 @@ tag_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/tag-files.txt | grep -c '\
 tm_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/tm-files.txt | grep -c '\.json$' || true)"
 berry_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/berry-files.txt | grep -c '\.json$' || true)"
 fossil_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/fossil-files.txt | grep -c '\.json$' || true)"
+rod_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/poke-rod-files.txt | grep -c '\.json$' || true)"
 mechanics_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/mechanics-files.txt | grep -c '\.json$' || true)"
 if [ "$dex_count" -lt 10 ]; then
   echo "ERROR: expected at least 10 dex files, found $dex_count" >&2
@@ -122,6 +125,10 @@ if [ "$fossil_count" -lt 15 ]; then
   echo "ERROR: expected at least 15 fossil files, found $fossil_count" >&2
   exit 1
 fi
+if [ "$rod_count" -lt 48 ]; then
+  echo "ERROR: expected at least 48 poké rod files, found $rod_count" >&2
+  exit 1
+fi
 if [ "$mechanics_count" -lt 5 ]; then
   echo "ERROR: expected at least 5 mechanics files, found $mechanics_count" >&2
   exit 1
@@ -142,4 +149,4 @@ if ! unzip -p "$JAR" META-INF/services/java.sql.Driver | grep -qx "com.cobblemon
   exit 1
 fi
 
-echo "Shadow JAR verification passed: $JAR ($species_count species JSON files, $dex_count dexes, $dex_entry_count dex entries, $spawn_pool_count spawn pools, $tag_count tags, $tm_count TMs, $berry_count berries, $fossil_count fossils, $showdown_bytes-byte showdown.zip)"
+echo "Shadow JAR verification passed: $JAR ($species_count species JSON files, $dex_count dexes, $dex_entry_count dex entries, $spawn_pool_count spawn pools, $tag_count tags, $tm_count TMs, $berry_count berries, $fossil_count fossils, $rod_count poké rods, $showdown_bytes-byte showdown.zip)"

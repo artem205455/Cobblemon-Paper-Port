@@ -47,6 +47,7 @@ val copiedDataDirectories = listOf(
     "tms" to "data/cobblemon/tms",
     "berries" to "data/cobblemon/berries",
     "fossils" to "data/cobblemon/fossils",
+    "pokerods" to "data/cobblemon/pokerods",
     "mechanics" to "data/cobblemon/mechanics",
     "tags" to "data/cobblemon/tags",
 )
@@ -143,6 +144,7 @@ val generateGameDataIndexes = registerIndexTask(
         "tms" to "tm-files.txt",
         "berries" to "berry-files.txt",
         "fossils" to "fossil-files.txt",
+        "pokerods" to "poke-rod-files.txt",
         "mechanics" to "mechanics-files.txt",
         "tags" to "tag-files.txt",
     ),

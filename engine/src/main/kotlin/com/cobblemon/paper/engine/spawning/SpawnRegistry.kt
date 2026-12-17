@@ -161,15 +161,7 @@ class SpawnRegistry private constructor(
             val anticondition = SpawnCondition.parse(
                 json.get("anticondition")?.takeIf { it.isJsonObject }?.asJsonObject
             )
-            val multipliers = json.get("weightMultipliers")?.takeIf { it.isJsonArray }?.asJsonArray
-                ?.mapNotNull { element ->
-                    if (!element.isJsonObject) return@mapNotNull null
-                    val multiplier = element.asJsonObject
-                    val amount = multiplier.double("multiplier") ?: return@mapNotNull null
-                    val conditionJson = multiplier.get("condition")?.takeIf { it.isJsonObject }?.asJsonObject
-                        ?: return@mapNotNull null
-                    SpawnWeightMultiplier(amount, SpawnCondition.parse(conditionJson) ?: return@mapNotNull null)
-                } ?: emptyList()
+            val multipliers = parseWeightMultipliers(json)
             return SpawnPoolEntry(
                 id = id,
                 species = species,
@@ -184,6 +176,30 @@ class SpawnRegistry private constructor(
                 anticondition = anticondition,
                 weightMultipliers = multipliers,
             )
+        }
+
+        private fun parseWeightMultipliers(json: JsonObject): List<SpawnWeightMultiplier> {
+            val result = mutableListOf<SpawnWeightMultiplier>()
+            fun add(multiplier: JsonObject) {
+                val amount = multiplier.double("multiplier") ?: return
+                val conditionJson = multiplier.get("condition")
+                    ?.takeIf { it.isJsonObject }?.asJsonObject ?: return
+                val condition = SpawnCondition.parse(conditionJson) ?: return
+                result.add(SpawnWeightMultiplier(amount, condition))
+            }
+            json.get("weightMultipliers")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { element ->
+                if (element.isJsonObject) add(element.asJsonObject)
+            }
+            json.get("weightMultiplier")?.let { element ->
+                if (element.isJsonObject) {
+                    add(element.asJsonObject)
+                } else if (element.isJsonArray) {
+                    element.asJsonArray.forEach { item ->
+                        if (item.isJsonObject) add(item.asJsonObject)
+                    }
+                }
+            }
+            return result
         }
 
         private fun parseLevel(text: String, id: String): Pair<Int, Int> {

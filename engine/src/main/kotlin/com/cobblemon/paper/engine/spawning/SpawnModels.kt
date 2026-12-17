@@ -29,6 +29,10 @@ data class SpawnCondition(
     val maxY: Int? = null,
     val minDepth: Int? = null,
     val maxDepth: Int? = null,
+    val fluid: String? = null,
+    val canSeeSky: Boolean? = null,
+    val minLureLevel: Int? = null,
+    val maxLureLevel: Int? = null,
     val neededBaseBlocks: List<String> = emptyList(),
     val neededNearbyBlocks: List<String> = emptyList(),
     val dimensions: List<String> = emptyList(),
@@ -40,6 +44,7 @@ data class SpawnCondition(
         get() = biomes.isEmpty() && timeRange == null && isRaining == null && isThundering == null &&
             isPokeSnack == null && minSkyLight == null && maxSkyLight == null && minLight == null &&
             maxLight == null && minY == null && maxY == null && minDepth == null && maxDepth == null &&
+            fluid == null && canSeeSky == null && minLureLevel == null && maxLureLevel == null &&
             neededBaseBlocks.isEmpty() && neededNearbyBlocks.isEmpty() && dimensions.isEmpty() &&
             structures.isEmpty()
 
@@ -57,6 +62,10 @@ data class SpawnCondition(
         if (maxY != null && context.y > maxY) return false
         if (minDepth != null && context.depth < minDepth) return false
         if (maxDepth != null && context.depth > maxDepth) return false
+        if (fluid != null && !context.fluidMatches(fluid)) return false
+        if (canSeeSky != null && context.canSeeSky != canSeeSky) return false
+        if (minLureLevel != null && context.lureLevel < minLureLevel) return false
+        if (maxLureLevel != null && context.lureLevel > maxLureLevel) return false
         if (neededBaseBlocks.isNotEmpty() && neededBaseBlocks.none(context.baseBlockMatches)) return false
         if (neededNearbyBlocks.isNotEmpty() && neededNearbyBlocks.none(context.nearbyBlockMatches)) return false
         if (dimensions.isNotEmpty()) {
@@ -73,7 +82,8 @@ data class SpawnCondition(
         private val handled = setOf(
             "biomes", "timeRange", "isRaining", "isThundering", "isPokeSnack",
             "minSkyLight", "maxSkyLight", "minLight", "maxLight", "minY", "maxY",
-            "minDepth", "maxDepth", "neededBaseBlocks", "neededNearbyBlocks",
+            "minDepth", "maxDepth", "fluid", "canSeeSky", "minLureLevel", "maxLureLevel",
+            "neededBaseBlocks", "neededNearbyBlocks",
             "dimensions", "structures",
         )
 
@@ -93,6 +103,10 @@ data class SpawnCondition(
                 maxY = json.int("maxY"),
                 minDepth = json.int("minDepth"),
                 maxDepth = json.int("maxDepth"),
+                fluid = json.string("fluid"),
+                canSeeSky = json.bool("canSeeSky"),
+                minLureLevel = json.int("minLureLevel"),
+                maxLureLevel = json.int("maxLureLevel"),
                 neededBaseBlocks = json.stringArray("neededBaseBlocks"),
                 neededNearbyBlocks = json.stringArray("neededNearbyBlocks"),
                 dimensions = json.stringArray("dimensions"),
@@ -138,7 +152,7 @@ data class SpawnPoolEntry(
     }
 
     companion object {
-        val POSITION_TYPES = setOf("grounded", "submerged", "surface")
+        val POSITION_TYPES = setOf("grounded", "submerged", "surface", "fishing", "seafloor")
     }
 }
 
@@ -160,6 +174,9 @@ data class SpawnContext(
     val isPokeSnack: Boolean = false,
     val isFishing: Boolean = false,
     val dimension: Identifier? = null,
+    val canSeeSky: Boolean = true,
+    val lureLevel: Int = 0,
+    val fluidMatches: (String) -> Boolean = { false },
 )
 
 /** A spawn chosen by [SpawnSelector]. The caller resolves the form on the species. */

@@ -2,9 +2,13 @@ package com.cobblemon.paper.engine.items
 
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.data.SpeciesRegistry
+import com.cobblemon.paper.engine.fishing.Fishing
 import com.cobblemon.paper.engine.pokemon.MoveSlot
 import com.cobblemon.paper.engine.pokemon.Pokemon
 import com.cobblemon.paper.engine.pokemon.PokemonFactory
+import com.cobblemon.paper.engine.spawning.SpawnContext
+import com.cobblemon.paper.engine.spawning.SpawnRegistry
+import com.cobblemon.paper.engine.spawning.SpawnSelector
 import com.cobblemon.paper.engine.stats.Natures
 import com.cobblemon.paper.engine.stats.Stats
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -200,11 +204,11 @@ class GameItemsTest {
         assertEquals(1, omanyte.pokemon.level)
 
         val dracovish = GameItems.reviveFossil(
-            listOf("fish_fossil", "drake_fossil"),
+            listOf("fossilized_fish", "fossilized_drake"),
             registry,
             Random(3),
         )
-        assertNotNull(dracovish, "Fish and Drake Fossils must revive Dracovish")
+        assertNotNull(dracovish, "Fossilized Fish and Drake must revive Dracovish")
         assertEquals("dracovish", dracovish!!.pokemon.species.id.path)
 
         assertNull(GameItems.reviveFossil(listOf("helix_fossil", "dome_fossil"), registry, Random(3)))
@@ -222,5 +226,47 @@ class GameItemsTest {
         assertFalse(GameItems.useTechnicalMachine(pikachu, "not_a_move").applied)
         val apple = GameItems.useItem("potion", pokemon("pikachu", 20).apply { currentHealth = maxHealth })
         assertFalse(apple.applied)
+    }
+
+    @Test
+    fun `poke rods load and fishing selects only fishing spawns`() {
+        assertEquals(48, GameItems.pokeRods.size)
+        val rod = GameItems.pokeRods.get("poke_rod")
+        assertNotNull(rod, "poke_rod must load")
+        assertEquals("cobblemon:poke_ball", rod!!.pokeBallId.toString())
+        assertEquals("#282828", rod.lineColor)
+        val ancientRod = GameItems.pokeRods.get("ancient_poke_rod")
+        assertNotNull(ancientRod)
+        assertEquals("cobblemon:ancient_poke_ball", ancientRod!!.pokeBallId.toString())
+        assertTrue(GameItems.isKnownItem("poke_rod"))
+
+        val spawns = SpawnRegistry.loadFromClasspath()
+        val base = SpawnContext(
+            positionType = "fishing",
+            biomeMatches = { it == "#cobblemon:is_coast" },
+            baseBlockMatches = { false },
+            nearbyBlockMatches = { false },
+            skyLight = 15,
+            blockLight = 0,
+            y = 62,
+            timeOfDay = 6000,
+            isRaining = false,
+            isThundering = false,
+            isFishing = true,
+            canSeeSky = true,
+            lureLevel = 1,
+        )
+        val fishingContext = Fishing.context(base, 1)
+        assertEquals("fishing", fishingContext.positionType)
+        assertTrue(fishingContext.isFishing)
+        assertEquals(1, fishingContext.lureLevel)
+
+        val eligible = SpawnSelector.eligible(spawns, fishingContext)
+        assertTrue(eligible.any { it.entry.id == "krabby-3" })
+        assertTrue(eligible.all { it.entry.positionType == "fishing" })
+        val pick = Fishing.choose(spawns, base, 1, Random(5))
+        assertNotNull(pick, "Fishing on a coast with lure level 1 must pick a spawn")
+        assertEquals("fishing", pick!!.entry.positionType)
+        assertTrue(pick.level in pick.entry.minLevel..pick.entry.maxLevel)
     }
 }
