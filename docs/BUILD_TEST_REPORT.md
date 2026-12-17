@@ -6,9 +6,9 @@
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50047822863
-- Коммит проверки: `889a88377385068b16200bae3f55435a57c1565f`
-- Job: `Build, test and verify JAR` (`154286324965`)
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50049058077
+- Коммит проверки: `53b60234aeddac69952adb4d76205663fc32b80d`
+- Job: `Build, test and verify JAR` (`154290466911`)
 - Результат: **success**, run attempt 1 (сборка/тесты, Shadow JAR и Paper
   runtime smoke test)
 
@@ -77,15 +77,16 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
-| `engine` | 51 | Все прошли |
+| `engine` | 54 | Все прошли |
 | `storage-mysql` | 12 | Все прошли, MySQL 8.4 Testcontainers |
 | `plugin` | 8 | Все прошли |
-| **Итого** | **71** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **74** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
 - `engine`: `StatsTest` (3), `PokemonJsonCodecTest` (8),
-  `PlayerStoresTest` (7), `PokemonProgressTest` (3), `MoveTemplatesTest` (4),
+  `PlayerStoresTest` (7), `PokemonProgressTest` (3),
+  `HeldItemEffectsTest` (3), `MoveTemplatesTest` (4),
   `EvolutionTest` (6), `PokedexTest` (3), `SpawnerTest` (4),
   `TagRegistryTest` (2), `CaptureCalculatorTest` (4), `BattleRequestTest`
   (3), `ShowdownBattleTest` (4, реальный Showdown в GraalJS: загрузка
@@ -141,6 +142,11 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 - Плагин: исправлены ссылки `CaptureResolution` (пакет `battles`) и
   Paper `NamespacedKey.value()`; `PcBoxes.defaults()` возвращает свежий
   экземпляр (mutable revision больше не общий).
+- `HeldItemEffectsTest`: `baseYield` типизирован как `Map<Stat, Int>`
+  (ранее выводился `Map<Stats, Int>` и не компилировался).
+- Добавлены эффекты held item: Everstone, Soothe Bell (x1.5 friendship),
+  Macho Brace (x2 EV yield), Power items (+8 EV к стату); настроечная
+  отправка resource pack по tier (`auto`/`modern`/`via`/`legacy`) при входе.
 - Ранее исправлены: `ExperienceGroup.pow`, `Stats.byKey`,
   `Pokemon.experience`, `StoredStore.get`, MySQL upsert revision,
   Testcontainers 1.21.4 + Docker diagnostics, Hikari JDBC URL,

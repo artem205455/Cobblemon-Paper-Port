@@ -11,13 +11,15 @@ Pokédex-данными, спавн-пулами, тегами, настоящи
 захватом, эволюцией (включая `has_move_type`, `property_range` и
 `attack_defence_ratio`), Pokédex-прогрессом, MySQL-хранилищем (Party/PC,
 `player_pokedex`, `player_data` с 30 PC-боксами по 30 слотов), серверными
-GUI (Party/PC с боксами, бой, Pokédex) и командами Paper. Всё это
-подтверждено зелёным CI (сборка, 71 тест, Shadow JAR, а также smoke-запуск
+GUI (Party/PC с боксами, бой, Pokédex), эффектами held item (Everstone,
+Soothe Bell, Macho Brace, Power items) и командами Paper. Всё это
+подтверждено зелёным CI (сборка, 74 теста, Shadow JAR, а также smoke-запуск
 на реальном Paper 1.21.11 с MySQL 8.4, Showdown и `/pokemon reload`). Это
-всё ещё **не полный автономный порт Cobblemon**: визуальный слой/resource
-pack, NPC, торговля, разведение, рыбалка, riding, полное исполнение
-внебоевых предметов (ягоды, TM, ископаемые, кулинария), часть условий
-спавна и эволюции, а также клиентская проверка GUI и мира не выполнены.
+всё ещё **не полный автономный порт Cobblemon**: собственные ресурсы
+resource pack (модели/текстуры/анимации/крики), NPC, торговля, разведение,
+рыбалка, riding, полное исполнение внебоевых предметов (ягоды, TM,
+ископаемые, кулинария), часть условий спавна и эволюции, а также
+клиентская проверка GUI и мира не выполнены.
 Поэтому условия завершения не считаются выполненными; репозиторий остаётся
 публичным.
 
@@ -25,14 +27,14 @@ pack, NPC, торговля, разведение, рыбалка, riding, по�
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, текущее дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50047822863
-  (job `154286324965`, коммит
-  `889a88377385068b16200bae3f55435a57c1565f`, 71 тест, Shadow JAR и
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50049058077
+  (job `154290466911`, коммит
+  `53b60234aeddac69952adb4d76205663fc32b80d`, 74 теста, Shadow JAR и
   Paper 1.21.11 runtime smoke test — success).
 - Итоговый JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (собран и проверен `scripts/verify-jar.sh`; не загружается как artifact
   и не публикуется в Releases/Packages).
-- Обязательные проверки CI: **71 тест** (engine 51, storage-mysql 12,
+- Обязательные проверки CI: **74 теста** (engine 54, storage-mysql 12,
   plugin 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag индексы, showdown.zip/json,
   relocated Gson/Hikari/MySQL, отсутствие Fabric/Forge/NeoForge/Paper/
@@ -69,8 +71,9 @@ pack, NPC, торговля, разведение, рыбалка, riding, по�
   сигнатуры, числовые `features`, канонический JSON-payload и проверка
   версии/колонок.
 - `Moves`, `MoveTemplate`, `MoveSetBuilder`, `Abilities`, `HeldItems`,
-  `TypeChart` — загрузка из Showdown (`GameDataLoader`) и fallback-сборка
-  наборов приёмов.
+  `HeldItemEffects` — загрузка из Showdown (`GameDataLoader`), fallback-сборка
+  наборов приёмов, Everstone/Soothe Bell, Macho Brace и Power items
+  (удвоение EV yield и +8 EV к стату).
 - `catching/CaptureCalculator` — формула Cobblemon/Gen 9 с бонусами мяча,
   статуса, уровня, сложности, критической ловли и уже пойманного вида.
 - `evolution/Evolution.kt`, `EvolutionService` — разбор и применение
@@ -127,6 +130,9 @@ pack, NPC, торговля, разведение, рыбалка, riding, по�
   правый клик — захват мячом или бой.
 - `PaperBattleListener`/`GameService`: сообщения Showdown игрокам и
   авто-выбор действий, если игрок не использует GUI/команды.
+- `PlayerConnectionListener`: отправка настроенного resource pack по tier
+  (`auto`/`modern`/`via`/`legacy`; `auto` предпочитает ViaVersion, затем
+  modern, затем legacy) при входе игрока; URLs пусты по умолчанию.
 - GUI: серверные инвентари Paper для Party/PC (30 боксов × 30 слотов,
   листание боксов, имена/обои, выбор/перенос/обмен, shift-click между
   Party/PC, summary/heal/evolve), боевой GUI (приёмы, переключение,
@@ -145,17 +151,19 @@ pack, NPC, торговля, разведение, рыбалка, riding, по�
 
 ## 2. Что остаётся незавершённым
 
-- **Визуал**: нет resource pack, моделей/анимаций/криков, Display/
-  Interaction-сущностей, legacy-tier и выбора по ViaVersion; визуальный
-  backend не реализован.
+- **Визуал**: нет собственных ресурсов resource pack (модели/анимации/
+  крики/Display/Interaction-сущности/legacy-tier); настроенная отправка
+  URL пакета по tier реализована, но самих ассетов в репозитории нет;
+  выбора по ViaVersion внутри пакета нет.
 - **Клиент/мир**: нет подключённого игрового клиента и реальной проверки
   GUI (Party/PC/бой/Pokédex), кликов, shift-click, спавна/захвата сущностей
   в живом мире; smoke test проверяет только запуск сервера, плагин, MySQL,
   Showdown и reload. NPC/riding/блоки (PC, healing machine, pasture,
   TMMachine и т.д.) не реализованы.
-- **Внебоевые предметы**: нет полного исполнения ягод, TM, ископаемых,
-  кулинарии, апокорнов/крафта и многих интерактивных предметов; команда
-  `/cobblemon useitem` покрывает только эволюционные предметы.
+- **Внебоевые предметы**: реализованы Everstone, Soothe Bell, Macho Brace и
+  Power items (friendship/EV yield); нет полного исполнения ягод, TM,
+  ископаемых, кулинарии, апокорнов/крафта и многих интерактивных предметов;
+  команда `/cobblemon useitem` покрывает только эволюционные предметы.
 - **Спавн/эволюция**: структуры и часть условий спавна/эволюции не
   интерпретируются (`structureMatches = false`, спавн-выборка только
   surface/submerged, без пещерного Y); часть нестандартных свойств
@@ -175,10 +183,10 @@ pack, NPC, торговля, разведение, рыбалка, riding, по�
   проверка приватности не выполнены.
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50047822863`, коммит
-      `889a883`).
-- [x] Обязательные написанные тесты выполняются и проходят (71 тест).
-- [x] CI успешно завершён (run `50047822863`).
+- [x] Модули компилируются в реальном CI (run `50049058077`, коммит
+      `53b6023`).
+- [x] Обязательные написанные тесты выполняются и проходят (74 теста).
+- [x] CI успешно завершён (run `50049058077`).
 - [x] Shadow JAR собирается и проверяется в CI.
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
 - [x] Реальные Showdown-бои в GraalJS подтверждены тестами CI.

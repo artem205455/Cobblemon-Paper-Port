@@ -13,7 +13,8 @@ features.
   `showdown.zip` / `showdown.json`.
 - **Stats and Pokémon model** — original stat, IV/EV, nature and experience
   formulas; species/form/ability/moves/evolution progress/defeated snapshots
-  and numeric species features; canonical JSON payload codec.
+  and numeric species features; canonical JSON payload codec; held item
+  effects for Everstone, Soothe Bell, Macho Brace and Power items.
 - **Showdown data and battles** — moves, abilities, held items and the type
   chart are loaded from the real Showdown bundle in GraalJS. Real Showdown
   wild battles, capture during battle, fleeing and forfeiting run through a
@@ -40,7 +41,8 @@ features.
 - **Paper plugin** — async startup of Showdown/data/MySQL, Paper scheduling of
   Showdown battles, session load/save on join/quit/shutdown, Party/PC
   storage GUI with 30 boxes of 30 slots, battle GUI, Pokédex GUI, wild
-  spawner, and commands listed below.
+  spawner, configured resource pack tier sending on join, and commands
+  listed below.
 
 ## Commands
 
@@ -128,17 +130,19 @@ verifies the resulting Shadow JAR (relocations, original data resources,
 Showdown archive, no Fabric/Forge/NeoForge classes, no server-provided
 Paper/SLF4J classes). CI does not upload artifacts or create releases.
 
-Latest green run (71 tests, Shadow JAR and Paper 1.21.11 runtime smoke
-test): https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50047822863
+Latest green run (74 tests, Shadow JAR and Paper 1.21.11 runtime smoke
+test): https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50049058077
 
 ## Known remaining work
 
-- Visual tier/resource packs for vanilla clients; no client mod is included.
+- Resource pack assets/models/animations/cries for vanilla clients; no client
+  mod is included. Configured pack URLs (`auto`/`modern`/`via`/`legacy`) are
+  sent to joining players, but the pack itself is not in this repository.
 - Client-side in-game verification of GUI/world interactions (the CI smoke
   test boots Paper 1.21.11, MySQL 8.4, the plugin, Showdown and `/pokemon
   reload`, but no player client is connected).
-- Block/NPC/riding/cooking/fossil/berry/TM mechanics and full out-of-battle
-  item effects.
+- Block/NPC/riding/cooking/fossil/berry/TM mechanics and out-of-battle item
+  effects beyond Everstone/Soothe Bell/Macho Brace/Power items.
 - Some evolution and spawn condition variants that are not interpreted yet are
   reported by the loaders instead of being silently guessed (structures,
   cave spawn Y, custom properties such as Wurmple's `cocoon_species`).
