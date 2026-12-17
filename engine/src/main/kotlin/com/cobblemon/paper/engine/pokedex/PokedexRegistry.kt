@@ -30,7 +30,10 @@ class PokedexRegistry private constructor(
 
     fun entriesFor(species: Identifier): List<DexEntry> = entriesBySpecies[species].orEmpty()
 
-    fun entryFor(species: Identifier): DexEntry? = entriesBySpecies[species]?.firstOrNull()
+    fun entryFor(species: Identifier): DexEntry? =
+        entriesBySpecies[species]?.let { entries ->
+            entries.firstOrNull { it.id == species } ?: entries.firstOrNull()
+        }
 
     fun allEntries(): List<DexEntry> = entriesBySpecies.values.flatten()
 

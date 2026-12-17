@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 
-found = False
+failures = []
 for xml_file in sorted(Path(".").glob("**/build/test-results/test/TEST-*.xml")):
     root = ET.parse(xml_file).getroot()
     suites = list(root) if root.tag == "testsuites" else [root]
@@ -18,16 +18,28 @@ for xml_file in sorted(Path(".").glob("**/build/test-results/test/TEST-*.xml")):
                 node = case.find(tag)
                 if node is None:
                     continue
-                found = True
-                print(f"FAILED: {suite_name} :: {case.attrib.get('name')}")
                 message = node.attrib.get("message", "")
-                if message:
-                    print(f"MESSAGE: {message}")
+                first_line = message.splitlines()[0] if message else ""
                 text = (node.text or "").strip()
-                for line in text.splitlines()[:30]:
-                    print(line)
-                print("-" * 72)
+                failures.append(
+                    (suite_name, case.attrib.get("name"), message, text, first_line)
+                )
 
-if not found:
+if not failures:
     print("No failing test cases found in JUnit XML reports.")
     sys.exit(1)
+
+print(f"===== {len(failures)} failing tests =====")
+for suite_name, case_name, message, _text, first_line in failures:
+    print(f"FAILED: {suite_name} :: {case_name}")
+    if first_line:
+        print(f"MESSAGE: {first_line}")
+print("=" * 72)
+
+for suite_name, case_name, message, text, _first_line in failures:
+    print(f"FAILED: {suite_name} :: {case_name}")
+    if message:
+        print(f"MESSAGE: {message}")
+    for line in text.splitlines()[:30]:
+        print(line)
+    print("-" * 72)
