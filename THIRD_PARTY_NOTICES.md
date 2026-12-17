@@ -40,9 +40,11 @@ workflow builds a Shadow JAR for verification and does not upload or publish it.
 | Shadow Gradle Plugin (`com.gradleup.shadow`) | 9.2.2 | Apache-2.0 | Build tooling; produces the Shadow JAR |
 | GraalVM Polyglot API (`org.graalvm.polyglot:polyglot`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | `compileOnly`; downloaded at runtime by Paper `plugin.yml` `libraries` |
 | GraalJS language (`org.graalvm.js:js-language`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | Showdown JS runtime; Paper library, not bundled in Shadow JAR |
-| Truffle runtime (`org.graalvm.truffle:truffle-runtime`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | Showdown JS runtime; Paper library, not bundled |
+| Truffle API/runtime (`org.graalvm.truffle:truffle-api`, `truffle-runtime`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | Showdown JS runtime; Paper libraries, not bundled |
+| Graal SDK (`org.graalvm.sdk:collections`, `nativeimage`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | GraalJS runtime dependencies; Paper libraries, not bundled |
 | Graal regex (`org.graalvm.regex:regex`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | Showdown JS runtime; Paper library, not bundled |
 | Graal shadowed ICU4J (`org.graalvm.shadowed:icu4j`) | 23.1.2 | UPL-1.0 / Unicode-3.0 (ICU4J) | Showdown JS runtime; Paper library, not bundled |
+| Paper 1.21.11 server JAR (runtime smoke test) | `1.21.11-133` | PaperMC / Mojang EULA | Downloaded only by `scripts/paper-smoke.py` in CI into `/tmp` for the runtime smoke test; not committed, uploaded or redistributed |
 
 ## Showdown runtime bundle
 
