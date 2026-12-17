@@ -11,7 +11,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.request
 
 PAPER_URL = (
     "https://fill-data.papermc.io/v1/objects/"
@@ -80,7 +79,20 @@ def run_server() -> int:
     (WORK_DIR / "plugins").mkdir(parents=True)
     paper_jar = WORK_DIR / "paper.jar"
     log("Downloading Paper 1.21.11 build 133")
-    urllib.request.urlretrieve(PAPER_URL, paper_jar)
+    subprocess.run(
+        [
+            "curl", "-fsSL", "--retry", "3", "--retry-delay", "2",
+            "-A",
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "-o", str(paper_jar), PAPER_URL,
+        ],
+        check=True,
+    )
+    if paper_jar.stat().st_size < 10_000_000:
+        raise RuntimeError(
+            f"Paper download is too small: {paper_jar.stat().st_size} bytes"
+        )
     shutil.copy2(PLUGIN_JAR, WORK_DIR / "plugins" / PLUGIN_JAR.name)
     (WORK_DIR / "eula.txt").write_text("eula=true\n", encoding="utf-8")
     (WORK_DIR / "server.properties").write_text(
