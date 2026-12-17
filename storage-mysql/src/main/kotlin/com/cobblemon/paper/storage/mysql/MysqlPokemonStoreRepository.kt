@@ -199,7 +199,29 @@ class MysqlPokemonStoreRepository private constructor(
             owner = owner,
             party = buildStore(owner, StoreType.PARTY, rows[StoreType.PARTY], slotsByStore, positionsByStore),
             pc = buildStore(owner, StoreType.PC, rows[StoreType.PC], slotsByStore, positionsByStore),
+            pokedexPayload = readPlayerPayload(owner, "pokedex_payload", connection),
+            pcBoxesPayload = readPlayerPayload(owner, "pc_boxes_payload", connection),
         )
+    }
+
+    private fun readPlayerPayload(owner: UUID, column: String, connection: Connection): JsonObject {
+        require(column == "pokedex_payload" || column == "pc_boxes_payload") {
+            "Unsupported player payload column $column"
+        }
+        connection.prepareStatement("SELECT $column FROM players WHERE uuid = ?").use { statement ->
+            statement.setBytes(1, Uuids.toBytes(owner))
+            statement.executeQuery().use { result ->
+                if (!result.next()) return JsonObject()
+                val text = result.getString(column) ?: return JsonObject()
+                if (text.isBlank()) return JsonObject()
+                return try {
+                    val element = JsonParser.parseString(text)
+                    if (element.isJsonObject) element.asJsonObject else JsonObject()
+                } catch (e: JsonParseException) {
+                    throw StorageException("Player $owner has a malformed $column payload", e)
+                }
+            }
+        }
     }
 
     private fun buildStore(
@@ -270,7 +292,13 @@ class MysqlPokemonStoreRepository private constructor(
         stores: StoredPlayerStores,
         playerName: String?,
     ): StoredPlayerStores {
-        ensurePlayer(connection, stores.owner, playerName)
+        ensurePlayer(
+            connection,
+            stores.owner,
+            playerName,
+            stores.pokedexPayload,
+            stores.pcBoxesPayload,
+        )
 
         val storeList = listOf(stores.party, stores.pc)
         // Lock in a deterministic order so two saves cannot deadlock each other.
@@ -381,10 +409,18 @@ class MysqlPokemonStoreRepository private constructor(
         )
     }
 
-    private fun ensurePlayer(connection: Connection, owner: UUID, playerName: String?) {
+    private fun ensurePlayer(
+        connection: Connection,
+        owner: UUID,
+        playerName: String?,
+        pokedexPayload: JsonObject,
+        pcBoxesPayload: JsonObject,
+    ) {
         connection.prepareStatement(UPSERT_PLAYER_SQL).use { statement ->
             statement.setBytes(1, Uuids.toBytes(owner))
             statement.setString(2, playerName)
+            statement.setString(3, GSON.toJson(pokedexPayload))
+            statement.setString(4, GSON.toJson(pcBoxesPayload))
             statement.executeUpdate()
         }
     }
@@ -493,9 +529,11 @@ class MysqlPokemonStoreRepository private constructor(
             "SELECT pokemon_uuid FROM store_slots WHERE store_uuid = ? AND pokemon_uuid IS NOT NULL"
 
         private const val UPSERT_PLAYER_SQL =
-            "INSERT INTO players (uuid, name) VALUES (?, ?) AS new " +
+            "INSERT INTO players (uuid, name, pokedex_payload, pc_boxes_payload) VALUES (?, ?, ?, ?) AS new " +
                 "ON DUPLICATE KEY UPDATE " +
                 "name = COALESCE(new.name, players.name), " +
+                "pokedex_payload = COALESCE(new.pokedex_payload, players.pokedex_payload), " +
+                "pc_boxes_payload = COALESCE(new.pc_boxes_payload, players.pc_boxes_payload), " +
                 "updated_at = CURRENT_TIMESTAMP"
 
         private const val UPSERT_POKEMON_SQL =

@@ -11,6 +11,7 @@ import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.pokemon.Gender
 import com.cobblemon.paper.engine.pokemon.MoveSlot
 import com.cobblemon.paper.engine.pokemon.Pokemon
+import com.cobblemon.paper.engine.pokedex.PokedexProgress
 import com.cobblemon.paper.engine.stats.EVs
 import com.cobblemon.paper.engine.stats.IVs
 import com.cobblemon.paper.engine.stats.Nature
@@ -18,6 +19,7 @@ import com.cobblemon.paper.engine.stats.Natures
 import com.cobblemon.paper.engine.stats.PokemonStats
 import com.cobblemon.paper.engine.stats.Stat
 import com.cobblemon.paper.engine.stats.Stats
+import com.cobblemon.paper.engine.storage.PcBoxes
 import com.cobblemon.paper.engine.storage.PlayerStores
 import com.cobblemon.paper.engine.storage.PokemonStoreSnapshot
 import com.cobblemon.paper.engine.storage.StoredPlayerStores
@@ -252,12 +254,24 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
         owner = stores.owner,
         party = encodeStore(stores.party),
         pc = encodeStore(stores.pc),
+        pokedexPayload = PokedexProgress.encode(stores.pokedex),
+        pcBoxesPayload = PcBoxes.encode(stores.pcBoxes),
     )
 
     fun decodePlayerStores(stores: StoredPlayerStores): PlayerStores = PlayerStores(
         owner = stores.owner,
         party = decodeStore(stores.party),
         pc = decodeStore(stores.pc),
+        pokedex = try {
+            PokedexProgress.decode(stores.owner, stores.pokedexPayload)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("Invalid Pokédex payload for ${stores.owner}: ${e.message}", e)
+        },
+        pcBoxes = try {
+            PcBoxes.decode(stores.pcBoxesPayload)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("Invalid PC box payload for ${stores.owner}: ${e.message}", e)
+        },
     )
 
     private fun encodeStats(stats: PokemonStats): JsonObject = JsonObject().apply {

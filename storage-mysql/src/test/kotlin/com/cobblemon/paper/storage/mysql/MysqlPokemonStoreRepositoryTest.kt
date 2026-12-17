@@ -331,4 +331,30 @@ class MysqlPokemonStoreRepositoryTest {
         assertEquals(1L, loaded.pc.revision)
         assertEquals(initial.party.slots, loaded.party.slots)
     }
+
+    @Test
+    fun `pokedex and pc box payloads round trip with stores`() {
+        val owner = UUID.randomUUID()
+        val pokedexPayload = JsonObject().apply { addProperty("records", "cobblemon:pikachu") }
+        val boxesPayload = JsonObject().apply { addProperty("boxes", "Box 2") }
+        val initial = emptyStores(owner).copy(
+            pokedexPayload = pokedexPayload,
+            pcBoxesPayload = boxesPayload,
+        )
+
+        val saved = repository.save(initial).await()
+        assertEquals(pokedexPayload, saved.pokedexPayload)
+        assertEquals(boxesPayload, saved.pcBoxesPayload)
+
+        val loaded = repository.load(owner).await()
+        assertEquals(pokedexPayload, loaded.pokedexPayload)
+        assertEquals(boxesPayload, loaded.pcBoxesPayload)
+
+        val updatedPayload = JsonObject().apply { addProperty("records", "cobblemon:bulbasaur") }
+        val updated = loaded.copy(pokedexPayload = updatedPayload)
+        repository.save(updated).await()
+        val after = repository.load(owner).await()
+        assertEquals(updatedPayload, after.pokedexPayload)
+        assertEquals(boxesPayload, after.pcBoxesPayload)
+    }
 }

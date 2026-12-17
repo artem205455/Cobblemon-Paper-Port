@@ -79,7 +79,31 @@ internal object SchemaMigrations {
                 "ALTER TABLE store_slots ADD UNIQUE KEY uq_store_slots_pokemon (pokemon_uuid)",
             ),
         ),
+        Migration(
+            version = 3,
+            alreadyApplied = { connection -> columnExists(connection, "players", "pokedex_payload") },
+            statements = listOf(
+                "ALTER TABLE players ADD COLUMN pokedex_payload JSON NULL",
+            ),
+        ),
+        Migration(
+            version = 4,
+            alreadyApplied = { connection -> columnExists(connection, "players", "pc_boxes_payload") },
+            statements = listOf(
+                "ALTER TABLE players ADD COLUMN pc_boxes_payload JSON NULL",
+            ),
+        ),
     )
+
+    private fun columnExists(connection: Connection, table: String, column: String): Boolean =
+        connection.prepareStatement(
+            "SELECT 1 FROM information_schema.columns " +
+                "WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ? LIMIT 1"
+        ).use { statement ->
+            statement.setString(1, table)
+            statement.setString(2, column)
+            statement.executeQuery().use { rows -> rows.next() }
+        }
 
     fun apply(connection: Connection) {
         connection.createStatement().use { statement ->

@@ -19,11 +19,29 @@ enum class StoreType {
 
 object StorageSizes {
     const val PARTY_SLOTS = 6
-    const val PC_SLOTS = 30
+    const val PC_BOX_SIZE = 30
+    const val PC_BOX_COUNT = 30
+    const val PC_SLOTS = PC_BOX_SIZE * PC_BOX_COUNT
 
     fun capacityOf(type: StoreType): Int = when (type) {
         StoreType.PARTY -> PARTY_SLOTS
         StoreType.PC -> PC_SLOTS
+    }
+
+    fun pcBoxOf(slot: Int): Int {
+        require(slot in 0 until PC_SLOTS) { "PC slot $slot outside 0 until $PC_SLOTS" }
+        return slot / PC_BOX_SIZE
+    }
+
+    fun pcSlotOf(slot: Int): Int {
+        require(slot in 0 until PC_SLOTS) { "PC slot $slot outside 0 until $PC_SLOTS" }
+        return slot % PC_BOX_SIZE
+    }
+
+    fun pcSlot(box: Int, slotInBox: Int): Int {
+        require(box in 0 until PC_BOX_COUNT) { "PC box $box outside 0 until $PC_BOX_COUNT" }
+        require(slotInBox in 0 until PC_BOX_SIZE) { "PC box slot $slotInBox outside 0 until $PC_BOX_SIZE" }
+        return box * PC_BOX_SIZE + slotInBox
     }
 
     fun defaultPosition(type: StoreType): String = when (type) {
@@ -104,6 +122,8 @@ data class StoredPlayerStores(
     val owner: UUID,
     val party: StoredStore,
     val pc: StoredStore,
+    val pokedexPayload: JsonObject = JsonObject(),
+    val pcBoxesPayload: JsonObject = JsonObject(),
 ) {
     init {
         require(party.owner == owner) { "Party store belongs to ${party.owner}, not $owner" }

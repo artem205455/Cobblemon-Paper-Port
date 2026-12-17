@@ -7,6 +7,7 @@
  */
 package com.cobblemon.paper.engine.storage
 
+import com.cobblemon.paper.engine.pokedex.PokedexProgress
 import com.cobblemon.paper.engine.pokemon.Pokemon
 import java.util.UUID
 
@@ -77,10 +78,13 @@ data class PlayerStores(
     val owner: UUID,
     val party: PokemonStoreSnapshot,
     val pc: PokemonStoreSnapshot,
+    val pokedex: PokedexProgress = PokedexProgress(owner),
+    val pcBoxes: PcBoxes = PcBoxes.defaults(),
 ) {
     init {
         require(party.owner == owner) { "Party store belongs to ${party.owner}, not $owner" }
         require(pc.owner == owner) { "PC store belongs to ${pc.owner}, not $owner" }
+        require(pokedex.owner == owner) { "Pokédex belongs to ${pokedex.owner}, not $owner" }
         require(party.type == StoreType.PARTY) { "Expected PARTY store, got ${party.type}" }
         require(pc.type == StoreType.PC) { "Expected PC store, got ${pc.type}" }
         require(party.capacity == StorageSizes.PARTY_SLOTS) {
@@ -106,6 +110,10 @@ data class PlayerStores(
         StoreType.PARTY -> copy(party = store)
         StoreType.PC -> copy(pc = store)
     }
+
+    fun withPokedex(value: PokedexProgress): PlayerStores = copy(pokedex = value)
+
+    fun withPcBoxes(value: PcBoxes): PlayerStores = copy(pcBoxes = value)
 
     companion object {
         fun fresh(owner: UUID): PlayerStores = PlayerStores(

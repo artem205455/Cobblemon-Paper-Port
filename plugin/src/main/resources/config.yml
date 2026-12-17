@@ -23,9 +23,17 @@ storage:
   ioThreads: 2
 
 # The sections below are reserved for later stages of the migration plan.
-# They are not used by the current build.
 spawner:
+  # Enables spawning wild Pokémon around online players.
   enabled: true
+  # Ticks between spawner attempts (20 ticks = 1 second).
+  intervalTicks: 40
+  # Horizontal radius around each player used for candidate positions.
+  radius: 32
+  # Minimum distance from the player for a candidate position.
+  minDistance: 8
+  # Maximum number of wild Pokémon kept near one player (0 disables spawning).
+  maxWildPerPlayer: 6
 battle:
   showdown:
     enabled: true
