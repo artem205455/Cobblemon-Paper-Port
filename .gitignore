@@ -4,6 +4,10 @@ build/
 **/build/
 !gradle/wrapper/gradle-wrapper.jar
 
+# Node client verification bot dependencies
+node_modules/
+scripts/package-lock.json
+
 # IDE
 .idea/
 *.iml
