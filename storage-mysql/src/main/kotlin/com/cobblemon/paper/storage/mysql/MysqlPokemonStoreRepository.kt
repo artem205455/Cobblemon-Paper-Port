@@ -507,7 +507,7 @@ class MysqlPokemonStoreRepository private constructor(
                 "level = new.level, " +
                 "payload = new.payload, " +
                 "payload_version = new.payload_version, " +
-                "revision = revision + 1, " +
+                "revision = pokemon.revision + 1, " +
                 "updated_at = CURRENT_TIMESTAMP"
 
         private const val DELETE_STORE_SLOTS_SQL =
