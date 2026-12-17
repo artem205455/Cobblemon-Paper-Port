@@ -146,6 +146,13 @@ class SpawnTest {
         assertNotNull(member)
         assertTrue(member!!.isLeader)
         assertEquals(1..49, herd.levelRange)
-        assertTrue(herd.herdable.any { it.species == Identifier.cobblemon("raichu") && it.aspects.contains("alolan") })
+        assertTrue(herd.herdable.any { it.species == Identifier.cobblemon("raichu") })
+        val alolaHerd = registry.get("pikachu-alola-herd-1")
+        assertNotNull(alolaHerd)
+        assertTrue(
+            alolaHerd!!.herdable.any {
+                it.species == Identifier.cobblemon("raichu") && it.aspects.contains("alolan")
+            },
+        )
     }
 }

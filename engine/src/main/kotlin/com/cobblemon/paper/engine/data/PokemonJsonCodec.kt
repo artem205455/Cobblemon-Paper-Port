@@ -11,6 +11,8 @@ import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.pokemon.Gender
 import com.cobblemon.paper.engine.pokemon.MoveSlot
 import com.cobblemon.paper.engine.pokemon.Pokemon
+import com.cobblemon.paper.engine.pokedex.PlayerPokedex
+import com.cobblemon.paper.engine.pokedex.PlayerPokedexJsonCodec
 import com.cobblemon.paper.engine.stats.EVs
 import com.cobblemon.paper.engine.stats.IVs
 import com.cobblemon.paper.engine.stats.Nature
@@ -19,6 +21,7 @@ import com.cobblemon.paper.engine.stats.PokemonStats
 import com.cobblemon.paper.engine.stats.Stat
 import com.cobblemon.paper.engine.stats.Stats
 import com.cobblemon.paper.engine.storage.PlayerStores
+import com.cobblemon.paper.engine.storage.StoredPokedex
 import com.cobblemon.paper.engine.types.ElementalType
 import com.cobblemon.paper.engine.storage.PokemonStoreSnapshot
 import com.cobblemon.paper.engine.storage.StoredPlayerStores
@@ -251,13 +254,28 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
         owner = stores.owner,
         party = encodeStore(stores.party),
         pc = encodeStore(stores.pc),
+        pokedex = StoredPokedex(
+            owner = stores.owner,
+            payload = PlayerPokedexJsonCodec.encode(stores.pokedex),
+        ),
     )
 
-    fun decodePlayerStores(stores: StoredPlayerStores): PlayerStores = PlayerStores(
-        owner = stores.owner,
-        party = decodeStore(stores.party),
-        pc = decodeStore(stores.pc),
-    )
+    fun decodePlayerStores(stores: StoredPlayerStores): PlayerStores {
+        require(stores.pokedex.payloadVersion == StoredPokedex.CURRENT_PAYLOAD_VERSION) {
+            "Unsupported Pokédex payload version ${stores.pokedex.payloadVersion} for ${stores.owner}"
+        }
+        val pokedex: PlayerPokedex = try {
+            PlayerPokedexJsonCodec.decode(stores.pokedex.payload)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("Invalid Pokédex payload for ${stores.owner}: ${e.message}", e)
+        }
+        return PlayerStores(
+            owner = stores.owner,
+            party = decodeStore(stores.party),
+            pc = decodeStore(stores.pc),
+            pokedex = pokedex,
+        )
+    }
 
     private fun encodeStats(stats: PokemonStats): JsonObject = JsonObject().apply {
         Stats.PERMANENT.forEach { stat -> addProperty(stat.identifier.path, stats.getOrDefault(stat)) }

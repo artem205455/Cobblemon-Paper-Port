@@ -58,6 +58,14 @@ class PokedexRegistry private constructor(
         private const val INDEX_PATH = "META-INF/cobblemon/paper/dex-files.txt"
         private const val RESOURCE_ROOT = "data/cobblemon/dexes/"
 
+        private data class RawDex(
+            val id: Identifier,
+            val type: String,
+            val sortOrder: Int,
+            val entries: List<Identifier>,
+            val subDexIds: List<Identifier>,
+        )
+
         fun loadFromClasspath(): PokedexRegistry {
             val loader = PokedexRegistry::class.java.classLoader
             val index = loader.getResourceAsStream(INDEX_PATH)
@@ -65,7 +73,7 @@ class PokedexRegistry private constructor(
             val paths = index.bufferedReader(Charsets.UTF_8).useLines { lines ->
                 lines.filter { it.isNotBlank() }.toList()
             }
-            val map = ConcurrentHashMap<Identifier, PokedexDefinition>()
+            val raw = linkedMapOf<Identifier, RawDex>()
             paths.forEach { path ->
                 val resource = loader.getResourceAsStream(RESOURCE_ROOT + path)
                     ?: error("Missing dex resource $RESOURCE_ROOT$path")
@@ -78,17 +86,46 @@ class PokedexRegistry private constructor(
                         ?.mapNotNull { element ->
                             element.takeIf { it.isJsonPrimitive }?.asString?.let { Identifier.tryParse(it) }
                         } ?: emptyList()
-                    val definition = PokedexDefinition(
-                        id = id,
-                        type = json.string("type") ?: "cobblemon:simple_pokedex_def",
-                        sortOrder = json.get("sortOrder")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0,
-                        entries = entries,
+                    val subDexIds = json.get("subDexIds")?.takeIf { it.isJsonArray }?.asJsonArray
+                        ?.mapNotNull { element ->
+                            element.takeIf { it.isJsonPrimitive }?.asString?.let { Identifier.tryParse(it) }
+                        } ?: emptyList()
+                    val previous = raw.putIfAbsent(
+                        id,
+                        RawDex(
+                            id = id,
+                            type = json.string("type") ?: "cobblemon:simple_pokedex_def",
+                            sortOrder = json.get("sortOrder")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0,
+                            entries = entries,
+                            subDexIds = subDexIds,
+                        ),
                     )
-                    val previous = map.putIfAbsent(id, definition)
                     require(previous == null) { "Duplicate dex $id from $path" }
                 }
             }
-            return PokedexRegistry(map.toMap())
+
+            val resolved = ConcurrentHashMap<Identifier, PokedexDefinition>()
+            fun resolve(id: Identifier, stack: MutableSet<Identifier>): PokedexDefinition {
+                resolved[id]?.let { return it }
+                val definition = raw[id] ?: error("Unknown sub-dex $id")
+                require(stack.add(id)) { "Cyclic dex reference involving $id" }
+                val allEntries = linkedSetOf<Identifier>()
+                allEntries.addAll(definition.entries)
+                for (subId in definition.subDexIds) {
+                    allEntries.addAll(resolve(subId, stack).entries)
+                }
+                stack.remove(id)
+                val dex = PokedexDefinition(
+                    id = definition.id,
+                    type = definition.type,
+                    sortOrder = definition.sortOrder,
+                    entries = allEntries.toList(),
+                )
+                resolved[id] = dex
+                return dex
+            }
+            raw.keys.forEach { id -> resolve(id, mutableSetOf()) }
+            return PokedexRegistry(resolved.toMap())
         }
 
         private fun JsonObject.string(name: String): String? =

@@ -22,6 +22,9 @@ class PlayerSession(val uuid: UUID, val name: String) {
         private set
     var inFlight: CompletableFuture<StoredPlayerStores>? = null
 
+    val pokedex: com.cobblemon.paper.engine.pokedex.PlayerPokedex?
+        get() = stores?.pokedex
+
     fun place(pokemon: Pokemon): Placement? {
         val current = stores ?: return null
         check(current.party.findByUuid(pokemon.uuid) == null && current.pc.findByUuid(pokemon.uuid) == null) {
@@ -74,7 +77,12 @@ class PlayerSession(val uuid: UUID, val name: String) {
             val newTo = toStore.withSlot(toSlot, null).withSlot(toSlot, moving)
             val newParty = if (toType == StoreType.PARTY) newTo else newFrom
             val newPc = if (toType == StoreType.PC) newTo else newFrom
-            stores = PlayerStores(owner = current.owner, party = newParty, pc = newPc)
+            stores = PlayerStores(
+                owner = current.owner,
+                party = newParty,
+                pc = newPc,
+                pokedex = current.pokedex,
+            )
         }
         markDirty()
         return true
@@ -108,6 +116,7 @@ class PlayerSession(val uuid: UUID, val name: String) {
             owner = current.owner,
             party = current.party.copy(revision = saved.party.revision),
             pc = current.pc.copy(revision = saved.pc.revision),
+            pokedex = current.pokedex,
         )
     }
 
