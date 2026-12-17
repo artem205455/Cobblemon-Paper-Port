@@ -6,9 +6,9 @@
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50051305912
-- Коммит проверки: `57558cd082059ead474bfa335c98560ee5b34c9b`
-- Job: `Build, test and verify JAR` (`154298165675`)
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50069591727
+- Коммит проверки: `a4f3d58991419411797ae79fc31df7d8aff59633`
+- Job: `Build, test and verify JAR` (`154361283243`)
 - Результат: **success** (сборка/тесты, Shadow JAR и Paper runtime smoke
   test)
 
@@ -63,8 +63,9 @@ Paper runtime smoke test.
   offline mode, без NPC/животных/монстров);
 - сервер запущен на JDK 21 с `COBBLEMON_DB_*` переменными;
 - в логе подтверждены `Done (` (сервер поднялся), `Showdown ready:`
-  (плагин загрузил GraalJS/Showdown и данные), после чего в консоль
-  отправлена команда `/pokemon reload`, проверено `Configuration reloaded.`;
+  (936 moves, 314 abilities, 537 held items, 29 типов, 334 TMs, 70 ягод,
+  15 ископаемых, 4 NPC-тренера), после чего в консоль отправлена команда
+  `/pokemon reload`, проверено `Configuration reloaded.`;
 - отправлен `/stop`, сервер штатно завершился; контейнер MySQL удалён.
 
 Результат smoke test: **PASSED** (шаг занял ~55 секунд). Артефакты при
@@ -77,10 +78,10 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
-| `engine` | 56 | Все прошли |
+| `engine` | 72 | Все прошли |
 | `storage-mysql` | 12 | Все прошли, MySQL 8.4 Testcontainers |
-| `plugin` | 8 | Все прошли |
-| **Итого** | **76** | **0 failed, 0 errors, 0 skipped** |
+| `plugin` | 11 | Все прошли |
+| **Итого** | **95** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
@@ -88,12 +89,21 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   `PlayerStoresTest` (7), `PokemonProgressTest` (3),
   `HeldItemEffectsTest` (3: Power items/Macho Brace/Soothe Bell/Everstone),
   `DropTableTest` (2: парсинг drops Pikachu и бросок), `MoveTemplatesTest` (4),
-  `EvolutionTest` (6), `PokedexTest` (3), `SpawnerTest` (4),
-  `TagRegistryTest` (2), `CaptureCalculatorTest` (4), `BattleRequestTest`
-  (3), `ShowdownBattleTest` (4, реальный Showdown в GraalJS: загрузка
-  данных/типов, wild-бой до победы, захват Master Ball, побег).
+  `EvolutionTest` (7, включая Wurmple `cocoon_species`), `PokedexTest` (3),
+  `SpawnerTest` (5: пулы, веса, fishing/lure/sky/moon/slime/rod/bait/X и
+  отсутствие необработанных ключей), `TagRegistryTest` (2),
+  `CaptureCalculatorTest` (4), `BattleRequestTest` (3),
+  `ShowdownBattleTest` (4, реальный Showdown в GraalJS: загрузка
+  данных/типов, wild-бой до победы, захват Master Ball, побег),
+  `BreedingTest` (5: Ditto, baby-вид, несовместимость, Everstone/IV,
+  egg moves/скрытая способность), `GameItemsTest` (7: TMs, ягоды, лекарства/
+  мяты/витамины/перья/конфеты, ископаемые, неизвестные предметы, поке-роды
+  и fishing-выбор), `NpcTest` (2: партия standard NPC из оригинальных
+  property-строк, pool-пресет battler_test).
 - `storage-mysql`: `MysqlPokemonStoreRepositoryTest` (12).
-- `plugin`: `PlayerSessionTest` (4), `GameplayServiceTest` (4).
+- `plugin`: `PlayerSessionTest` (4), `GameplayServiceTest` (5, включая
+  `breed`), `GeneratedResourcePackTest` (2: модели/PNG/метаданные и
+  детерминированность без оригинальных ассетов).
 
 ## Проверка JAR
 
@@ -102,7 +112,10 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 - файл `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar` существует;
 - внутри есть `CobblemonPaperPlugin.class`, `plugin.yml`, `config.yml`,
   index видов и все **1025** JSON видов;
-- dex/dex entry/spawn pool/preset/tag индексы и `showdown.zip`/`showdown.json`;
+- dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/NPC/
+  NPC preset/mechanics индексы и `showdown.zip`/`showdown.json`, а также
+  данные TMs (334), ягод (70), ископаемых (15), поке-родов (48), NPC (4),
+  NPC preset (1) и mechanics (5) в ресурсах JAR;
 - Gson, HikariCP и MySQL Connector/J перенесены в
   `com/cobblemon/paper/libs/...`;
 - `plugin.yml` содержит раскрытую версию `0.1.0-SNAPSHOT`;
@@ -168,7 +181,9 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   проверяет только запуск сервера, плагин, MySQL, Showdown и reload).
 - Спавн wild-сущностей и захват в живом мире с игроком, работа
   `/battle`/`/pokedex`/`/cobblemon` из клиента.
-- Визуальный слой/resource pack и остальные внебоевые/мировые системы
-  (см. `FINAL_PORT_STATUS.md`).
+- Визуальный слой/resource pack автоматически не выдаётся клиентам и не
+  привязан к custom-model-data; мировые NPC-сущности, riding, кулинария,
+  блоковые механики, импорт старых NBT/JSON/Mongo и остальные мировые
+  системы (см. `FINAL_PORT_STATUS.md`).
 - Отсутствие утечек потоков/соединений при длительной работе сервера
   (проверен только запуск/reload/остановка).

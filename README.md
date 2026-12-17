@@ -9,8 +9,9 @@ features.
 ## Implemented in the current tree
 
 - **Engine data** — original species and forms (1025 species), Pokédexes and
-  dex entries, spawn pools, spawn presets, Cobblemon tags, and Showdown
-  `showdown.zip` / `showdown.json`.
+  dex entries, spawn pools, spawn presets, Cobblemon tags, 334 TMs, 70
+  berries, 15 fossils, 48 Poké Rods, 4 NPCs + 1 NPC preset, 5 mechanics
+  files, and Showdown `showdown.zip` / `showdown.json`.
 - **Stats and Pokémon model** — original stat, IV/EV, nature and experience
   formulas; species/form/ability/moves/evolution progress/defeated snapshots
   and numeric species features; canonical JSON payload codec; held item
@@ -31,13 +32,38 @@ features.
   items, held items, time, weather, moon phase, biome, structure, moves,
   move types, abilities, stats, trade, advancements, progress counters,
   negate/any/chance, `property_range`, `attack_defence_ratio`) and their
-  application with time-of-day/weather contexts supplied by the adapter.
+  application with time-of-day/weather/biome/structure contexts supplied by
+  the adapter; Wurmple's `cocoon_species` string property is persisted and
+  selects Silcoon or Cascoon.
+- **Breeding** — egg-group/Ditto compatibility, undiscovered rules, baby
+  species through the original `preEvolution` chain, inherited 3 IVs (5 with
+  Destiny Knot), Power items, Everstone nature, hidden/standard ability
+  inheritance, egg moves and shared level-up/TM moves, egg step counts and
+  Paper egg items that hatch while walking.
 - **Pokédex** — original dex and dex-entry loading, aggregate dex resolution
   (`national`), multi-form unlock rules, monotonic seen/caught progress, and
   persistence with the player aggregate.
 - **Spawning** — original spawn-pool world details, presets, weight
-  multipliers, bucket weights, spawn selector, and Paper wild marker entities
-  that can be right-clicked to battle or capture.
+  multipliers (both `weightMultiplier` and `weightMultipliers` JSON forms),
+  bucket weights, spawn selector, fishing/seafloor position types, and Paper
+  wild marker entities that can be right-clicked to battle or capture.
+  Conditions cover biomes, time, weather, poke snack, sky/block light, Y,
+  depth, fluid, sky visibility, lure levels, moon phase, slime chunks, rod
+  type, bait, X bounds, blocks, structures and dimensions.
+- **Item effects** — out-of-battle use of original TMs (learnable-move check,
+  benching when four slots are full), berries (status cures, healing, PP,
+  EV-lowering friendship), medicines (potions, status cures, revives,
+  revival herb, remedies, ethers/elixirs), mints, vitamins, feathers, mochi,
+  experience candies and fossil revival with the original shiny/alpha rolls.
+- **Fishing and NPC trainers** — Poké Rod data and `/cobblemon fish` select
+  real fishing spawns with lure levels; original NPC/preset parties (simple
+  and weighted pools with level ranges and selectable times) are parsed and
+  `/cobblemon trainer` starts an AI-controlled trainer battle with real
+  Showdown rewards.
+- **Generated resource pack** — `/cobblemon resourcepack` builds a ZIP from
+  code-generated 16×16 PNG icons, JSON models and `pack.mcmeta` for all
+  original game items, prints its SHA1 for the `resourcePack` config, and
+  contains no Cobblemon assets.
 - **Storage** — MySQL 8/HikariCP persistence of party, PC, PC box
   configuration and Pokédex (`player_pokedex`, `player_data`) with
   revision-checked transactions; Testcontainers integration tests.
@@ -70,8 +96,13 @@ features.
   choose actions (the GUI also chooses moves/switch/catch).
 - `/pokedex` — open the Pokédex GUI; `/pokedex list` shows progress.
 - `/cobblemon` — manage abilities, moves, held items, numeric features,
-  evolutions/item use, healing, renaming, trades, battles, ball/item giving
-  and PC box names/wallpapers.
+  evolutions/item use, healing, renaming, trades, battles, ball/item giving,
+  PC box names/wallpapers, breeding (`breed <slotA> <slotB>`), TMs (`tm
+  <slot> <move>`), game items (`usegameitem <slot> <item> [move]`), berries
+  (`useberry <slot> <berry>`), fossils (`fossil` with main/off hand),
+  fishing (`fish [lure]` holding a Poké Rod), NPC trainer battles (`trainer
+  <npc>`), generated resource pack (`resourcepack`) and admin item giving
+  (`givegameitem <player> <item> [count]`).
 
 ## Modules
 
@@ -93,7 +124,8 @@ features.
   workspace/
     cobblemon-main/common/src/main/resources/data/cobblemon/
       species/ dexes/ dex_entries/ spawn_pool_world/
-      spawn_detail_presets/ spawning/ tags/
+      spawn_detail_presets/ spawning/ tms/ berries/ fossils/
+      pokerods/ mechanics/ npcs/ npc_presets/ tags/
       showdown.zip showdown.json
     cobblemon-paper/
   ```
@@ -133,27 +165,32 @@ verifies the resulting Shadow JAR (relocations, original data resources,
 Showdown archive, no Fabric/Forge/NeoForge classes, no server-provided
 Paper/SLF4J classes). CI does not upload artifacts or create releases.
 
-Latest green run (76 tests, Shadow JAR and Paper 1.21.11 runtime smoke
-test): https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50051305912
+Latest green run (95 tests, Shadow JAR and Paper 1.21.11 runtime smoke
+test; the smoke log reports 334 TMs, 70 berries, 15 fossils and 4 NPC
+trainers): https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50069591727
 
 ## Known remaining work
 
-- Resource pack assets/models/animations/cries for vanilla clients; no client
-  mod is included. Configured pack URLs (`auto`/`modern`/`via`/`legacy`) are
-  sent to joining players, but the pack itself is not in this repository.
+- The generated resource pack is produced by `/cobblemon resourcepack` and
+  must be hosted by the server owner; there is no built-in HTTP host and the
+  generated item models are not yet bound to Paper item custom model data.
 - Client-side in-game verification of GUI/world interactions (the CI smoke
-  test boots Paper 1.21.11, MySQL 8.4, the plugin, Showdown and `/pokemon
-  reload`, but no player client is connected).
-- Block/NPC/riding/cooking/fossil/berry/TM mechanics and out-of-battle item
-  effects beyond Everstone/Soothe Bell/Macho Brace/Power items.
-- Some evolution and spawn condition variants that are not interpreted yet are
-  reported by the loaders instead of being silently guessed (structures,
-  cave spawn Y, custom properties such as Wurmple's `cocoon_species`).
+  test boots Paper 1.21.11, MySQL 8.4, the plugin, Showdown, data and
+  `/pokemon reload`, but no player client is connected).
+- World NPC entities/interaction, riding, cooking/seasonings recipes and
+  block mechanics (PC, healing machine, pasture, TM machine) are not
+  implemented as world blocks/entities yet.
+- WildSpawner still selects surface/submerged/grounded candidates only; cave
+  Y candidates and seafloor selection are not generated yet (fishing uses
+  fishing position types and `/cobblemon fish`). Fishing bait is parsed and
+  checked but not attached through an item/offhand flow.
 - PC GUI search/drag-and-drop and a detailed Pokémon summary screen; box
   wallpapers are stored by name without a visual renderer.
-- Showdown doubles GUI coverage; NPCs, trading UI, breeding and fishing.
-- Legacy NBT/JSON/Mongo import and Showdown bundle license audit before
-  redistribution outside the CI verification build.
+- Showdown doubles GUI coverage; some gimmicks/statuses outside Showdown and
+  some third-party/moded evolution contexts are not modelled.
+- Legacy NBT/JSON/Mongo import is not implemented; third-party notices now
+  record Cobblemon (MPL-2.0), Showdown (MIT) and GraalJS (UPL-1.0), and a
+  final legal review before redistribution outside CI is still recommended.
 
 ## Licensing
 

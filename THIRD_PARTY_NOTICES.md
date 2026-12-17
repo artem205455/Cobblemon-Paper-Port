@@ -18,7 +18,7 @@ workflow builds a Shadow JAR for verification and does not upload or publish it.
   in the upstream repository (for example, Creative Commons notices next to
   model files) and are not redistributed here.
 - Cobblemon species, Pokédex, spawn pool, spawn preset, tag, TM, berry,
-  fossil, Poké Rod and mechanics JSON data is not committed to this
+  fossil, Poké Rod, NPC, NPC preset and mechanics JSON data is not committed to this
   repository. The Gradle build and the CI workflow fetch the original data
   directories from the upstream Cobblemon GitLab repository at pinned commit
   `5aba9a9c58f657037e336151589ef5fed2e11421` for build and runtime use.
