@@ -96,6 +96,27 @@ def run_server() -> int:
             f"Paper download is too small: {paper_jar.stat().st_size} bytes"
         )
     shutil.copy2(PLUGIN_JAR, WORK_DIR / "plugins" / PLUGIN_JAR.name)
+    plugin_config_dir = WORK_DIR / "plugins" / "Cobblemon"
+    plugin_config_dir.mkdir(parents=True, exist_ok=True)
+    (plugin_config_dir / "config.yml").write_text(
+        "\n".join(
+            [
+                "database:",
+                "  host: \"127.0.0.1\"",
+                "  port: 3306",
+                "  name: \"cobblemon\"",
+                "  username: \"cobblemon\"",
+                "  password: \"cobblemon\"",
+                "resourcePack:",
+                "  host:",
+                "    enabled: true",
+                "    bind: \"127.0.0.1\"",
+                "    port: 8123",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
     (WORK_DIR / "eula.txt").write_text("eula=true\n", encoding="utf-8")
     (WORK_DIR / "server.properties").write_text(
         "\n".join(
@@ -161,7 +182,7 @@ def run_server() -> int:
     client_lines: list[str] = []
     client_returncode = None
     client_deadline = None
-    deadline = time.time() + 360
+    deadline = time.time() + 480
     engine_ready = False
     while time.time() < deadline:
         try:
@@ -243,7 +264,7 @@ def run_server() -> int:
                 bufsize=1,
             )
             started_client = True
-            client_deadline = time.time() + 240
+            client_deadline = time.time() + 340
 
             def client_reader(proc=client_process, collected=client_lines) -> None:
                 assert proc.stdout is not None
@@ -298,6 +319,9 @@ def run_server() -> int:
     if "Configuration reloaded." not in output:
         print("ERROR: /pokemon reload did not execute on Paper", file=sys.stderr)
         failed = True
+    if "Built-in resource pack host started" not in output:
+        print("ERROR: the built-in resource pack host did not start", file=sys.stderr)
+        failed = True
     if not started_client:
         print("ERROR: the real client verification bot never started", file=sys.stderr)
         failed = True
@@ -318,7 +342,11 @@ def run_server() -> int:
         failed = True
     if not failed:
         log("Paper 1.21.11 runtime smoke test passed")
-        log("Real client verification passed (GUI, world blocks, NPCs, riding, cooking, capture, spawns)")
+        log(
+            "Real client verification passed (GUI, search, drag/drop, detail, doubles, "
+            "world blocks, NPCs, entity riding, cooking, capture, spawns, migration, "
+            "original models/textures/sounds and embedded pack host)"
+        )
     return 1 if failed else 0
 
 

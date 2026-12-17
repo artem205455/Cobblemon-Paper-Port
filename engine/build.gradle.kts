@@ -27,15 +27,26 @@ dependencies {
 
 val originalResources = rootProject.file("../cobblemon-main/common/src/main/resources")
 val originalData = originalResources.resolve("data/cobblemon")
+val originalAssets = originalResources.resolve("assets/cobblemon")
 val generatedGameDataDir = layout.buildDirectory.dir("generated/original-game-data").get().asFile
 val generatedIndexDir = layout.buildDirectory.dir("generated/game-data-index").get().asFile
 val originalSpecies = originalData.resolve("species")
 val generatedSpeciesIndexDir = layout.buildDirectory.dir("generated/species-index").get().asFile
+val generatedOriginalAssetIndexDir = layout.buildDirectory.dir("generated/original-asset-index").get().asFile
 
 require(originalSpecies.isDirectory) {
     "Cobblemon source resources not found at ${originalSpecies.absolutePath}. " +
         "Run the build from a workspace that contains cobblemon-main as a sibling of cobblemon-paper."
 }
+
+val copiedAssetDirectories = listOf(
+    "models/item",
+    "models/block",
+    "textures/item",
+    "textures/block",
+    "sounds",
+)
+val copiedAssetFiles = listOf("sounds.json")
 
 val copiedDataDirectories = listOf(
     "species" to "data/cobblemon/species",
@@ -72,6 +83,20 @@ copiedDataFiles.forEach { file ->
             "Fetch the game data at the pinned commit before building."
     }
 }
+copiedAssetDirectories.forEach { directory ->
+    require(originalAssets.resolve(directory).isDirectory) {
+        "Original Cobblemon asset directory '$directory' not found at " +
+            "${originalAssets.resolve(directory).absolutePath}. " +
+            "Fetch the original assets at the pinned commit before building."
+    }
+}
+copiedAssetFiles.forEach { file ->
+    require(originalAssets.resolve(file).isFile) {
+        "Original Cobblemon asset file '$file' not found at " +
+            "${originalAssets.resolve(file).absolutePath}. " +
+            "Fetch the original assets at the pinned commit before building."
+    }
+}
 
 val copyOriginalGameData by tasks.registering(Sync::class) {
     group = "cobblemon"
@@ -84,6 +109,16 @@ val copyOriginalGameData by tasks.registering(Sync::class) {
     copiedDataFiles.forEach { file ->
         from(originalData.resolve(file)) {
             into("data/cobblemon")
+        }
+    }
+    copiedAssetDirectories.forEach { directory ->
+        from(originalAssets.resolve(directory)) {
+            into("data/cobblemon/port-assets/assets/cobblemon/$directory")
+        }
+    }
+    copiedAssetFiles.forEach { file ->
+        from(originalAssets.resolve(file)) {
+            into("data/cobblemon/port-assets/assets/cobblemon")
         }
     }
     into(generatedGameDataDir)
@@ -117,6 +152,32 @@ fun registerIndexTask(
             indexFile.parentFile.mkdirs()
             indexFile.writeText(source)
         }
+    }
+}
+
+val generateOriginalAssetIndex by tasks.registering {
+    group = "cobblemon"
+    description = "Generates the classpath index for the original Cobblemon models, textures and sounds."
+    copiedAssetDirectories.forEach { directory -> inputs.dir(originalAssets.resolve(directory)) }
+    copiedAssetFiles.forEach { file -> inputs.file(originalAssets.resolve(file)) }
+    val indexFile = File(generatedOriginalAssetIndexDir, "META-INF/cobblemon/paper/original-asset-files.txt")
+    outputs.file(indexFile)
+
+    doLast {
+        val root = originalAssets.toPath()
+        val entries = mutableListOf<String>()
+        copiedAssetDirectories.forEach { directory ->
+            val dir = originalAssets.resolve(directory)
+            dir.walkTopDown()
+                .filter { it.isFile }
+                .map { "assets/cobblemon/" + root.relativize(it.toPath()).toString().replace(File.separatorChar, '/') }
+                .forEach { entries.add(it) }
+        }
+        copiedAssetFiles.forEach { file ->
+            entries.add("assets/cobblemon/$file")
+        }
+        indexFile.parentFile.mkdirs()
+        indexFile.writeText(entries.sorted().joinToString("\n"))
     }
 }
 
@@ -168,9 +229,10 @@ sourceSets {
         resources.srcDir(generatedGameDataDir)
         resources.srcDir(generatedSpeciesIndexDir)
         resources.srcDir(generatedIndexDir)
+        resources.srcDir(generatedOriginalAssetIndexDir)
     }
 }
 
 tasks.processResources {
-    dependsOn(copyOriginalGameData, generateSpeciesIndex, generateGameDataIndexes)
+    dependsOn(copyOriginalGameData, generateSpeciesIndex, generateGameDataIndexes, generateOriginalAssetIndex)
 }

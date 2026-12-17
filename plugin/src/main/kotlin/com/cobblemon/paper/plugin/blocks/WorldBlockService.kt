@@ -188,7 +188,7 @@ object WorldBlockService {
                     ))
                 }
             }
-            Kind.HEALING_MACHINE -> healParty(plugin, player)
+            Kind.HEALING_MACHINE -> healParty(plugin, player, block)
             Kind.PASTURE -> PastureService.open(plugin, player, block)
             Kind.TM_MACHINE -> GameGuis.openTmMachine(plugin, player, 0)
             Kind.CAMPFIRE_POT -> {
@@ -206,7 +206,7 @@ object WorldBlockService {
         }
     }
 
-    private fun healParty(plugin: CobblemonPaperPlugin, player: org.bukkit.entity.Player) {
+    private fun healParty(plugin: CobblemonPaperPlugin, player: org.bukkit.entity.Player, block: Block? = null) {
         val session = plugin.sessions?.session(player.uniqueId)
         val stores = session?.stores
         val game = plugin.game
@@ -221,6 +221,11 @@ object WorldBlockService {
             if (game.heal(session, StoreType.PARTY, slot) != null) healed++
         }
         plugin.sessions?.saveNow(session)
+        if (healed > 0 && block != null) {
+            com.cobblemon.paper.plugin.audio.CobblemonSounds.playAt(
+                player, "block.healing_machine.active", block.location, 0.7F,
+            )
+        }
         player.sendMessage(Component.text(
             if (healed == 0) "Your party is empty." else "Healing Machine restored $healed party Pokémon.",
             if (healed == 0) NamedTextColor.GRAY else NamedTextColor.GREEN,

@@ -1,5 +1,6 @@
 package com.cobblemon.paper.plugin.command
 
+import com.cobblemon.paper.engine.battles.BattleFormat
 import com.cobblemon.paper.engine.battles.BattleManager
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.fishing.Fishing
@@ -431,6 +432,7 @@ object GameCommands {
                                         }
                                         if (player.gameMode != GameMode.CREATIVE) consumeMainHand(player, 1)
                                         save(plugin, session)
+                                        com.cobblemon.paper.plugin.audio.CobblemonSounds.play(player, "item.tm.use", 0.6F)
                                         player.sendMessage(Component.text(outcome.message, NamedTextColor.GREEN))
                                         Command.SINGLE_SUCCESS
                                     }
@@ -579,7 +581,8 @@ object GameCommands {
                             NamedTextColor.GREEN,
                         ))
                         sender.sendMessage(Component.text(
-                            "Host the ZIP and set its URL and SHA1 in config.yml resourcePack settings.",
+                            "Host the ZIP and set its URL and SHA1 in config.yml resourcePack settings, " +
+                                "or set resourcePack.host.enabled: true to serve it from the built-in HTTP host.",
                             NamedTextColor.GRAY,
                         ))
                         Command.SINGLE_SUCCESS
@@ -611,37 +614,13 @@ object GameCommands {
                     .then(
                         Commands.argument("npc", StringArgumentType.word())
                             .executes { context ->
-                                val player = context.source.sender as? Player ?: return@executes 0
-                                val game = plugin.games ?: return@executes unavailable(player)
-                                val npcId = StringArgumentType.getString(context, "npc")
-                                val npc = game.npcs.get(npcId)
-                                if (npc == null) {
-                                    player.sendMessage(Component.text("Unknown trainer '$npcId'.", NamedTextColor.RED))
-                                    return@executes 0
-                                }
-                                if (!npc.canChallenge) {
-                                    player.sendMessage(Component.text(
-                                        "${npc.displayName} cannot be challenged.",
-                                        NamedTextColor.YELLOW,
-                                    ))
-                                    return@executes 0
-                                }
-                                val party = npc.buildParty(game.species, Random.Default)
-                                if (party.isEmpty()) {
-                                    player.sendMessage(Component.text(
-                                        "${npc.displayName} has no Pokémon to battle with.",
-                                        NamedTextColor.RED,
-                                    ))
-                                    return@executes 0
-                                }
-                                val name = npc.names.firstOrNull() ?: npc.displayName
-                                if (game.startTrainerBattle(player, name, party) == null) return@executes 0
-                                player.sendMessage(Component.text(
-                                    "Trainer $name challenged you with ${party.size} Pokémon!",
-                                    NamedTextColor.GOLD,
-                                ))
-                                Command.SINGLE_SUCCESS
+                                trainerBattleCommand(plugin, context, BattleFormat.GEN_9_SINGLES)
                             }
+                            .then(
+                                Commands.literal("doubles").executes { context ->
+                                    trainerBattleCommand(plugin, context, BattleFormat.GEN_9_DOUBLES)
+                                }
+                            )
                     )
             )
             .then(
@@ -1017,6 +996,140 @@ object GameCommands {
                             )
                     )
             )
+            .then(
+                Commands.literal("migrate")
+                    .requires { it.sender.hasPermission(Permissions.COMMAND_ADMIN) }
+                    .then(
+                        Commands.literal("world")
+                            .then(
+                                Commands.argument("directory", StringArgumentType.greedyString())
+                                    .executes { context ->
+                                        val sender = context.source.sender
+                                        val service = plugin.migration ?: return@executes unavailable(sender)
+                                        val raw = StringArgumentType.getString(context, "directory").trim()
+                                        val path = try {
+                                            java.nio.file.Paths.get(raw)
+                                        } catch (e: RuntimeException) {
+                                            sender.sendMessage(Component.text(
+                                                "Invalid directory '$raw': ${e.message}", NamedTextColor.RED,
+                                            ))
+                                            return@executes 0
+                                        }
+                                        sender.sendMessage(Component.text(
+                                            "Migrating old world data from $path...", NamedTextColor.GRAY,
+                                        ))
+                                        service.migrateWorld(path) { result ->
+                                            sender.sendMessage(Component.text(
+                                                result.summary(),
+                                                if (result.errors.isEmpty()) NamedTextColor.GREEN else NamedTextColor.YELLOW,
+                                            ))
+                                            for (error in result.errors.take(5)) {
+                                                sender.sendMessage(Component.text("  $error", NamedTextColor.GRAY))
+                                            }
+                                        }
+                                        Command.SINGLE_SUCCESS
+                                    }
+                            )
+                    )
+                    .then(
+                        Commands.literal("db")
+                            .then(
+                                Commands.argument("player", StringArgumentType.word())
+                                    .then(
+                                        Commands.argument("path", StringArgumentType.greedyString())
+                                            .executes { context -> migrateCommand(plugin, context, mongo = true) }
+                                    )
+                            )
+                    )
+                    .then(
+                        Commands.literal("file")
+                            .then(
+                                Commands.argument("player", StringArgumentType.word())
+                                    .then(
+                                        Commands.argument("path", StringArgumentType.greedyString())
+                                            .executes { context -> migrateCommand(plugin, context, mongo = false) }
+                                    )
+                            )
+                    )
+            )
+
+    private fun migrateCommand(
+        plugin: CobblemonPaperPlugin,
+        context: com.mojang.brigadier.context.CommandContext<CommandSourceStack>,
+        mongo: Boolean,
+    ): Int {
+        val sender = context.source.sender
+        val service = plugin.migration ?: return unavailable(sender)
+        val input = StringArgumentType.getString(context, "player")
+        val player = service.resolvePlayer(input) ?: run {
+            sender.sendMessage(Component.text("Unknown player '$input'.", NamedTextColor.RED))
+            return 0
+        }
+        val raw = StringArgumentType.getString(context, "path").trim()
+        val path = try {
+            java.nio.file.Paths.get(raw)
+        } catch (e: RuntimeException) {
+            sender.sendMessage(Component.text("Invalid path '$raw': ${e.message}", NamedTextColor.RED))
+            return 0
+        }
+        sender.sendMessage(Component.text(
+            "Migrating ${if (mongo) "old MongoDB export" else "old Pokémon file"} from $path for $input...",
+            NamedTextColor.GRAY,
+        ))
+        val callback: (com.cobblemon.paper.plugin.migration.LegacyMigrationService.Result) -> Unit = { result ->
+            sender.sendMessage(Component.text(
+                result.summary(),
+                if (result.errors.isEmpty()) NamedTextColor.GREEN else NamedTextColor.YELLOW,
+            ))
+            for (error in result.errors.take(5)) {
+                sender.sendMessage(Component.text("  $error", NamedTextColor.GRAY))
+            }
+        }
+        if (mongo) {
+            service.migrateDatabase(path, player, callback)
+        } else {
+            service.migrateFile(path, player, mongo = false, callback = callback)
+        }
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun trainerBattleCommand(
+        plugin: CobblemonPaperPlugin,
+        context: com.mojang.brigadier.context.CommandContext<CommandSourceStack>,
+        format: BattleFormat,
+    ): Int {
+        val player = context.source.sender as? Player ?: return 0
+        val game = plugin.games ?: return unavailable(player)
+        val npcId = StringArgumentType.getString(context, "npc")
+        val npc = game.npcs.get(npcId)
+        if (npc == null) {
+            player.sendMessage(Component.text("Unknown trainer '$npcId'.", NamedTextColor.RED))
+            return 0
+        }
+        if (!npc.canChallenge) {
+            player.sendMessage(Component.text(
+                "${npc.displayName} cannot be challenged.",
+                NamedTextColor.YELLOW,
+            ))
+            return 0
+        }
+        val party = npc.buildParty(game.species, Random.Default)
+        if (party.isEmpty()) {
+            player.sendMessage(Component.text(
+                "${npc.displayName} has no Pokémon to battle with.",
+                NamedTextColor.RED,
+            ))
+            return 0
+        }
+        val name = npc.names.firstOrNull() ?: npc.displayName
+        if (game.startTrainerBattle(player, name, party, format) == null) return 0
+        val suffix = if (format.battleType.slotsPerActor > 1) " in a doubles battle" else ""
+        player.sendMessage(Component.text(
+            "Trainer $name challenged you with ${party.size} Pokémon$suffix!",
+            NamedTextColor.GOLD,
+        ))
+        return Command.SINGLE_SUCCESS
+    }
 
     private fun giveBlockCommand(
         plugin: CobblemonPaperPlugin,

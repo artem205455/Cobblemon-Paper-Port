@@ -3,52 +3,55 @@ package com.cobblemon.paper.plugin.gameplay
 import com.cobblemon.paper.engine.pokemon.Pokemon
 import com.cobblemon.paper.engine.riding.RideService
 import com.cobblemon.paper.engine.riding.RideSettingsRegistry
-import com.cobblemon.paper.engine.riding.RidingStat
 import com.cobblemon.paper.engine.riding.RidingStyle
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
+import com.cobblemon.paper.plugin.audio.CobblemonSounds
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
-import org.bukkit.entity.ArmorStand
+import org.bukkit.attribute.Attribute
+import org.bukkit.entity.Entity
+import org.bukkit.entity.HappyGhast
+import org.bukkit.entity.Horse
+import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
+import org.bukkit.entity.boat.OakBoat
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerJoinEvent
-import org.bukkit.event.player.PlayerMoveEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerToggleSneakEvent
+import org.bukkit.inventory.EquipmentSlot
+import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.scheduler.BukkitTask
-import org.bukkit.util.Vector
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.abs
+import java.util.logging.Level
 
 /**
  * Server-side riding: `/cobblemon ride <slot>` starts riding the chosen party
- * Pokémon with its species `riding` behaviour and ride settings. The ridden
- * Pokémon is represented by a persistent ArmorStand following the rider;
- * riding style (LAND/LIQUID/AIR) is selected from the environment, the speed,
- * jump and stamina values come from the original ride stat expressions, and
- * stamina drains while moving/sprinting and regenerates while still.
+ * Pokémon with its species `riding` behaviour and ride settings. The player is
+ * a real passenger of a controlled game entity: a saddled invisible horse for
+ * LAND, an invisible boat for LIQUID and a harnessed invisible happy ghast for
+ * AIR. The vehicle's speed and jump attributes come from the original ride
+ * stat expressions, riding style is selected from the environment and the
+ * entity is swapped when the style changes. Stamina drains while moving or
+ * sprinting and regenerates while still.
  */
 class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
     data class Ride(
         val playerId: UUID,
         val pokemon: Pokemon,
         var style: RidingStyle,
-        val markerId: UUID,
+        var mountId: UUID,
         var stamina: Double,
         var maxStamina: Double,
         var infiniteStamina: Boolean,
         var speed: Double,
         var jump: Double,
-        val previousAllowFlight: Boolean,
-        val previousFlying: Boolean,
-        val previousWalkSpeed: Float,
-        val previousFlySpeed: Float,
         var lastLocation: Location,
         var movingTicks: Int = 0,
         var startedAt: Long = System.currentTimeMillis(),
@@ -117,29 +120,40 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
         val stamina = RideService.compute(pokemon, registry, style, "staminaExpr") ?: 0.0
         val jump = RideService.compute(pokemon, registry, style, "jumpExpr") ?: 0.0
         val infinite = RideService.boolean(pokemon, registry, style, "infiniteStamina", false)
-        val marker = spawnMarker(player, pokemon, style)
+        val mount = spawnMount(player, player.location.clone(), pokemon, style, speed, jump) ?: run {
+            player.sendMessage(Component.text(
+                "Could not spawn the mount entity for ${pokemon.species.name}.",
+                NamedTextColor.RED,
+            ))
+            return false
+        }
+        if (!mount.addPassenger(player)) {
+            mount.remove()
+            player.sendMessage(Component.text(
+                "${pokemon.species.name} could not be mounted here.",
+                NamedTextColor.RED,
+            ))
+            return false
+        }
         val ride = Ride(
             playerId = player.uniqueId,
             pokemon = pokemon,
             style = style,
-            markerId = marker.uniqueId,
+            mountId = mount.uniqueId,
             stamina = if (infinite) 1.0 else 1.0,
             maxStamina = if (infinite) 1.0 else maxOf(stamina, 1.0),
             infiniteStamina = infinite,
             speed = speed,
             jump = jump,
-            previousAllowFlight = player.allowFlight,
-            previousFlying = player.isFlying,
-            previousWalkSpeed = player.walkSpeed,
-            previousFlySpeed = player.flySpeed,
-            lastLocation = player.location.clone(),
+            lastLocation = mount.location.clone(),
         )
         rides[player.uniqueId] = ride
-        applyMovement(player, ride)
+        playRideSound(player, style)
         player.sendMessage(Component.text(
             "Now riding ${pokemon.describe()} [${style.name}: speed ${"%.2f".format(speed)}, " +
                 "stamina ${"%.1f".format(stamina)}, jump ${"%.2f".format(jump)}" +
                 (if (infinite) ", infinite stamina" else "") + "]. " +
+                "The mount is a real ${mountTypeName(mount)} entity. " +
                 "Sneak or use /cobblemon dismount to get off.",
             NamedTextColor.GREEN,
         ))
@@ -149,18 +163,26 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
     fun dismount(playerId: UUID, styleChange: Boolean): Boolean {
         val ride = rides.remove(playerId) ?: return false
         val player = plugin.server.getPlayer(playerId)
-        if (player != null) {
-            player.allowFlight = ride.previousAllowFlight
-            player.isFlying = ride.previousFlying
-            player.walkSpeed = ride.previousWalkSpeed
-            player.flySpeed = ride.previousFlySpeed
-            if (!styleChange) {
-                player.sendMessage(Component.text(
-                    "Dismounted ${ride.pokemon.describe()}.", NamedTextColor.GRAY,
-                ))
+        val mount = plugin.server.getEntity(ride.mountId)
+        if (mount != null && player != null) {
+            try {
+                mount.removePassenger(player)
+            } catch (e: RuntimeException) {
+                plugin.logger.log(Level.WARNING, "Could not remove the rider from the mount", e)
             }
         }
-        removeMarker(ride)
+        if (mount != null) {
+            try {
+                mount.remove()
+            } catch (e: RuntimeException) {
+                plugin.logger.log(Level.WARNING, "Could not remove the riding mount", e)
+            }
+        }
+        if (player != null && !styleChange) {
+            player.sendMessage(Component.text(
+                "Dismounted ${ride.pokemon.describe()}.", NamedTextColor.GRAY,
+            ))
+        }
         return true
     }
 
@@ -174,47 +196,143 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
 
     fun activeRide(player: Player): Ride? = rides[player.uniqueId]
 
-    private fun spawnMarker(player: Player, pokemon: Pokemon, style: RidingStyle): ArmorStand {
-        val stand = player.world.spawn(player.location, ArmorStand::class.java)
-        stand.setMarker(false)
-        stand.setBasePlate(false)
-        stand.setVisible(false)
-        stand.setGravity(false)
-        stand.setInvulnerable(true)
-        stand.setCustomNameVisible(true)
-        stand.customName(Component.text(
+    private fun spawnMount(
+        player: Player,
+        location: Location,
+        pokemon: Pokemon,
+        style: RidingStyle,
+        speed: Double,
+        jump: Double,
+    ): Entity? {
+        val world = location.world ?: return null
+        val name = Component.text(
             "${pokemon.describe()} (${style.name})",
             NamedTextColor.AQUA,
-        ))
-        stand.persistentDataContainer.set(
-            key(RIDE_MARKER_KEY), PersistentDataType.STRING, player.uniqueId.toString(),
         )
-        return stand
-    }
-
-    private fun removeMarker(ride: Ride) {
-        val entity = plugin.server.getEntity(ride.markerId) ?: return
-        entity.remove()
-    }
-
-    private fun applyMovement(player: Player, ride: Ride) {
-        when (ride.style) {
+        val mount: Entity = when (style) {
             RidingStyle.LAND -> {
-                player.allowFlight = false
-                player.isFlying = false
-                player.walkSpeed = (ride.speed * 0.5).coerceIn(0.2, 1.0).toFloat()
+                val horse = world.spawn(location, Horse::class.java)
+                horse.setTamed(true)
+                horse.owner = player
+                horse.setAdult()
+                horse.setAware(false)
+                horse.setRemoveWhenFarAway(false)
+                horse.setSilent(true)
+                horse.setInvisible(true)
+                horse.setInvulnerable(true)
+                horse.setPersistent(true)
+                horse.setCustomNameVisible(true)
+                horse.customName(name)
+                horse.persistentDataContainer.set(
+                    key(RIDE_MOUNT_KEY), PersistentDataType.STRING, player.uniqueId.toString(),
+                )
+                horse.inventory.setSaddle(ItemStack(Material.SADDLE))
+                applyMountStats(horse, speed, jump)
+                horse
             }
             RidingStyle.LIQUID -> {
-                player.allowFlight = false
-                player.isFlying = false
-                player.walkSpeed = (ride.speed * 0.35).coerceIn(0.15, 0.9).toFloat()
+                val boat = world.spawn(location, OakBoat::class.java)
+                boat.setSilent(true)
+                boat.setInvisible(true)
+                boat.setInvulnerable(true)
+                boat.setPersistent(true)
+                boat.setGravity(true)
+                boat.setCustomNameVisible(true)
+                boat.customName(name)
+                boat.persistentDataContainer.set(
+                    key(RIDE_MOUNT_KEY), PersistentDataType.STRING, player.uniqueId.toString(),
+                )
+                boat
             }
             RidingStyle.AIR -> {
-                player.allowFlight = true
-                player.isFlying = true
-                player.flySpeed = (ride.speed / 20.0).coerceIn(0.05, 1.0).toFloat()
+                val ghast = world.spawn(location, HappyGhast::class.java)
+                ghast.setAdult()
+                ghast.setAware(false)
+                ghast.setRemoveWhenFarAway(false)
+                ghast.setSilent(true)
+                ghast.setInvisible(true)
+                ghast.setInvulnerable(true)
+                ghast.setPersistent(true)
+                ghast.setGravity(false)
+                ghast.setCustomNameVisible(true)
+                ghast.customName(name)
+                ghast.persistentDataContainer.set(
+                    key(RIDE_MOUNT_KEY), PersistentDataType.STRING, player.uniqueId.toString(),
+                )
+                val harness = Material.matchMaterial("white_harness")
+                    ?: Material.matchMaterial("harness")
+                if (harness == null) {
+                    plugin.logger.warning("No harness material is available for the AIR riding mount")
+                    ghast.remove()
+                    return null
+                }
+                ghast.equipment.setItem(EquipmentSlot.BODY, ItemStack(harness))
+                applyMountStats(ghast, speed, jump)
+                ghast
             }
         }
+        return mount
+    }
+
+    private fun applyMountStats(mount: LivingEntity, speed: Double, jump: Double) {
+        val movement = (speed * 0.6).coerceIn(0.05, 1.0)
+        val jumpStrength = (jump * 0.5).coerceIn(0.1, 1.5)
+        mount.getAttribute(Attribute.MOVEMENT_SPEED)?.baseValue = movement
+        mount.getAttribute(Attribute.FLYING_SPEED)?.baseValue = movement
+        mount.getAttribute(Attribute.JUMP_STRENGTH)?.baseValue = jumpStrength
+        if (mount is Horse) mount.setJumpStrength(jumpStrength)
+    }
+
+    private fun switchMount(
+        player: Player,
+        ride: Ride,
+        style: RidingStyle,
+        location: Location,
+    ): Boolean {
+        val game = plugin.games ?: return false
+        val registry: RideSettingsRegistry = game.rideSettings
+        val speed = RideService.compute(ride.pokemon, registry, style, "speedExpr") ?: 0.0
+        val stamina = RideService.compute(ride.pokemon, registry, style, "staminaExpr") ?: 0.0
+        val jump = RideService.compute(ride.pokemon, registry, style, "jumpExpr") ?: 0.0
+        val infinite = RideService.boolean(ride.pokemon, registry, style, "infiniteStamina", false)
+        val oldMount = plugin.server.getEntity(ride.mountId)
+        if (oldMount != null && player.vehicle?.uniqueId == oldMount.uniqueId) {
+            oldMount.removePassenger(player)
+        }
+        val newMount = spawnMount(player, location, ride.pokemon, style, speed, jump)
+        if (newMount == null || !newMount.addPassenger(player)) {
+            newMount?.remove()
+            oldMount?.remove()
+            dismount(player.uniqueId, styleChange = true)
+            return false
+        }
+        oldMount?.remove()
+        ride.mountId = newMount.uniqueId
+        ride.style = style
+        ride.speed = speed
+        ride.maxStamina = if (infinite) 1.0 else maxOf(stamina, 1.0)
+        ride.infiniteStamina = infinite
+        ride.jump = jump
+        ride.stamina = minOf(ride.stamina, 1.0)
+        ride.lastLocation = newMount.location.clone()
+        playRideSound(player, style)
+        return true
+    }
+
+    private fun playRideSound(player: Player, style: RidingStyle) {
+        val event = when (style) {
+            RidingStyle.LIQUID -> "ride.loop.water_surface.stereo"
+            RidingStyle.AIR -> "ride.loop.wind.stereo"
+            RidingStyle.LAND -> return
+        }
+        CobblemonSounds.play(player, event, 0.35F)
+    }
+
+    private fun mountTypeName(mount: Entity): String = when (mount) {
+        is Horse -> "horse"
+        is OakBoat -> "boat"
+        is HappyGhast -> "happy_ghast"
+        else -> mount.type.key.value().lowercase()
     }
 
     private fun tickAll() {
@@ -232,39 +350,36 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
     private fun tick(player: Player, ride: Ride) {
         val game = plugin.games ?: return
         val registry: RideSettingsRegistry = game.rideSettings
-        val inWater = player.isInWater || player.location.block.type == Material.WATER
-        val flying = !player.isOnGround && ride.style == RidingStyle.AIR
+        val mount = plugin.server.getEntity(ride.mountId)
+        if (mount == null || !mount.isValid) {
+            dismount(player.uniqueId, styleChange = true)
+            return
+        }
+        if (player.vehicle?.uniqueId != mount.uniqueId) {
+            // The player was ejected or the vehicle was removed by the server.
+            dismount(player.uniqueId, styleChange = true)
+            return
+        }
+        val mountLocation = mount.location
+        val inWater = player.isInWater || mount.isInWater || mountLocation.block.type == Material.WATER
+        val flying = ride.style == RidingStyle.AIR && !mount.isOnGround
         val desired = RideService.bestStyle(ride.pokemon, inWater = inWater, flying = flying)
         if (desired != null && desired != ride.style) {
             val available = RideService.compute(ride.pokemon, registry, desired, "speedExpr") != null
-            if (available) {
-                ride.style = desired
-                ride.speed = RideService.compute(ride.pokemon, registry, desired, "speedExpr") ?: 0.0
-                ride.maxStamina = RideService.compute(
-                    ride.pokemon, registry, desired, "staminaExpr",
-                )?.coerceAtLeast(1.0) ?: 1.0
-                ride.infiniteStamina = RideService.boolean(
-                    ride.pokemon, registry, desired, "infiniteStamina", false,
-                )
-                ride.stamina = minOf(ride.stamina, 1.0)
-                applyMovement(player, ride)
+            if (available && switchMount(player, ride, desired, mountLocation.clone())) {
                 player.sendMessage(Component.text(
                     "Riding style changed to ${desired.name}.", NamedTextColor.AQUA,
                 ))
+                return
             }
         }
 
-        val marker = plugin.server.getEntity(ride.markerId)
-        if (marker != null) {
-            marker.teleport(player.location.clone().add(0.0, 0.1, 0.0))
-        }
-
-        val distance = if (ride.lastLocation.world == player.location.world) {
-            ride.lastLocation.distance(player.location)
+        val distance = if (ride.lastLocation.world == mountLocation.world) {
+            ride.lastLocation.distance(mountLocation)
         } else {
             0.0
         }
-        ride.lastLocation = player.location.clone()
+        ride.lastLocation = mountLocation.clone()
         val moving = distance > 0.01
         ride.movingTicks = if (moving) ride.movingTicks + 1 else 0
 
@@ -289,26 +404,6 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
         } else {
             ride.stamina = (ride.stamina + drainRate * 8.0).coerceAtMost(1.0)
         }
-
-        if (ride.style == RidingStyle.LIQUID && inWater && moving && !player.isSneaking) {
-            val look = player.location.direction.clone().setY(0.0)
-            if (look.lengthSquared() > 0.001) {
-                look.normalize().multiply(ride.speed * 0.12)
-                look.setY(player.location.direction.y * 0.05)
-                player.velocity = player.velocity.clone().multiply(0.6).add(look)
-            }
-        } else if (ride.style == RidingStyle.AIR && player.isFlying) {
-            // The client moves the flying rider; the server only keeps the mount entity attached.
-        }
-    }
-
-    @EventHandler
-    fun onMove(event: PlayerMoveEvent) {
-        if (event.from.world != event.to.world) {
-            val ride = rides[event.player.uniqueId] ?: return
-            ride.lastLocation = event.to.clone()
-            return
-        }
     }
 
     @EventHandler
@@ -331,6 +426,6 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
     }
 
     companion object {
-        const val RIDE_MARKER_KEY = "ride_marker"
+        const val RIDE_MOUNT_KEY = "ride_mount"
     }
 }

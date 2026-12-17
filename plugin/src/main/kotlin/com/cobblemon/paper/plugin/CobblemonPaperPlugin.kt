@@ -7,6 +7,7 @@ import com.cobblemon.paper.plugin.blocks.WorldBlockService
 import com.cobblemon.paper.plugin.command.GameCommands
 import com.cobblemon.paper.plugin.command.PokemonCommands
 import com.cobblemon.paper.plugin.config.ConfigException
+import com.cobblemon.paper.plugin.config.MigrationSettings
 import com.cobblemon.paper.plugin.config.PluginConfig
 import com.cobblemon.paper.plugin.config.ReloadResult
 import com.cobblemon.paper.plugin.config.ResourcePackSettings
@@ -19,13 +20,16 @@ import com.cobblemon.paper.plugin.listener.PlayerConnectionListener
 import com.cobblemon.paper.plugin.listener.PokemonEggListener
 import com.cobblemon.paper.plugin.listener.WildEntityListener
 import com.cobblemon.paper.plugin.listener.WorldMechanicsListener
+import com.cobblemon.paper.plugin.migration.LegacyMigrationService
 import com.cobblemon.paper.plugin.npc.WorldNpcService
+import com.cobblemon.paper.plugin.resource.ResourcePackHost
 import com.cobblemon.paper.plugin.session.PlayerSessionService
 import com.cobblemon.paper.storage.mysql.MysqlPokemonStoreRepository
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.java.JavaPlugin
 import org.bukkit.scheduler.BukkitTask
+import java.nio.file.Paths
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
@@ -47,6 +51,10 @@ class CobblemonPaperPlugin : JavaPlugin() {
     @Volatile private var gameplayService: GameplayService? = null
     @Volatile private var worldNpcService: WorldNpcService? = null
     @Volatile private var ridingService: RidingService? = null
+    @Volatile private var packHost: ResourcePackHost? = null
+    @Volatile private var legacyMigration: LegacyMigrationService? = null
+    @Volatile var migrationSettings: MigrationSettings = MigrationSettings()
+        private set
     @Volatile private var saveIntervalSeconds: Int = 300
     @Volatile var spawnerEnabled: Boolean = true
         private set
@@ -82,6 +90,10 @@ class CobblemonPaperPlugin : JavaPlugin() {
     val worldNpcs: WorldNpcService? get() = worldNpcService
     val riding: RidingService? get() = ridingService
     val blocks: WorldBlockService get() = WorldBlockService
+    val resourcePackHost: ResourcePackHost? get() = packHost
+    val resourcePackHostUrl: String get() = packHost?.takeIf { it.isRunning }?.url.orEmpty()
+    val resourcePackHostSha1: String get() = packHost?.takeIf { it.isRunning }?.sha1.orEmpty()
+    val migration: LegacyMigrationService? get() = legacyMigration
 
     override fun onEnable() {
         acceptingTasks = true
@@ -91,6 +103,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
         worldNpcService = npcService
         val rideService = RidingService(this)
         ridingService = rideService
+        packHost = ResourcePackHost(this)
         server.pluginManager.registerEvents(PlayerConnectionListener(this), this)
         server.pluginManager.registerEvents(PokemonGuiListener(this), this)
         server.pluginManager.registerEvents(WildEntityListener(this), this)
@@ -218,6 +231,13 @@ class CobblemonPaperPlugin : JavaPlugin() {
         }
         ridingService = null
         try {
+            packHost?.stop()
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to stop the resource pack host", e)
+        }
+        packHost = null
+        legacyMigration = null
+        try {
             worldNpcService?.save()
         } catch (e: RuntimeException) {
             logger.log(Level.WARNING, "Failed to save world NPCs", e)
@@ -269,7 +289,9 @@ class CobblemonPaperPlugin : JavaPlugin() {
             val newConfig = PluginConfig.load(this)
             saveIntervalSeconds = newConfig.saveIntervalSeconds
             applyRuntimeConfig(newConfig)
+            packHost?.stop()
             if (isEngineReady) {
+                packHost?.start()
                 schedulePeriodicSave()
             }
             logger.info(
@@ -308,6 +330,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
         applySpawnerSettings(config)
         resourcePackSettings = config.resourcePack
         visualTier = config.visualTier
+        migrationSettings = config.migration
     }
 
     private fun applySpawnerSettings(config: PluginConfig) {
@@ -352,6 +375,10 @@ class CobblemonPaperPlugin : JavaPlugin() {
         worldNpcService?.load()
         ridingService?.start()
         boot.game.startTasks()
+        packHost?.start()
+        val migration = LegacyMigrationService(this, boot.repo, boot.codec)
+        legacyMigration = migration
+        scheduleAutoMigration(migration)
 
         logger.info(
             "Cobblemon engine ready: ${boot.registry.size} species loaded, MySQL storage connected, " +
@@ -410,6 +437,44 @@ class CobblemonPaperPlugin : JavaPlugin() {
                 )
             } catch (e: RuntimeException) {
                 logger.log(Level.WARNING, "Could not register /cobblemon; the command is unavailable.", e)
+            }
+        }
+    }
+
+    private fun scheduleAutoMigration(migration: LegacyMigrationService) {
+        val settings = migrationSettings
+        val world = settings.autoWorldDirectory.takeIf { it.isNotBlank() }
+        if (world != null) {
+            val path = try {
+                Paths.get(world)
+            } catch (e: RuntimeException) {
+                logger.warning("Auto-migration (world): invalid path '$world': ${e.message}")
+                null
+            }
+            if (path != null) {
+                migration.migrateWorld(path) { result ->
+                    logger.info("Auto-migration (world): ${result.summary()}")
+                }
+            }
+        }
+        val database = settings.autoDatabaseDirectory.takeIf { it.isNotBlank() }
+        val playerInput = settings.autoDatabasePlayer.takeIf { it.isNotBlank() }
+        if (database != null && playerInput != null) {
+            val player = migration.resolvePlayer(playerInput)
+            if (player == null) {
+                logger.warning("Auto-migration (database): unknown player '$playerInput'")
+            } else {
+                val path = try {
+                    Paths.get(database)
+                } catch (e: RuntimeException) {
+                    logger.warning("Auto-migration (database): invalid path '$database': ${e.message}")
+                    null
+                }
+                if (path != null) {
+                    migration.migrateDatabase(path, player) { result ->
+                        logger.info("Auto-migration (database): ${result.summary()}")
+                    }
+                }
             }
         }
     }

@@ -3,6 +3,7 @@ package com.cobblemon.paper.plugin.game
 import com.cobblemon.paper.engine.battles.BattleAction
 import com.cobblemon.paper.engine.battles.BattleActor
 import com.cobblemon.paper.engine.battles.BattleChoiceException
+import com.cobblemon.paper.engine.battles.BattleFormat
 import com.cobblemon.paper.engine.battles.BattleListener
 import com.cobblemon.paper.engine.battles.BattleManager
 import com.cobblemon.paper.engine.battles.BattleOutcome
@@ -81,6 +82,7 @@ class GameService private constructor(
     @Volatile private var shuttingDown = false
     private val levelSnapshots = ConcurrentHashMap<UUID, Map<UUID, Int>>()
     private val wildEntities = ConcurrentHashMap<UUID, UUID>()
+    private val pendingActions = ConcurrentHashMap<UUID, MutableMap<Int, BattleAction>>()
     private val spawner = WildSpawner(plugin, this)
 
     val isBattleReady: Boolean get() = showdown != null && gameData != null
@@ -181,7 +183,12 @@ class GameService private constructor(
         random: Random = Random.Default,
     ): Boolean = spawner.spawnAt(species, level, location, random)
 
-    fun startTrainerBattle(player: Player, trainerName: String, party: List<Pokemon>): PokemonBattle? {
+    fun startTrainerBattle(
+        player: Player,
+        trainerName: String,
+        party: List<Pokemon>,
+        format: BattleFormat = BattleFormat.GEN_9_SINGLES,
+    ): PokemonBattle? {
         if (!isBattleReady) return null
         val session = requireSession(player) ?: return null
         if (BattleManager.battleByPlayer(player.uniqueId) != null) {
@@ -198,6 +205,7 @@ class GameService private constructor(
                 BattlePlayer(player.uniqueId, player.name, playerParty),
                 trainerName,
                 party,
+                format,
             )
         } catch (e: RuntimeException) {
             plugin.logger.log(Level.WARNING, "Could not start trainer battle for ${player.name}", e)
@@ -303,22 +311,91 @@ class GameService private constructor(
         if (actor.type != com.cobblemon.paper.engine.battles.ActorType.PLAYER) return
         val player = actor.playerId?.let(Bukkit::getPlayer) ?: return
         if (!request.needsChoice) return
+        pendingActions.remove(player.uniqueId)
+        val doubles = battle.format.battleType.slotsPerActor > 1
         val moveset = request.active?.firstOrNull()
         val prompt = buildString {
             append("Your turn! ")
             if (request.forceSwitch.any { it }) {
                 append("Choose a Pokémon to send out (/battle switch <slot>).")
             } else if (moveset != null) {
+                if (doubles) append("[Doubles] ")
                 append("Moves: ")
                 append(moveset.moves.mapIndexedNotNull { index, option ->
                     if (option.canUse()) "${index + 1}. ${option.name} (${option.pp}/${option.maxPp})" else null
                 }.joinToString(", "))
+                if (doubles) {
+                    append(" for active 1")
+                    val second = request.active?.getOrNull(1)
+                    if (second != null) {
+                        append("; active 2: ")
+                        append(second.moves.mapIndexedNotNull { index, option ->
+                            if (option.canUse()) "${index + 1}. ${option.name} (${option.pp}/${option.maxPp})" else null
+                        }.joinToString(", "))
+                    }
+                }
             }
         }
         player.sendMessage(Component.text(prompt, NamedTextColor.GOLD))
-        val openHolder = player.openInventory.topInventory.holder
-        if (openHolder !is GameGuiHolder || openHolder.kind != GameGuis.KIND_BATTLE) {
-            GameGuis.openBattle(plugin, player)
+        // Always show the current turn: the player may still have the previous
+        // turn's battle GUI open after the auto-choice resolved both slots.
+        GameGuis.openBattle(plugin, player)
+        try {
+            plugin.server.scheduler.runTaskLater(plugin, Runnable {
+                if (battle.ended || !actor.mustChoose) return@Runnable
+                val current = actor.request ?: return@Runnable
+                if (!current.needsChoice) return@Runnable
+                val actions = autoActions(battle, actor, current)
+                try {
+                    battle.choose(actor, actions)
+                } catch (_: BattleChoiceException) {
+                    try {
+                        battle.choose(actor, List(current.slotsNeedingChoice) { BattleAction.Default })
+                    } catch (_: RuntimeException) {
+                        // The battle may have ended between the request and this tick.
+                    }
+                } catch (_: RuntimeException) {
+                    // The battle may have ended between the request and this tick.
+                }
+            }, AUTO_CHOOSE_DELAY_TICKS)
+        } catch (_: RuntimeException) {
+            // The plugin was disabled before the task could be scheduled.
+        }
+    }
+
+    private fun autoActions(battle: PokemonBattle, actor: BattleActor, request: BattleRequest): List<BattleAction> {
+        val doubles = battle.format.battleType.slotsPerActor > 1
+        val actions = mutableListOf<BattleAction>()
+        for (index in 0 until request.slotsNeedingChoice) {
+            val forceSwitch = request.forceSwitch.getOrNull(index) ?: false
+            if (forceSwitch) {
+                val active = actor.activePokemon.mapNotNull { it.battlePokemon }.toSet()
+                val candidate = actor.pokemonList.indexOfFirst { it.isAlive() && it !in active }
+                actions.add(if (candidate >= 0) BattleAction.Switch(candidate) else BattleAction.Default)
+                continue
+            }
+            val moveset = request.active?.getOrNull(index)
+            val move = moveset?.moves?.firstOrNull { it.canUse() }
+            if (move != null) {
+                actions.add(BattleAction.Move(move.id, if (doubles) defaultTarget(move.id) else null))
+            } else {
+                actions.add(BattleAction.Default)
+            }
+        }
+        return actions.ifEmpty { listOf(BattleAction.Default) }
+    }
+
+    private fun defaultTarget(moveId: String): String? {
+        val template = com.cobblemon.paper.engine.moves.Moves.getByName(moveId) ?: return null
+        return when (template.target) {
+            com.cobblemon.paper.engine.moves.MoveTarget.self,
+            com.cobblemon.paper.engine.moves.MoveTarget.allySide,
+            com.cobblemon.paper.engine.moves.MoveTarget.allyTeam,
+            com.cobblemon.paper.engine.moves.MoveTarget.all,
+            com.cobblemon.paper.engine.moves.MoveTarget.allAdjacent,
+            com.cobblemon.paper.engine.moves.MoveTarget.allAdjacentFoes,
+            com.cobblemon.paper.engine.moves.MoveTarget.foeSide -> null
+            else -> "+1"
         }
     }
 
@@ -382,6 +459,7 @@ class GameService private constructor(
 
         for (actor in battle.actors) {
             val player = actor.playerId?.let(Bukkit::getPlayer) ?: continue
+            pendingActions.remove(player.uniqueId)
             plugin.sessions?.session(player.uniqueId)?.let { session ->
                 session.markDirty()
                 plugin.sessions?.saveNow(session)
@@ -469,11 +547,11 @@ class GameService private constructor(
     // Player actions on a battle
     // ---------------------------------------------------------------------
 
-    fun chooseMove(player: Player, slotIndex: Int, target: String? = null) {
+    fun chooseMove(player: Player, slotIndex: Int, target: String? = null, activeIndex: Int = 0) {
         val actor = battleActor(player) ?: return
         val battle = actor.battle
         val request = actor.request
-        val moveset = request?.active?.getOrNull(0)
+        val moveset = request?.active?.getOrNull(activeIndex)
         if (moveset == null) {
             player.sendMessage(Component.text("You have no active moves right now.", NamedTextColor.RED))
             return
@@ -483,10 +561,11 @@ class GameService private constructor(
             player.sendMessage(Component.text("There is no move in slot $slotIndex.", NamedTextColor.RED))
             return
         }
-        choose(player, actor, listOf(BattleAction.Move(option.id, target)))
+        val effectiveTarget = target ?: if (battle.format.battleType.slotsPerActor > 1) defaultTarget(option.id) else null
+        submitAction(player, actor, activeIndex, BattleAction.Move(option.id, effectiveTarget))
     }
 
-    fun chooseSwitch(player: Player, partySlot: Int) {
+    fun chooseSwitch(player: Player, partySlot: Int, activeIndex: Int = 0) {
         val actor = battleActor(player) ?: return
         val index = actor.pokemonList.indexOfFirst {
             val session = plugin.sessions?.session(player.uniqueId)
@@ -497,7 +576,50 @@ class GameService private constructor(
             player.sendMessage(Component.text("There is no Pokémon in party slot $partySlot.", NamedTextColor.RED))
             return
         }
-        choose(player, actor, listOf(BattleAction.Switch(index)))
+        submitAction(player, actor, activeIndex, BattleAction.Switch(index))
+    }
+
+    private fun submitAction(player: Player, actor: BattleActor, activeIndex: Int, action: BattleAction) {
+        val battle = actor.battle
+        val request = actor.request ?: return
+        val slots = request.slotsNeedingChoice
+        if (battle.format.battleType.slotsPerActor <= 1 || slots <= 1) {
+            choose(player, actor, listOf(action))
+            return
+        }
+        val pending = pendingActions.computeIfAbsent(player.uniqueId) { mutableMapOf() }
+        pending[activeIndex] = action
+        val actions = mutableListOf<BattleAction>()
+        for (index in 0 until slots) {
+            val value = pending[index]
+            if (value == null) {
+                val forceSwitch = request.forceSwitch.getOrNull(index) ?: false
+                if (forceSwitch) {
+                    player.sendMessage(Component.text(
+                        "Choose a party Pokémon for active slot ${index + 1}.", NamedTextColor.YELLOW,
+                    ))
+                    return
+                }
+                if (request.active?.getOrNull(index) != null) {
+                    player.sendMessage(Component.text(
+                        "Choose a move for active Pokémon ${index + 1}.", NamedTextColor.YELLOW,
+                    ))
+                    return
+                }
+                actions.add(BattleAction.Default)
+            } else {
+                actions.add(value)
+            }
+        }
+        pendingActions.remove(player.uniqueId)
+        choose(player, actor, actions)
+    }
+
+    fun reopenBattle(player: Player) {
+        val holder = player.openInventory.topInventory.holder
+        if (holder is GameGuiHolder && holder.kind == GameGuis.KIND_BATTLE) {
+            GameGuis.openBattle(plugin, player)
+        }
     }
 
     fun chooseCatch(player: Player, ballId: String? = null) {
@@ -507,6 +629,7 @@ class GameService private constructor(
             player.sendMessage(Component.text("Hold a Poké Ball in your main hand or use /battle catch <ball>.", NamedTextColor.RED))
             return
         }
+        com.cobblemon.paper.plugin.audio.CobblemonSounds.play(player, "poke_ball.throw", 0.8F)
         choose(player, actor, listOf(BattleAction.Catch(PokeballItems.caughtBallIdentifier(ball))))
     }
 
@@ -601,6 +724,9 @@ class GameService private constructor(
             alreadyOwned = session.isSpeciesCaught(pokemon.species.id),
         )
         val result = CaptureCalculator.calculate(attempt, Random.Default)
+        com.cobblemon.paper.plugin.audio.CobblemonSounds.play(
+            player, if (result.success) "poke_ball.capture_succeeded" else "poke_ball.shake", 0.7F,
+        )
         if (result.success) {
             pokemon.originalTrainer = player.uniqueId.toString()
             pokemon.originalTrainerName = player.name
@@ -1075,6 +1201,7 @@ class GameService private constructor(
 
     companion object {
         private const val WILD_KEY = "wild_pokemon"
+        private const val AUTO_CHOOSE_DELAY_TICKS = 60L
 
         fun boot(
             plugin: CobblemonPaperPlugin,

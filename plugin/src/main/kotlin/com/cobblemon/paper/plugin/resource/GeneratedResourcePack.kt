@@ -2,7 +2,6 @@ package com.cobblemon.paper.plugin.resource
 
 import com.cobblemon.paper.engine.cooking.CookingRegistry
 import com.cobblemon.paper.engine.items.GameItems
-import com.cobblemon.paper.plugin.game.GameItemStacks
 import org.bukkit.NamespacedKey
 import java.awt.Color
 import java.awt.Graphics2D
@@ -24,16 +23,22 @@ data class GeneratedPack(
 )
 
 /**
- * Builds a self-contained resource pack from code-generated item models and
- * 16x16 PNG icons. No Cobblemon textures, models, animations or sounds are
- * copied into it: every image is painted here with a deterministic palette
- * derived from the item id.
+ * Builds the Cobblemon Paper resource pack. Original models, textures and
+ * sounds copied into the plugin JAR at build time from the pinned Cobblemon
+ * commit are included verbatim, and item model definitions point at the
+ * original item/block models when one exists. Items without an original model
+ * fall back to a code-generated 16x16 PNG icon and model; no Cobblemon assets
+ * are committed to this repository.
  */
 object GeneratedResourcePack {
     const val NAMESPACE = "cobblemonpaper"
+    private const val ORIGINAL_NAMESPACE = "cobblemon"
     private const val PACK_FORMAT = 34
+    private const val ORIGINAL_INDEX_PATH = "META-INF/cobblemon/paper/original-asset-files.txt"
+    private const val ORIGINAL_RESOURCE_ROOT = "data/cobblemon/port-assets/"
+    private const val ORIGINAL_COMMIT = "5aba9a9c58f657037e336151589ef5fed2e11421"
 
-    /** Machine block item ids and the vanilla block model each one uses. */
+    /** Machine block item ids and the vanilla block model each one uses as a fallback. */
     val BLOCK_MODELS: Map<String, String> = linkedMapOf(
         "pc" to "minecraft:block/ender_chest",
         "healing_machine" to "minecraft:block/blast_furnace",
@@ -41,6 +46,36 @@ object GeneratedResourcePack {
         "tm_machine" to "minecraft:block/furnace",
         "campfire_pot" to "minecraft:block/campfire_off",
     )
+
+    private val originalEntries: List<String> by lazy {
+        val stream = GeneratedResourcePack::class.java.classLoader
+            .getResourceAsStream(ORIGINAL_INDEX_PATH) ?: return@lazy emptyList()
+        stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.map { it.trim() }.filter { it.isNotEmpty() }.sorted().toList()
+        }
+    }
+
+    private val originalItemModels: Set<String> by lazy {
+        val prefix = "assets/cobblemon/models/item/"
+        originalEntries.mapNotNull { entry ->
+            if (!entry.startsWith(prefix) || !entry.endsWith(".json")) return@mapNotNull null
+            "cobblemon:item/" + entry.removePrefix(prefix).removeSuffix(".json")
+        }.toSet()
+    }
+
+    private val originalBlockModels: Set<String> by lazy {
+        val prefix = "assets/cobblemon/models/block/"
+        originalEntries.mapNotNull { entry ->
+            if (!entry.startsWith(prefix) || !entry.endsWith(".json")) return@mapNotNull null
+            "cobblemon:block/" + entry.removePrefix(prefix).removeSuffix(".json")
+        }.toSet()
+    }
+
+    /** True when the original Cobblemon assets were copied into the JAR at build time. */
+    fun hasOriginalAssets(): Boolean = originalEntries.isNotEmpty()
+
+    /** Entries copied from the original Cobblemon assets into the generated pack. */
+    fun originalAssetEntries(): List<String> = originalEntries
 
     fun safeId(normalized: String): String =
         normalized.trim().lowercase(Locale.ROOT).replace(Regex("[^a-z0-9/._-]"), "_")
@@ -82,25 +117,25 @@ object GeneratedResourcePack {
      */
     fun generate(output: Path, extraItems: Collection<String> = emptyList()): GeneratedPack {
         val itemIds = linkedSetOf<String>()
-        com.cobblemon.paper.engine.items.GameItems.tms.all().forEach { tm ->
+        GameItems.tms.all().forEach { tm ->
             itemIds.add("tm_${tm.movePath}")
             // TM Machine crafting ingredients are handed out as Paper items too.
             tm.recipe.forEach { entry -> itemIds.add(entry.item.path) }
         }
-        com.cobblemon.paper.engine.items.GameItems.berries.all().forEach { berry ->
+        GameItems.berries.all().forEach { berry ->
             itemIds.add(berry.id.path)
         }
-        com.cobblemon.paper.engine.items.GameItems.fossils.all().forEach { fossil ->
+        GameItems.fossils.all().forEach { fossil ->
             itemIds.add(fossil.id.path)
         }
-        com.cobblemon.paper.engine.items.GameItems.pokeRods.all().forEach { rod ->
+        GameItems.pokeRods.all().forEach { rod ->
             itemIds.add(rod.id.path)
         }
         itemIds.addAll(MEDICINE_IDS)
         itemIds.add("blank_tm")
         try {
             CookingRegistry.loadFromClasspath(GameItems.berries.all()).recipes.forEach { recipe ->
-                if (recipe.result.namespace == "cobblemon") itemIds.add(recipe.result.path)
+                if (recipe.result.namespace == ORIGINAL_NAMESPACE) itemIds.add(recipe.result.path)
             }
         } catch (_: RuntimeException) {
             // The item list still covers the static game items when cooking data is absent.
@@ -115,6 +150,7 @@ object GeneratedResourcePack {
         output: Path,
         itemIds: Collection<String>,
         blockIds: Collection<String> = emptyList(),
+        includeOriginalAssets: Boolean = true,
     ): GeneratedPack {
         output.parent?.let { Files.createDirectories(it) }
         val files = linkedMapOf<String, ByteArray>()
@@ -122,26 +158,46 @@ object GeneratedResourcePack {
             """{"pack":{"pack_format":$PACK_FORMAT,"supported_formats":[$PACK_FORMAT,99],""" +
                 """"description":"Cobblemon Paper Port generated item pack"}}"""
             ).toByteArray(Charsets.UTF_8)
+        val useOriginal = includeOriginalAssets && originalEntries.isNotEmpty()
+        if (useOriginal) {
+            copyOriginalAssets(files)
+            files["COBBLEMON_PAPER_PORT_NOTICE.txt"] = (
+                "Cobblemon Paper Port resource pack\n" +
+                    "Models, textures and sounds are copied at build time from the original\n" +
+                    "Cobblemon repository at commit $ORIGINAL_COMMIT\n" +
+                    "(https://gitlab.com/cable-mc/cobblemon/-/commit/$ORIGINAL_COMMIT).\n" +
+                    "Cobblemon code is licensed under MPL-2.0; individual model and animation\n" +
+                    "directories can carry their own license files (see THIRD_PARTY_NOTICES.md).\n"
+                ).toByteArray(Charsets.UTF_8)
+        }
         val normalizedItems = itemIds.map { it.trim().lowercase(Locale.ROOT) }
             .filter { it.isNotEmpty() }
             .distinct()
         for (item in normalizedItems) {
             val safe = safeId(item)
-            val model = """{"parent":"minecraft:item/generated","textures":{"layer0":"$NAMESPACE:item/$safe"}}"""
-            files["assets/$NAMESPACE/models/item/$safe.json"] = model.toByteArray(Charsets.UTF_8)
-            files["assets/$NAMESPACE/textures/item/$safe.png"] = png(icon(safe))
+            val originalModel = if (useOriginal) originalModelForItem(item) else null
+            val modelId = originalModel ?: "$NAMESPACE:item/$safe"
             // 1.21.4+ item model definition referenced by ItemMeta#setItemModel.
-            val definition = """{"model":{"type":"minecraft:model","model":"$NAMESPACE:item/$safe"}}"""
+            val definition = """{"model":{"type":"minecraft:model","model":"$modelId"}}"""
             files["assets/$NAMESPACE/items/$safe.json"] = definition.toByteArray(Charsets.UTF_8)
+            if (originalModel == null) {
+                val model = """{"parent":"minecraft:item/generated","textures":{"layer0":"$NAMESPACE:item/$safe"}}"""
+                files["assets/$NAMESPACE/models/item/$safe.json"] = model.toByteArray(Charsets.UTF_8)
+                files["assets/$NAMESPACE/textures/item/$safe.png"] = png(icon(safe))
+            }
         }
         for (block in blockIds.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct()) {
-            val parent = BLOCK_MODELS[block] ?: continue
             val safe = safeId(block)
-            files["assets/$NAMESPACE/models/item/block_$safe.json"] =
-                """{"parent":"$parent"}""".toByteArray(Charsets.UTF_8)
+            val originalModel = if (useOriginal) originalModelForBlock(block) else null
+            val parent = BLOCK_MODELS[block]
+            if (originalModel == null && parent == null) continue
+            val modelId = originalModel ?: "$NAMESPACE:item/block_$safe"
             files["assets/$NAMESPACE/items/block_$safe.json"] =
-                """{"model":{"type":"minecraft:model","model":"$NAMESPACE:item/block_$safe"}}"""
-                    .toByteArray(Charsets.UTF_8)
+                """{"model":{"type":"minecraft:model","model":"$modelId"}}""".toByteArray(Charsets.UTF_8)
+            if (originalModel == null && parent != null) {
+                files["assets/$NAMESPACE/models/item/block_$safe.json"] =
+                    """{"parent":"$parent"}""".toByteArray(Charsets.UTF_8)
+            }
         }
 
         val bytes = Files.newOutputStream(output).use { stream ->
@@ -157,6 +213,44 @@ object GeneratedResourcePack {
         val digest = MessageDigest.getInstance("SHA-1").digest(bytes)
         val sha1 = digest.joinToString("") { "%02x".format(it) }
         return GeneratedPack(output, sha1, files.size, normalizedItems)
+    }
+
+    private fun copyOriginalAssets(files: MutableMap<String, ByteArray>) {
+        val loader = GeneratedResourcePack::class.java.classLoader
+        for (entry in originalEntries) {
+            val stream = loader.getResourceAsStream(ORIGINAL_RESOURCE_ROOT + entry) ?: continue
+            files[entry] = stream.use { it.readAllBytes() }
+        }
+    }
+
+    /** Original item model id for an item id, or null when no original model exists. */
+    fun originalModelForItem(itemId: String): String? {
+        if (originalItemModels.isEmpty()) return null
+        if (itemId.startsWith("tm_")) {
+            val movePath = itemId.removePrefix("tm_")
+            val tm = GameItems.tms.all().firstOrNull { it.movePath == movePath }
+            val candidates = buildList {
+                if (tm != null) add("cobblemon:item/tm/${tm.type.path}_tm")
+                add("cobblemon:item/tm/tm")
+            }
+            return candidates.firstOrNull { it in originalItemModels }
+        }
+        val direct = "cobblemon:item/${safeId(itemId)}"
+        return direct.takeIf { it in originalItemModels }
+    }
+
+    /** Original block item model id for a machine block, or null when none exists. */
+    fun originalModelForBlock(blockId: String): String? {
+        if (originalBlockModels.isEmpty()) return null
+        val candidates = when (blockId) {
+            "pc" -> listOf("block/pc", "block/pc_bottom")
+            "healing_machine" -> listOf("block/healing_machine_0", "block/healing_machine")
+            "pasture" -> listOf("block/pasture", "block/pasture_bottom", "block/pasture_top_off")
+            "tm_machine" -> listOf("block/tm_machine", "block/tm_machine_empty")
+            "campfire_pot" -> listOf("block/campfire_pot")
+            else -> listOf("block/${safeId(blockId)}")
+        }
+        return candidates.firstOrNull { "cobblemon:$it" in originalBlockModels }?.let { "cobblemon:$it" }
     }
 
     private fun png(image: BufferedImage): ByteArray {

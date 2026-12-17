@@ -49,5 +49,21 @@ resourcePack:
   viaHash: ""
   legacyUrl: ""
   legacyHash: ""
+  # Optional built-in HTTP host for the generated ZIP. Disabled by default;
+  # enabling it binds the configured address/port (open the firewall yourself).
+  host:
+    enabled: false
+    bind: "127.0.0.1"
+    port: 8123
+    # URL clients should use; empty means http://<bind>:<port>/cobblemon-paper-generated.zip
+    publicUrl: ""
+# Optional migration of old Cobblemon data when the engine becomes ready.
+migration:
+  # Old world folder (contains pokemon/playerpartystore and pokemon/pcstore).
+  autoWorldDirectory: ""
+  # Directory of exported MongoDB Extended JSON documents.
+  autoDatabaseDirectory: ""
+  # Player name or UUID that receives the autoDatabaseDirectory Pokémon.
+  autoDatabasePlayer: ""
 compatibility:
   recommendUpdate: true

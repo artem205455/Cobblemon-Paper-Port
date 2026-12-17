@@ -4,9 +4,11 @@ import com.cobblemon.paper.engine.battles.ActorType
 import com.cobblemon.paper.engine.battles.BattleAction
 import com.cobblemon.paper.engine.battles.BattleActor
 import com.cobblemon.paper.engine.items.GameItems
+import com.cobblemon.paper.engine.moves.Moves
 import com.cobblemon.paper.engine.moves.toShowdownId
 import com.cobblemon.paper.engine.pokedex.PokedexKey
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
+import com.cobblemon.paper.plugin.audio.CobblemonSounds
 import com.cobblemon.paper.plugin.blocks.PastureService
 import com.cobblemon.paper.plugin.blocks.WorldBlockService
 import com.cobblemon.paper.plugin.game.GameItemStacks
@@ -21,6 +23,8 @@ import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.InventoryHolder
 import org.bukkit.inventory.ItemStack
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class GameGuiHolder(val kind: String, val data: String? = null) : InventoryHolder {
     private lateinit var inventory: Inventory
@@ -32,13 +36,16 @@ class GameGuiHolder(val kind: String, val data: String? = null) : InventoryHolde
     }
 }
 
-/** Server-side Battle and Pokédex GUIs. */
+/** Server-side Battle, Pokédex, TM Machine and Pasture GUIs. */
 object GameGuis {
     const val KIND_BATTLE = "battle"
     const val KIND_POKEDEX = "pokedex"
     const val KIND_TM_MACHINE = "tm_machine"
     const val KIND_PASTURE = "pasture"
     private const val PAGE_SIZE = 45
+    private val TARGET_LABELS = listOf("+1" to "Foe 1", "-1" to "Foe 2", "1" to "Slot 1", "2" to "Slot 2", "a" to "Ally a", "b" to "Ally b")
+    private val targets = ConcurrentHashMap<UUID, String>()
+    private val switchActive = ConcurrentHashMap<UUID, Int>()
 
     // ---------------------------------------------------------------------
     // Battle GUI
@@ -51,70 +58,117 @@ object GameGuis {
             return
         }
         val actor = battle.participantOfPlayer(player.uniqueId) ?: return
+        val doubles = battle.format.battleType.slotsPerActor > 1
         val holder = GameGuiHolder(KIND_BATTLE, battle.battleId.toString())
-        val inventory = Bukkit.createInventory(holder, 54, Component.text("Battle — Turn ${battle.turn}"))
+        val title = "Battle — Turn ${battle.turn}" + if (doubles) " (Doubles)" else ""
+        val inventory = Bukkit.createInventory(holder, 54, Component.text(title))
         holder.assign(inventory)
 
         val request = actor.request
-        val moveset = request?.active?.firstOrNull()
-        val active = actor.activePokemon.firstOrNull()?.battlePokemon
-        if (active != null) {
-            inventory.setItem(8, icon(
-                Material.PLAYER_HEAD,
-                active.name() + " Lv.${active.pokemon.level}",
-                NamedTextColor.GOLD,
-                listOf(
+        val activeSlots = if (doubles) 2 else 1
+        for (slotIndex in 0 until activeSlots) {
+            val moveset = request?.active?.getOrNull(slotIndex)
+            val active = actor.activePokemon.getOrNull(slotIndex)?.battlePokemon
+            val infoSlot = if (doubles && slotIndex == 1) 17 else 8
+            if (active != null) {
+                val lore = mutableListOf(
                     "HP ${active.health}/${active.maxHealth}",
                     "Ability: ${active.pokemon.abilityShowdownId}",
                     if (active.isAlive()) "Ready" else "Fainted",
-                ),
-            ))
-        }
-        if (request?.forceSwitch?.any { it } == true) {
-            inventory.setItem(1, icon(Material.BOOK, "Switch in a Pokémon", NamedTextColor.YELLOW, listOf("Choose a party member below.")))
-        } else if (moveset != null) {
-            moveset.moves.take(4).forEachIndexed { index, option ->
-                val template = com.cobblemon.paper.engine.moves.Moves.getByName(option.id)
-                val type = template?.elementalType?.path ?: "unknown"
-                inventory.setItem(index, icon(
-                    Material.IRON_SWORD,
-                    "${index + 1}. ${option.name}",
-                    if (option.canUse()) NamedTextColor.AQUA else NamedTextColor.DARK_GRAY,
-                    listOf(
-                        "Type: $type • Power: ${template?.power?.toInt() ?: 0}",
-                        "PP: ${option.pp}/${option.maxPp}" + (if (option.disabled) " (disabled)" else ""),
-                        if (option.canUse()) "Click to use this move." else "Cannot be used.",
-                    ),
+                )
+                if (doubles) {
+                    lore.add(
+                        if ((switchActive[player.uniqueId] ?: 0) == slotIndex) "Selected for switching."
+                        else "Click to select this active slot for a switch."
+                    )
+                }
+                inventory.setItem(infoSlot, icon(
+                    Material.PLAYER_HEAD,
+                    (if (doubles) "Active ${slotIndex + 1}: " else "") +
+                        active.name() + " Lv.${active.pokemon.level}",
+                    NamedTextColor.GOLD,
+                    lore,
                 ))
             }
-            inventory.setItem(4, icon(Material.FEATHER, "Move target", NamedTextColor.GRAY, listOf(
-                "In doubles use /battle move <slot> [target].",
-                "Targets: +1, -1, 1, 2 or a, b.",
-            )))
+            val forceSwitch = request?.forceSwitch?.getOrNull(slotIndex) ?: false
+            if (forceSwitch) continue
+            if (moveset != null) {
+                val base = if (slotIndex == 0) 0 else 9
+                moveset.moves.take(4).forEachIndexed { index, option ->
+                    val template = Moves.getByName(option.id)
+                    val type = template?.elementalType?.path ?: "unknown"
+                    val targetSuffix = if (doubles) " → ${targets[player.uniqueId] ?: "+1"}" else ""
+                    inventory.setItem(base + index, icon(
+                        Material.IRON_SWORD,
+                        "${if (doubles) "[${slotIndex + 1}] " else ""}${index + 1}. ${option.name}$targetSuffix",
+                        if (option.canUse()) NamedTextColor.AQUA else NamedTextColor.DARK_GRAY,
+                        listOf(
+                            "Type: $type • Power: ${template?.power?.toInt() ?: 0}",
+                            "PP: ${option.pp}/${option.maxPp}" + (if (option.disabled) " (disabled)" else ""),
+                            if (option.canUse()) "Click to use this move." else "Cannot be used.",
+                        ),
+                    ))
+                }
+            }
+        }
+
+        val selectedTarget = targets[player.uniqueId] ?: "+1"
+        if (request?.forceSwitch?.any { it } == true) {
+            inventory.setItem(1, icon(
+                Material.BOOK, "Switch in a Pokémon", NamedTextColor.YELLOW,
+                listOf("Choose a party member in the party row."),
+            ))
+        } else if (doubles) {
+            inventory.setItem(4, icon(
+                Material.FEATHER,
+                "Target: $selectedTarget",
+                NamedTextColor.GRAY,
+                listOf(
+                    "Click moves for active 1 and active 2.",
+                    "Change the target with the target buttons below.",
+                    "Or use /battle move <slot> [target].",
+                ),
+            ))
+            TARGET_LABELS.forEachIndexed { index, (value, label) ->
+                val selected = value == selectedTarget
+                inventory.setItem(27 + index, icon(
+                    Material.COMPASS, "Target $value: $label",
+                    if (selected) NamedTextColor.GOLD else NamedTextColor.GRAY,
+                    if (selected) listOf("Selected target.") else listOf("Click to target $label."),
+                ))
+            }
+        } else {
+            inventory.setItem(4, icon(
+                Material.FEATHER, "Move target", NamedTextColor.GRAY,
+                listOf(
+                    "In doubles use /battle move <slot> [target].",
+                    "Targets: +1, -1, 1, 2 or a, b.",
+                ),
+            ))
         }
 
         val session = plugin.sessions?.session(player.uniqueId)
         val party = session?.stores?.party
         if (party != null) {
+            val partyBase = if (doubles) 18 else 9
+            val switching = (switchActive[player.uniqueId] ?: 0) + 1
             for (slot in 0 until 6) {
                 val pokemon = party.get(slot) ?: continue
-                inventory.setItem(9 + slot, icon(
+                val lore = mutableListOf("Party slot ${slot + 1}")
+                if (doubles) lore.add("Switches active Pokémon $switching (click its info icon to change).")
+                lore.add(if (pokemon.isFainted) "Fainted" else "Click to switch in.")
+                inventory.setItem(partyBase + slot, icon(
                     Material.PLAYER_HEAD,
                     "Switch: ${pokemon.describe()}",
                     if (pokemon.isFainted) NamedTextColor.DARK_GRAY else NamedTextColor.GREEN,
-                    listOf(
-                        "Party slot ${slot + 1}",
-                        if (pokemon.isFainted) "Fainted" else "Click to switch in.",
-                    ),
+                    lore,
                 ))
             }
         }
 
         if (battle.isPvW) {
             inventory.setItem(45, icon(
-                Material.SNOWBALL,
-                "Throw Poké Ball",
-                NamedTextColor.AQUA,
+                Material.SNOWBALL, "Throw Poké Ball", NamedTextColor.AQUA,
                 listOf("Uses the ball in your main hand.", "Or use /battle catch <ball>."),
             ))
             inventory.setItem(49, icon(Material.FEATHER, "Run away", NamedTextColor.YELLOW, listOf("Ends the wild battle.")))
@@ -126,8 +180,44 @@ object GameGuis {
 
     private fun handleBattleClick(plugin: CobblemonPaperPlugin, player: Player, rawSlot: Int) {
         val game = plugin.games ?: return
+        val battle = com.cobblemon.paper.engine.battles.BattleManager.battleByPlayer(player.uniqueId) ?: run {
+            player.closeInventory()
+            return
+        }
         val actor: BattleActor = game.battleActor(player) ?: run {
             player.closeInventory()
+            return
+        }
+        val doubles = battle.format.battleType.slotsPerActor > 1
+        if (doubles) {
+            when (rawSlot) {
+                in 0..3 -> {
+                    val target = targets[player.uniqueId] ?: "+1"
+                    game.chooseMove(player, rawSlot + 1, target, activeIndex = 0)
+                }
+                in 9..12 -> {
+                    val target = targets[player.uniqueId] ?: "+1"
+                    game.chooseMove(player, rawSlot - 8, target, activeIndex = 1)
+                }
+                in 18..23 -> game.chooseSwitch(player, rawSlot - 17, activeIndex = switchActive[player.uniqueId] ?: 0)
+                8, 17 -> {
+                    val index = if (rawSlot == 17) 1 else 0
+                    switchActive[player.uniqueId] = index
+                    player.sendMessage(Component.text(
+                        "Party clicks will switch in active Pokémon ${index + 1}.", NamedTextColor.GRAY,
+                    ))
+                    game.reopenBattle(player)
+                }
+                in 27..32 -> {
+                    val target = TARGET_LABELS.getOrNull(rawSlot - 27)?.first ?: return
+                    targets[player.uniqueId] = target
+                    game.reopenBattle(player)
+                }
+                45 -> game.chooseCatch(player, null)
+                48 -> game.forfeit(player)
+                49 -> game.flee(player)
+                53 -> player.closeInventory()
+            }
             return
         }
         when (rawSlot) {
@@ -240,6 +330,7 @@ object GameGuis {
     private fun handlePokedexClick(plugin: CobblemonPaperPlugin, player: Player, holder: GameGuiHolder, rawSlot: Int) {
         val game = plugin.games ?: return
         val data = holder.data ?: "list"
+        CobblemonSounds.play(player, "gui.click", 0.8F)
         if (rawSlot == 53) {
             player.closeInventory()
             return
@@ -347,6 +438,7 @@ object GameGuis {
         }
         inventory.setItem(53, icon(Material.BARRIER, "Close", NamedTextColor.GRAY, emptyList()))
         player.openInventory(inventory)
+        CobblemonSounds.playAt(player, "block.tm_machine.open", player.location, 0.3F)
     }
 
     private fun missingForTm(
@@ -452,6 +544,7 @@ object GameGuis {
             return false
         }
         WorldBlockService.dropOrGive(player, item)
+        CobblemonSounds.playAt(player, "block.tm_machine.craft", player.location, 0.3F)
         player.sendMessage(Component.text(
             "Crafted ${GameItemStacks.displayName("tm:${tm.movePath}")}.", NamedTextColor.GREEN,
         ))

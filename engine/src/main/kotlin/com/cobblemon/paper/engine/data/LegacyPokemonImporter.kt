@@ -12,6 +12,7 @@
 package com.cobblemon.paper.engine.data
 
 import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.moves.Moves
 import com.cobblemon.paper.engine.pokemon.Gender
 import com.cobblemon.paper.engine.pokemon.MoveSlot
 import com.cobblemon.paper.engine.pokemon.Pokemon
@@ -122,7 +123,7 @@ class LegacyPokemonImporter(
         firstInt(json, "health", "Health", "currentHealth")?.let { canonical.addProperty("health", it) }
         firstBool(json, "shiny", "Shiny", "isShiny")?.let { canonical.addProperty("shiny", it) }
         firstString(json, "gender", "Gender")?.let { canonical.addProperty("gender", normalizeGender(it)) }
-        firstString(json, "status", "Status")?.let { canonical.addProperty("status", it.uppercase(Locale.ROOT)) }
+        firstString(json, "status", "Status")?.let { canonical.addProperty("status", normalizeStatus(it)) }
         firstString(json, "nickname", "Nickname")?.let { canonical.addProperty("nickname", it) }
         firstString(json, "heldItem", "HeldItem", "held_item")?.let {
             canonical.addProperty("heldItem", normalizeIdentifier(it))
@@ -130,10 +131,10 @@ class LegacyPokemonImporter(
         firstString(json, "caughtBall", "CaughtBall", "caught_ball", "ball")?.let {
             canonical.addProperty("caughtBall", normalizeIdentifier(it))
         }
-        firstString(json, "originalTrainer", "OriginalTrainer")?.let {
+        firstString(json, "originalTrainer", "OriginalTrainer", "PokemonOriginalTrainer")?.let {
             canonical.addProperty("originalTrainer", it)
         }
-        firstString(json, "originalTrainerName", "OriginalTrainerName")?.let {
+        firstString(json, "originalTrainerName", "OriginalTrainerName", "PokemonOriginalTrainerName")?.let {
             canonical.addProperty("originalTrainerName", it)
         }
         firstBool(json, "isAlpha", "IsAlpha", "alpha")?.let { canonical.addProperty("isAlpha", it) }
@@ -146,11 +147,23 @@ class LegacyPokemonImporter(
         firstBool(json, "gmaxFactor", "GmaxFactor", "gmax")?.let { canonical.addProperty("gmaxFactor", it) }
         firstInt(json, "dmaxLevel", "DmaxLevel")?.let { canonical.addProperty("dmaxLevel", it) }
 
-        canonical.add("ivs", convertStats(firstObject(json, "ivs", "IVs")))
-        canonical.add("evs", convertStats(firstObject(json, "evs", "EVs")))
-        firstObject(json, "hyperTrainedIvs", "HyperTrainedIvs", "hyper_trained_ivs")?.let {
-            canonical.add("hyperTrainedIvs", convertStats(it))
+        val ivsObject = firstObject(json, "ivs", "IVs")
+        val ivsBase = ivsObject?.get("Base")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: ivsObject?.get("base")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: ivsObject
+        canonical.add("ivs", convertStats(ivsBase))
+        val hyperTrained = firstObject(json, "hyperTrainedIvs", "HyperTrainedIvs", "hyper_trained_ivs")
+            ?: ivsObject?.get("HyperTrained")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: ivsObject?.get("hyperTrained")?.takeIf { it.isJsonObject }?.asJsonObject
+        hyperTrained?.let {
+            val converted = convertStats(it)
+            if (converted.size() > 0) canonical.add("hyperTrainedIvs", converted)
         }
+        val evsObject = firstObject(json, "evs", "EVs")
+        val evsBase = evsObject?.get("Base")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: evsObject?.get("base")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: evsObject
+        canonical.add("evs", convertStats(evsBase))
 
         val moves = firstArray(json, "moves", "Moves", "moveSet", "MoveSet")
         canonical.add("moves", convertMoves(moves))
@@ -160,6 +173,8 @@ class LegacyPokemonImporter(
                     val raw = when {
                         element.isJsonPrimitive -> element.asString
                         element.isJsonObject -> element.asJsonObject.getString("move")
+                            ?: element.asJsonObject.getString("MoveName")
+                            ?: element.asJsonObject.getString("moveName")
                             ?: element.asJsonObject.getString("id")
                             ?: element.asJsonObject.getString("name")
                         else -> null
@@ -250,27 +265,33 @@ class LegacyPokemonImporter(
             val maxPp: Int
             if (element.isJsonObject) {
                 val json = element.asJsonObject
-                moveRaw = json.getString("move") ?: json.getString("id") ?: json.getString("name")
+                moveRaw = json.getString("move") ?: json.getString("MoveName")
+                    ?: json.getString("moveName") ?: json.getString("Move")
+                    ?: json.getString("id") ?: json.getString("name")
                     ?: json.getString("moveName")
                 pp = json.get("pp")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
+                    ?: json.get("MovePP")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
                     ?: json.get("currentPp")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
                     ?: 0
                 maxPp = json.get("maxPp")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
                     ?: json.get("ppMax")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
-                    ?: pp.coerceAtLeast(1)
+                    ?: json.get("maxPP")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
+                    ?: 0
             } else if (element.isJsonPrimitive) {
                 moveRaw = element.asString
                 pp = 0
-                maxPp = 1
+                maxPp = 0
             } else {
                 return@forEach
             }
             if (moveRaw.isNullOrBlank()) return@forEach
             val move = normalizeIdentifier(moveRaw)
+            val templatePp = Moves.getByName(move.substringAfter(':'))?.pp ?: 0
+            val effectiveMax = maxOf(maxPp, pp, templatePp).coerceAtLeast(1)
             result.add(JsonObject().apply {
                 addProperty("move", move)
-                addProperty("pp", pp.coerceIn(0, maxPp.coerceAtLeast(0)))
-                addProperty("maxPp", maxPp.coerceAtLeast(0))
+                addProperty("pp", pp.coerceIn(0, effectiveMax))
+                addProperty("maxPp", effectiveMax)
             })
         }
         return result
@@ -346,6 +367,22 @@ class LegacyPokemonImporter(
         else -> stat.identifier.path
     }
 
+    /** Parses legacy NBT/SNBT text into a JSON object (used for old store files). */
+    fun snbtToJsonObject(text: String): JsonObject = snbtToJson(Snbt.parse(text))
+
+    private fun normalizeStatus(raw: String): String {
+        val value = raw.trim().lowercase(Locale.ROOT)
+        return when (value) {
+            "burn", "brn", "b" -> "brn"
+            "paralysis", "paralyze", "par", "p" -> "par"
+            "poison", "psn" -> "psn"
+            "toxic", "tox" -> "tox"
+            "sleep", "slp", "s" -> "slp"
+            "freeze", "frz" -> "frz"
+            else -> value
+        }
+    }
+
     private fun normalizeGender(raw: String): String {
         val value = raw.trim().lowercase(Locale.ROOT)
         return when (value) {
@@ -386,6 +423,13 @@ class LegacyPokemonImporter(
                     obj.getString("value")?.let { return it }
                     obj.getString("text")?.let { return it }
                     obj.getString("translate")?.let { return it }
+                    obj.getString("AbilityName")?.let { return it }
+                    obj.getString("StatusName")?.let { return it }
+                    obj.getString("NatureName")?.let { return it }
+                    obj.getString("FormName")?.let { return it }
+                    obj.getString("MoveName")?.let { return it }
+                    obj.getString("Item")?.let { return it }
+                    obj.getString("item")?.let { return it }
                 }
             }
         }

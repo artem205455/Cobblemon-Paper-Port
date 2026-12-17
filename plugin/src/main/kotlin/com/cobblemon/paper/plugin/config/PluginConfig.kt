@@ -18,6 +18,13 @@ data class SpawnerSettings(
     val maxWildPerPlayer: Int,
 )
 
+data class ResourcePackHostSettings(
+    val enabled: Boolean = false,
+    val bind: String = "127.0.0.1",
+    val port: Int = 8123,
+    val publicUrl: String = "",
+)
+
 data class ResourcePackSettings(
     val modernUrl: String = "",
     val modernHash: String = "",
@@ -25,10 +32,17 @@ data class ResourcePackSettings(
     val viaHash: String = "",
     val legacyUrl: String = "",
     val legacyHash: String = "",
+    val host: ResourcePackHostSettings = ResourcePackHostSettings(),
 ) {
     fun hasAnyUrl(): Boolean =
         modernUrl.isNotBlank() || viaUrl.isNotBlank() || legacyUrl.isNotBlank()
 }
+
+data class MigrationSettings(
+    val autoWorldDirectory: String = "",
+    val autoDatabaseDirectory: String = "",
+    val autoDatabasePlayer: String = "",
+)
 
 data class PluginConfig(
     val database: MysqlConfig,
@@ -36,6 +50,7 @@ data class PluginConfig(
     val spawner: SpawnerSettings,
     val resourcePack: ResourcePackSettings = ResourcePackSettings(),
     val visualTier: String = "auto",
+    val migration: MigrationSettings = MigrationSettings(),
 ) {
     fun toMysqlConfig(): MysqlConfig = database
 
@@ -113,9 +128,25 @@ data class PluginConfig(
                 viaHash = config.getString("resourcePack.viaHash")?.trim().orEmpty(),
                 legacyUrl = config.getString("resourcePack.legacyUrl")?.trim().orEmpty(),
                 legacyHash = config.getString("resourcePack.legacyHash")?.trim().orEmpty(),
+                host = ResourcePackHostSettings(
+                    enabled = config.getBoolean("resourcePack.host.enabled", false),
+                    bind = config.getString("resourcePack.host.bind")?.trim()
+                        ?.ifBlank { "127.0.0.1" } ?: "127.0.0.1",
+                    port = config.getInt("resourcePack.host.port", 8123).also {
+                        if (it !in 1..65535) {
+                            throw ConfigException("resourcePack.host.port must be in 1..65535, got $it")
+                        }
+                    },
+                    publicUrl = config.getString("resourcePack.host.publicUrl")?.trim().orEmpty(),
+                ),
             )
             val visualTier = config.getString("visual.tier")?.trim()?.lowercase().orEmpty()
                 .ifBlank { "auto" }
+            val migration = MigrationSettings(
+                autoWorldDirectory = config.getString("migration.autoWorldDirectory")?.trim().orEmpty(),
+                autoDatabaseDirectory = config.getString("migration.autoDatabaseDirectory")?.trim().orEmpty(),
+                autoDatabasePlayer = config.getString("migration.autoDatabasePlayer")?.trim().orEmpty(),
+            )
 
             return PluginConfig(
                 database = database,
@@ -123,6 +154,7 @@ data class PluginConfig(
                 spawner = spawner,
                 resourcePack = resourcePack,
                 visualTier = visualTier,
+                migration = migration,
             )
         }
 

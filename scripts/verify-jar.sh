@@ -70,6 +70,12 @@ require_entry "data/cobblemon/seasonings/egg.json"
 require_entry "data/cobblemon/recipe/campfire_pot/mighty_candy_l.json"
 require_entry "data/cobblemon/showdown.zip"
 require_entry "data/cobblemon/showdown.json"
+require_entry "META-INF/cobblemon/paper/original-asset-files.txt"
+require_entry "data/cobblemon/port-assets/assets/cobblemon/models/item/tm/electric_tm.json"
+require_entry "data/cobblemon/port-assets/assets/cobblemon/models/item/cheri_berry.json"
+require_entry "data/cobblemon/port-assets/assets/cobblemon/textures/item/berries/cheri_berry.png"
+require_entry "data/cobblemon/port-assets/assets/cobblemon/sounds.json"
+require_entry "data/cobblemon/port-assets/assets/cobblemon/sounds/use_item.ogg"
 
 require_prefix "com/cobblemon/paper/libs/gson/"
 require_prefix "com/cobblemon/paper/libs/hikari/"
@@ -168,6 +174,26 @@ if [ "$cooking_recipe_count" -lt 116 ]; then
   echo "ERROR: expected at least 116 campfire pot recipe files, found $cooking_recipe_count" >&2
   exit 1
 fi
+asset_index_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/original-asset-files.txt | grep -c . || true)"
+asset_item_model_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/original-asset-files.txt | grep -c '^assets/cobblemon/models/item/.*\.json$' || true)"
+asset_texture_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/original-asset-files.txt | grep -c '^assets/cobblemon/textures/.*' || true)"
+asset_sound_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/original-asset-files.txt | grep -c '^assets/cobblemon/sounds/.*\.ogg$' || true)"
+if [ "$asset_index_count" -lt 500 ]; then
+  echo "ERROR: expected at least 500 original asset entries, found $asset_index_count" >&2
+  exit 1
+fi
+if [ "$asset_item_model_count" -lt 200 ]; then
+  echo "ERROR: expected at least 200 original item model entries, found $asset_item_model_count" >&2
+  exit 1
+fi
+if [ "$asset_texture_count" -lt 100 ]; then
+  echo "ERROR: expected at least 100 original texture entries, found $asset_texture_count" >&2
+  exit 1
+fi
+if [ "$asset_sound_count" -lt 50 ]; then
+  echo "ERROR: expected at least 50 original sound entries, found $asset_sound_count" >&2
+  exit 1
+fi
 showdown_bytes="$(unzip -p "$JAR" data/cobblemon/showdown.zip | wc -c)"
 if [ "$showdown_bytes" -lt 100000 ]; then
   echo "ERROR: data/cobblemon/showdown.zip is too small ($showdown_bytes bytes)" >&2
@@ -184,4 +210,4 @@ if ! unzip -p "$JAR" META-INF/services/java.sql.Driver | grep -qx "com.cobblemon
   exit 1
 fi
 
-echo "Shadow JAR verification passed: $JAR ($species_count species JSON files, $dex_count dexes, $dex_entry_count dex entries, $spawn_pool_count spawn pools, $tag_count tags, $tm_count TMs, $berry_count berries, $fossil_count fossils, $rod_count poké rods, $npc_count NPCs, $npc_preset_count NPC presets, $ride_count ride settings, $seasoning_count seasonings, $cooking_recipe_count cooking recipes, $showdown_bytes-byte showdown.zip)"
+echo "Shadow JAR verification passed: $JAR ($species_count species JSON files, $dex_count dexes, $dex_entry_count dex entries, $spawn_pool_count spawn pools, $tag_count tags, $tm_count TMs, $berry_count berries, $fossil_count fossils, $rod_count poké rods, $npc_count NPCs, $npc_preset_count NPC presets, $ride_count ride settings, $seasoning_count seasonings, $cooking_recipe_count cooking recipes, $asset_item_model_count original item models, $asset_texture_count original textures, $asset_sound_count original sounds, $showdown_bytes-byte showdown.zip)"

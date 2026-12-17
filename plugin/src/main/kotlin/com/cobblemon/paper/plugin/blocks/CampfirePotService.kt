@@ -82,6 +82,9 @@ object CampfirePotService {
         ingredients.add(itemId)
         WorldBlockService.writeJsonList(plugin, state, WorldBlockService.POT_INGREDIENTS_KEY, ingredients)
         consume(player, hand, stack)
+        com.cobblemon.paper.plugin.audio.CobblemonSounds.playAt(
+            player, "block.campfire_pot.set", block.location, 0.5F,
+        )
         val label = if (isSeasoning) "seasoning ${GameItemStacks.displayName(GameItemStacks.normalize(rawId))}" else itemId
         player.sendMessage(Component.text(
             "Added $label to the Campfire Pot (${ingredients.size}/$POT_CAPACITY). " +
@@ -205,6 +208,9 @@ object CampfirePotService {
             return
         }
         WorldBlockService.dropOrGive(player, item)
+        com.cobblemon.paper.plugin.audio.CobblemonSounds.playAt(
+            player, "block.campfire_pot.cook", block.location, 0.3F,
+        )
         player.sendMessage(Component.text(cookedMessage(plugin, cooked), NamedTextColor.GREEN))
     }
 
@@ -316,6 +322,7 @@ object CampfirePotService {
         }
         session.markDirty()
         plugin.sessions?.saveNow(session)
+        com.cobblemon.paper.plugin.audio.CobblemonSounds.play(player, "block.campfire_pot.take_item", 0.3F)
         player.sendMessage(Component.text(
             "Applied riding boosts to ${pokemon.describe()}: " +
                 cooked.rideBoosts.entries.joinToString(", ") { "${it.key.lowercase()} ${it.value}" },

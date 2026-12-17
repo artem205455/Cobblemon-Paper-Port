@@ -15,40 +15,54 @@ class GeneratedResourcePackTest {
     lateinit var tempDir: Path
 
     @Test
-    fun `generated pack contains own models textures and metadata`() {
+    fun `generated pack includes original models textures sounds and binds item models`() {
+        assertTrue(GeneratedResourcePack.hasOriginalAssets(), "original Cobblemon assets must be copied at build time")
         val output = tempDir.resolve("pack.zip")
         val pack = GeneratedResourcePack.generateForItems(
             output,
             listOf("tm_thunderbolt", "cheri_berry", "helix_fossil", "poke_rod", "potion"),
+            listOf("pc", "tm_machine", "campfire_pot"),
         )
         assertEquals(5, pack.items.size)
         assertTrue(Files.isRegularFile(output))
         assertEquals(40, pack.sha1.length)
-        assertEquals(1 + 5 * 3, pack.fileCount)
+        assertTrue(pack.fileCount > 100)
 
         ZipFile(output.toFile()).use { zip ->
             val names = zip.entries().asSequence().map { it.name }.toSet()
-            assertTrue("pack.mcmeta" in names)
-            assertTrue("assets/cobblemonpaper/models/item/tm_thunderbolt.json" in names)
-            assertTrue("assets/cobblemonpaper/textures/item/cheri_berry.png" in names)
-            // 1.21.4+ item model definitions bind each Paper item model key to its model.
-            assertTrue("assets/cobblemonpaper/items/tm_thunderbolt.json" in names)
             assertEquals(pack.fileCount, names.size)
+            assertTrue("pack.mcmeta" in names)
+            assertTrue("COBBLEMON_PAPER_PORT_NOTICE.txt" in names)
+            assertTrue("assets/cobblemon/models/item/tm/electric_tm.json" in names)
+            assertTrue("assets/cobblemon/textures/item/tms/electric_tm.png" in names)
+            assertTrue("assets/cobblemon/models/item/cheri_berry.json" in names)
+            assertTrue("assets/cobblemon/textures/item/berries/cheri_berry.png" in names)
+            assertTrue("assets/cobblemon/sounds.json" in names)
+            assertTrue("assets/cobblemon/sounds/use_item.ogg" in names)
+            assertTrue("assets/cobblemon/sounds/ride/loop/wind_loop_stereo.ogg" in names)
+            assertTrue("assets/cobblemon/models/block/pc.json" in names)
+            assertTrue("assets/cobblemon/models/block/tm_machine.json" in names)
 
-            val definition = zip.getInputStream(
+            val tmDefinition = zip.getInputStream(
                 zip.getEntry("assets/cobblemonpaper/items/tm_thunderbolt.json"),
             ).readBytes().toString(Charsets.UTF_8)
-            assertTrue(definition.contains("minecraft:model"))
-            assertTrue(definition.contains("cobblemonpaper:item/tm_thunderbolt"))
+            assertTrue(tmDefinition.contains("minecraft:model"))
+            assertTrue(tmDefinition.contains("cobblemon:item/tm/electric_tm"))
+            assertTrue(zip.getEntry("assets/cobblemonpaper/models/item/tm_thunderbolt.json") == null)
 
-            val model = zip.getInputStream(
-                zip.getEntry("assets/cobblemonpaper/models/item/tm_thunderbolt.json"),
+            val berryDefinition = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/items/cheri_berry.json"),
             ).readBytes().toString(Charsets.UTF_8)
-            assertTrue(model.contains("cobblemonpaper:item/tm_thunderbolt"))
-            assertTrue(model.contains("minecraft:item/generated"))
+            assertTrue(berryDefinition.contains("cobblemon:item/cheri_berry"))
+            assertTrue(zip.getEntry("assets/cobblemonpaper/textures/item/cheri_berry.png") == null)
+
+            val pcDefinition = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/items/block_pc.json"),
+            ).readBytes().toString(Charsets.UTF_8)
+            assertTrue(pcDefinition.contains("cobblemon:block/pc"))
 
             val png = zip.getInputStream(
-                zip.getEntry("assets/cobblemonpaper/textures/item/cheri_berry.png"),
+                zip.getEntry("assets/cobblemon/textures/item/berries/cheri_berry.png"),
             ).readBytes()
             assertArrayEquals(
                 byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47),
@@ -62,18 +76,25 @@ class GeneratedResourcePackTest {
     }
 
     @Test
-    fun `generated pack is deterministic and contains no original cobblemon assets`() {
+    fun `generated fallback pack is deterministic and contains no original cobblemon assets`() {
         val first = GeneratedResourcePack.generateForItems(
             tempDir.resolve("first.zip"),
             listOf("cheri_berry", "poke_rod"),
+            includeOriginalAssets = false,
         )
         val second = GeneratedResourcePack.generateForItems(
             tempDir.resolve("second.zip"),
             listOf("cheri_berry", "poke_rod"),
+            includeOriginalAssets = false,
         )
         assertEquals(first.sha1, second.sha1)
+        assertEquals(1 + 2 * 3, first.fileCount)
 
         ZipFile(tempDir.resolve("first.zip").toFile()).use { zip ->
+            val names = zip.entries().asSequence().map { it.name }.toSet()
+            assertTrue("assets/cobblemonpaper/items/cheri_berry.json" in names)
+            assertTrue("assets/cobblemonpaper/models/item/cheri_berry.json" in names)
+            assertTrue("assets/cobblemonpaper/textures/item/cheri_berry.png" in names)
             for (entry in zip.entries()) {
                 val name = entry.name.lowercase()
                 assertFalse(name.contains("assets/cobblemon/"), "Original Cobblemon asset found: $name")
@@ -81,20 +102,25 @@ class GeneratedResourcePackTest {
                 assertFalse(name.endsWith(".geo.json"), "Original model found: $name")
                 assertFalse(name.endsWith(".animation.json"), "Original animation found: $name")
             }
+            val definition = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/items/cheri_berry.json"),
+            ).readBytes().toString(Charsets.UTF_8)
+            assertTrue(definition.contains("cobblemonpaper:item/cheri_berry"))
         }
 
         val all = GeneratedResourcePack.generate(tempDir.resolve("all.zip"))
         assertTrue(all.items.size > 500, "Expected all game items, found ${all.items.size}")
-        assertTrue(all.fileCount > 1000, "Expected model, texture and item definition entries, found ${all.fileCount}")
+        assertTrue(all.fileCount > 1000, "Expected model, texture, sound and definition entries, found ${all.fileCount}")
     }
 
     @Test
-    fun `machine block items are bound to generated item models`() {
+    fun `machine block items are bound to original block models and fallback parents`() {
         val output = tempDir.resolve("blocks.zip")
         val pack = GeneratedResourcePack.generateForItems(
             output,
             listOf("tm_thunderbolt"),
             GeneratedResourcePack.BLOCK_MODELS.keys,
+            includeOriginalAssets = false,
         )
         assertEquals(1 + 3 + GeneratedResourcePack.BLOCK_MODELS.size * 2, pack.fileCount)
         ZipFile(output.toFile()).use { zip ->
@@ -108,6 +134,26 @@ class GeneratedResourcePackTest {
             assertTrue(pcModel.contains("minecraft:block/ender_chest"))
             assertTrue(zip.getEntry("assets/cobblemonpaper/items/block_campfire_pot.json") != null)
             assertTrue(zip.getEntry("assets/cobblemonpaper/models/item/block_tm_machine.json") != null)
+        }
+
+        val original = GeneratedResourcePack.generateForItems(
+            tempDir.resolve("blocks-original.zip"),
+            listOf("tm_thunderbolt"),
+            GeneratedResourcePack.BLOCK_MODELS.keys,
+        )
+        ZipFile(tempDir.resolve("blocks-original.zip").toFile()).use { zip ->
+            val names = zip.entries().asSequence().map { it.name }.toSet()
+            assertTrue("assets/cobblemon/models/block/pc.json" in names)
+            assertTrue("assets/cobblemon/models/block/tm_machine.json" in names)
+            val pcDefinition = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/items/block_pc.json"),
+            ).readBytes().toString(Charsets.UTF_8)
+            assertTrue(pcDefinition.contains("cobblemon:block/pc"))
+            val tmDefinition = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/items/block_tm_machine.json"),
+            ).readBytes().toString(Charsets.UTF_8)
+            assertTrue(tmDefinition.contains("cobblemon:block/tm_machine"))
+            assertTrue(original.fileCount > 1000)
         }
     }
 }
