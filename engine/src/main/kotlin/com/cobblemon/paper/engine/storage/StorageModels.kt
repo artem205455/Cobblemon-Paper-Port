@@ -115,19 +115,64 @@ data class StoredStore(
 }
 
 /**
- * The aggregate saved and loaded for one player: the party and the PC. A Pokémon
- * can only be in one slot of one store, including across the party/PC boundary.
+ * A persisted player Pokédex payload. The payload is the canonical JSON
+ * produced by [com.cobblemon.paper.engine.pokedex.PokedexJsonCodec];
+ * [revision] is the optimistic concurrency token for this row.
+ */
+data class StoredPokedex(
+    val owner: UUID,
+    val payload: JsonObject = JsonObject(),
+    val payloadVersion: Int = CURRENT_PAYLOAD_VERSION,
+    val revision: Long = 0L,
+) {
+    init {
+        require(payloadVersion > 0) { "Pokedex payload version must be positive, got $payloadVersion" }
+        require(revision >= 0) { "Pokedex revision must not be negative, got $revision" }
+    }
+
+    companion object {
+        const val CURRENT_PAYLOAD_VERSION = 1
+    }
+}
+
+/**
+ * A persisted player PC box configuration payload (box names and wallpapers).
+ * The payload is the canonical JSON produced by [PcBoxes.encode]; [revision]
+ * is the optimistic concurrency token for this row.
+ */
+data class StoredPcBoxes(
+    val owner: UUID,
+    val payload: JsonObject = JsonObject(),
+    val payloadVersion: Int = CURRENT_PAYLOAD_VERSION,
+    val revision: Long = 0L,
+) {
+    init {
+        require(payloadVersion > 0) { "PC boxes payload version must be positive, got $payloadVersion" }
+        require(revision >= 0) { "PC boxes revision must not be negative, got $revision" }
+    }
+
+    companion object {
+        const val CURRENT_PAYLOAD_VERSION = 1
+    }
+}
+
+/**
+ * The aggregate saved and loaded for one player: the party, the PC, the
+ * Pokédex and the PC box configuration. A Pokémon can only be in one slot of
+ * one store, including across the party/PC boundary.
  */
 data class StoredPlayerStores(
     val owner: UUID,
     val party: StoredStore,
     val pc: StoredStore,
-    val pokedexPayload: JsonObject = JsonObject(),
-    val pcBoxesPayload: JsonObject = JsonObject(),
+    val pokedex: StoredPokedex = StoredPokedex(owner),
+    val pcBoxes: StoredPcBoxes = StoredPcBoxes(owner),
 ) {
     init {
         require(party.owner == owner) { "Party store belongs to ${party.owner}, not $owner" }
         require(pc.owner == owner) { "PC store belongs to ${pc.owner}, not $owner" }
+        require(pokedex.owner == owner) { "Pokedex belongs to ${pokedex.owner}, not $owner" }
+        require(pcBoxes.owner == owner) { "PC boxes belong to ${pcBoxes.owner}, not $owner" }
         require(party.type == StoreType.PARTY) { "Expected PARTY store, got ${party.type}" }
         require(pc.type == StoreType.PC) { "Expected PC store, got ${pc.type}" }
         require(party.capacity == StorageSizes.PARTY_SLOTS) {
@@ -157,5 +202,7 @@ data class StoredPlayerStores(
     fun rebaseRevisions(saved: StoredPlayerStores): StoredPlayerStores = copy(
         party = party.copy(revision = saved.party.revision),
         pc = pc.copy(revision = saved.pc.revision),
+        pokedex = pokedex.copy(revision = saved.pokedex.revision),
+        pcBoxes = pcBoxes.copy(revision = saved.pcBoxes.revision),
     )
 }

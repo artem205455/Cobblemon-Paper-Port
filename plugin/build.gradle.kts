@@ -13,6 +13,7 @@ repositories {
 
 dependencies {
     compileOnly(libs.paper.api)
+    compileOnly(libs.graal.polyglot)
 
     implementation(project(":engine"))
     implementation(project(":storage-mysql"))
@@ -25,10 +26,15 @@ dependencies {
     compileOnly(libs.mysql.connector)
     compileOnly(libs.slf4j.api)
 
-    // The plugin module has no tests yet, but the shared JUnit Platform task
-    // configuration still resolves the launcher when Gradle prepares test.
+    // The plugin module tests load the engine registries; Graal is only needed
+    // at test runtime if a test starts a Showdown battle.
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.graal.polyglot)
     testRuntimeOnly(libs.junit.platform.launcher)
+    testRuntimeOnly(libs.graal.js.language)
+    testRuntimeOnly(libs.graal.truffle.runtime)
+    testRuntimeOnly(libs.graal.regex)
+    testRuntimeOnly(libs.graal.icu4j)
 }
 
 tasks.processResources {

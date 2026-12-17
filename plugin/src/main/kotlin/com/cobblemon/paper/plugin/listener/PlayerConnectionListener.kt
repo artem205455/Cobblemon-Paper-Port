@@ -1,5 +1,6 @@
 package com.cobblemon.paper.plugin.listener
 
+import com.cobblemon.paper.engine.battles.BattleManager
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority

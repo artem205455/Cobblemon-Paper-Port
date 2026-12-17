@@ -8,10 +8,11 @@
 package com.cobblemon.paper.engine.data
 
 import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.pokedex.PokedexJsonCodec
+import com.cobblemon.paper.engine.pokedex.PokedexProgress
 import com.cobblemon.paper.engine.pokemon.Gender
 import com.cobblemon.paper.engine.pokemon.MoveSlot
 import com.cobblemon.paper.engine.pokemon.Pokemon
-import com.cobblemon.paper.engine.pokedex.PokedexProgress
 import com.cobblemon.paper.engine.stats.EVs
 import com.cobblemon.paper.engine.stats.IVs
 import com.cobblemon.paper.engine.stats.Nature
@@ -22,6 +23,8 @@ import com.cobblemon.paper.engine.stats.Stats
 import com.cobblemon.paper.engine.storage.PcBoxes
 import com.cobblemon.paper.engine.storage.PlayerStores
 import com.cobblemon.paper.engine.storage.PokemonStoreSnapshot
+import com.cobblemon.paper.engine.storage.StoredPcBoxes
+import com.cobblemon.paper.engine.storage.StoredPokedex
 import com.cobblemon.paper.engine.storage.StoredPlayerStores
 import com.cobblemon.paper.engine.storage.StoredPokemon
 import com.cobblemon.paper.engine.storage.StoredStore
@@ -254,25 +257,41 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
         owner = stores.owner,
         party = encodeStore(stores.party),
         pc = encodeStore(stores.pc),
-        pokedexPayload = PokedexProgress.encode(stores.pokedex),
-        pcBoxesPayload = PcBoxes.encode(stores.pcBoxes),
+        pokedex = StoredPokedex(
+            owner = stores.owner,
+            payload = PokedexJsonCodec.encode(stores.pokedex),
+        ),
+        pcBoxes = StoredPcBoxes(
+            owner = stores.owner,
+            payload = PcBoxes.encode(stores.pcBoxes),
+        ),
     )
 
-    fun decodePlayerStores(stores: StoredPlayerStores): PlayerStores = PlayerStores(
-        owner = stores.owner,
-        party = decodeStore(stores.party),
-        pc = decodeStore(stores.pc),
-        pokedex = try {
-            PokedexProgress.decode(stores.owner, stores.pokedexPayload)
+    fun decodePlayerStores(stores: StoredPlayerStores): PlayerStores {
+        require(stores.pokedex.payloadVersion == StoredPokedex.CURRENT_PAYLOAD_VERSION) {
+            "Unsupported Pokédex payload version ${stores.pokedex.payloadVersion} for ${stores.owner}"
+        }
+        require(stores.pcBoxes.payloadVersion == StoredPcBoxes.CURRENT_PAYLOAD_VERSION) {
+            "Unsupported PC boxes payload version ${stores.pcBoxes.payloadVersion} for ${stores.owner}"
+        }
+        val pokedex: PokedexProgress = try {
+            PokedexJsonCodec.decode(stores.owner, stores.pokedex.payload)
         } catch (e: IllegalArgumentException) {
             throw IllegalArgumentException("Invalid Pokédex payload for ${stores.owner}: ${e.message}", e)
-        },
-        pcBoxes = try {
-            PcBoxes.decode(stores.pcBoxesPayload)
+        }
+        val pcBoxes: PcBoxes = try {
+            PcBoxes.decode(stores.pcBoxes.payload)
         } catch (e: IllegalArgumentException) {
             throw IllegalArgumentException("Invalid PC box payload for ${stores.owner}: ${e.message}", e)
-        },
-    )
+        }
+        return PlayerStores(
+            owner = stores.owner,
+            party = decodeStore(stores.party),
+            pc = decodeStore(stores.pc),
+            pokedex = pokedex,
+            pcBoxes = pcBoxes,
+        )
+    }
 
     private fun encodeStats(stats: PokemonStats): JsonObject = JsonObject().apply {
         Stats.PERMANENT.forEach { stat -> addProperty(stat.identifier.path, stats.getOrDefault(stat)) }

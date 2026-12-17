@@ -152,7 +152,7 @@ object GameGuis {
             player.sendMessage(Component.text("Your Pokémon data is not loaded yet.", NamedTextColor.YELLOW))
             return
         }
-        val pokedex = session.pokedex ?: return
+        val pokedex = session.pokedex
         val holder = GameGuiHolder(KIND_POKEDEX, if (dexId == null) "list" else "$dexId|$page")
         if (dexId == null) {
             val dexes = game.pokedex.allDexes

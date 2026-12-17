@@ -9,6 +9,8 @@ import com.cobblemon.paper.plugin.config.ConfigException
 import com.cobblemon.paper.plugin.config.PluginConfig
 import com.cobblemon.paper.plugin.config.ReloadResult
 import com.cobblemon.paper.plugin.game.GameService
+import com.cobblemon.paper.plugin.gameplay.GameplayService
+import com.cobblemon.paper.plugin.gameplay.RuntimeData
 import com.cobblemon.paper.plugin.gui.PokemonGuiListener
 import com.cobblemon.paper.plugin.listener.PlayerConnectionListener
 import com.cobblemon.paper.plugin.listener.WildEntityListener
@@ -35,6 +37,8 @@ class CobblemonPaperPlugin : JavaPlugin() {
     @Volatile private var gameService: GameService? = null
     @Volatile private var pendingGame: GameService? = null
     @Volatile private var loadedCodec: PokemonJsonCodec? = null
+    @Volatile private var runtimeData: RuntimeData? = null
+    @Volatile private var gameplayService: GameplayService? = null
     @Volatile private var saveIntervalSeconds: Int = 300
     @Volatile var spawnerEnabled: Boolean = true
         private set
@@ -57,7 +61,9 @@ class CobblemonPaperPlugin : JavaPlugin() {
         private set
 
     val isAcceptingTasks: Boolean get() = acceptingTasks
-    val species: SpeciesRegistry? get() = registry
+    val runtime: RuntimeData? get() = runtimeData
+    val game: GameplayService? get() = gameplayService
+    val species: SpeciesRegistry? get() = gameService?.species ?: runtimeData?.species
     val sessions: PlayerSessionService? get() = sessionService
     val games: GameService? get() = gameService
     val codec: PokemonJsonCodec? get() = loadedCodec
@@ -89,14 +95,14 @@ class CobblemonPaperPlugin : JavaPlugin() {
         saveIntervalSeconds = config.saveIntervalSeconds
         applySpawnerSettings(config)
 
-        val speciesPool = Executors.newSingleThreadExecutor { runnable ->
+        val dataPool = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "CobblemonPaper-Data").apply { isDaemon = true }
         }
-        speciesExecutor = speciesPool
+        speciesExecutor = dataPool
 
         val speciesFuture = CompletableFuture.supplyAsync(
             { SpeciesRegistry.loadFromClasspath() },
-            speciesPool,
+            dataPool,
         )
         val storageFuture = MysqlPokemonStoreRepository.open(config.toMysqlConfig())
 
@@ -110,6 +116,9 @@ class CobblemonPaperPlugin : JavaPlugin() {
                 val game = try {
                     GameService.boot(this, loadedRegistry, codec)
                 } catch (e: RuntimeException) {
+                    repo.close()
+                    throw e
+                } catch (e: Error) {
                     repo.close()
                     throw e
                 }
@@ -150,7 +159,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
                 if (error == null) {
                     return@whenComplete
                 }
-                // If storage opened but data loading failed, do not leak it.
+                // If storage opened but bootstrapping failed, do not leak it.
                 if (storageFuture.isDone && !storageFuture.isCompletedExceptionally) {
                     storageFuture.getNow(null)?.close()
                 }
@@ -166,7 +175,8 @@ class CobblemonPaperPlugin : JavaPlugin() {
                     )
                     logger.severe(
                         "Pokémon features are disabled. Check that the Paper server provides the GraalJS " +
-                            "libraries from plugin.yml and that plugins/Cobblemon/config.yml is valid, then restart."
+                            "libraries from plugin.yml, plugins/Cobblemon/config.yml and the server log, " +
+                            "then restart."
                     )
                 }
             }
@@ -194,6 +204,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
         loadedCodec = null
         pendingCodec = null
         pendingRegistry = null
+        registry = null
 
         // Waits (bounded) for the final saves before the pool is closed.
         try {
@@ -202,7 +213,8 @@ class CobblemonPaperPlugin : JavaPlugin() {
             logger.log(Level.SEVERE, "Failed to finish Pokémon saves during shutdown", e)
         }
         sessionService = null
-        registry = null
+        runtimeData = null
+        gameplayService = null
 
         repository?.let { repo ->
             repository = null
@@ -267,7 +279,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
 
     private fun installEngine(boot: EngineBoot) {
         if (pendingRepository !== boot.repo) {
-            // onDisable already handled this repository.
+            // onDisable already handled this boot.
             return
         }
         pendingRepository = null
@@ -281,9 +293,17 @@ class CobblemonPaperPlugin : JavaPlugin() {
         }
 
         val service = PlayerSessionService(this, boot.repo, boot.codec)
+        val runtime = RuntimeData(
+            species = boot.game.species,
+            pokedex = boot.game.pokedex,
+            spawns = boot.game.spawnRegistry,
+            tags = boot.game.tags,
+        )
         registry = boot.registry
         repository = boot.repo
         loadedCodec = boot.codec
+        runtimeData = runtime
+        gameplayService = GameplayService(runtime)
         sessionService = service
         gameService = boot.game
         isEngineReady = true

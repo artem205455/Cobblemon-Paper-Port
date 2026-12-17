@@ -25,7 +25,13 @@ class PlayerSession(val uuid: UUID, val name: String) {
         private set
     var inFlight: CompletableFuture<StoredPlayerStores>? = null
 
-    val pokedex: PokedexProgress? get() = stores?.pokedex
+    private val fallbackPokedex = PokedexProgress(uuid)
+
+    /** Per-player Pokédex progress, persisted with the player stores. */
+    val pokedex: PokedexProgress
+        get() = stores?.pokedex ?: fallbackPokedex
+
+    /** Persisted PC box names and wallpapers; null until stores load. */
     val pcBoxes: PcBoxes? get() = stores?.pcBoxes
 
     fun partyPokemon(): List<Pokemon> = stores?.party?.pokemon() ?: emptyList()
@@ -61,11 +67,9 @@ class PlayerSession(val uuid: UUID, val name: String) {
     fun caughtSpeciesCount(): Int =
         stores?.pokedex?.records()?.filter { it.caught }?.map { it.key.species }?.toSet()?.size ?: 0
 
-    fun isCaught(pokemon: Pokemon): Boolean =
-        stores?.pokedex?.isCaught(PokedexKey.of(pokemon)) ?: false
+    fun isCaught(pokemon: Pokemon): Boolean = pokedex.isCaught(PokedexKey.of(pokemon))
 
-    fun isSeen(pokemon: Pokemon): Boolean =
-        stores?.pokedex?.isSeen(PokedexKey.of(pokemon)) ?: false
+    fun isSeen(pokemon: Pokemon): Boolean = pokedex.isSeen(PokedexKey.of(pokemon))
 
     fun place(pokemon: Pokemon): Placement? {
         val current = stores ?: return null

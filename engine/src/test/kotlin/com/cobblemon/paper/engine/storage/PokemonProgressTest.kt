@@ -87,8 +87,8 @@ class PokemonProgressTest {
         stores = stores.withPcBoxes(stores.pcBoxes.withName(2, "Team").withWallpaper(2, "forest"))
 
         val stored = codec.encodePlayerStores(stores)
-        assertTrue(stored.pokedexPayload.has("records"))
-        assertTrue(stored.pcBoxesPayload.has("boxes"))
+        assertTrue(stored.pokedex.payload.has("records"))
+        assertTrue(stored.pcBoxes.payload.has("boxes"))
         val decoded = codec.decodePlayerStores(stored)
 
         assertEquals(1, decoded.pokedex.caughtCount())

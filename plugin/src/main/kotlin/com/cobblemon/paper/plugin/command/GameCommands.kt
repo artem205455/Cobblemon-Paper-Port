@@ -152,7 +152,7 @@ object GameCommands {
                         NamedTextColor.GOLD,
                     ))
                     for (dex in game.pokedex.allDexes) {
-                        val pokedex = session.pokedex ?: break
+                        val pokedex = session.pokedex
                         val seen = dex.entries.count { species -> pokedex.records().any { it.seen && it.key.species == species } }
                         val caught = dex.entries.count { species -> pokedex.records().any { it.caught && it.key.species == species } }
                         sender.sendMessage(Component.text(

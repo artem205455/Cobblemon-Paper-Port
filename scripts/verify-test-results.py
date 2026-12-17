@@ -21,10 +21,11 @@ EXPECTED = {
         "com.cobblemon.paper.engine.battles.ShowdownBattleTest": 4,
     },
     "storage-mysql": {
-        "com.cobblemon.paper.storage.mysql.MysqlPokemonStoreRepositoryTest": 10,
+        "com.cobblemon.paper.storage.mysql.MysqlPokemonStoreRepositoryTest": 12,
     },
     "plugin": {
         "com.cobblemon.paper.plugin.session.PlayerSessionTest": 4,
+        "com.cobblemon.paper.plugin.gameplay.GameplayServiceTest": 4,
     },
 }
 

@@ -965,58 +965,44 @@ class GameService private constructor(
         ): GameService {
             val loader = GameService::class.java.classLoader
             val metadata = ShowdownArchive.readMetadata(
-                plugin.getResource("data/cobblemon/showdown.json")
+                loader.getResourceAsStream("data/cobblemon/showdown.json")
                     ?: error("data/cobblemon/showdown.json is missing from the plugin JAR")
             )
             val showdownDir = plugin.dataFolder.resolve("showdown")
-            plugin.getResource("data/cobblemon/showdown.zip")?.use { zip ->
+            loader.getResourceAsStream("data/cobblemon/showdown.zip")?.use { zip ->
                 ShowdownArchive.install(zip, metadata, showdownDir)
             } ?: error("data/cobblemon/showdown.zip is missing from the plugin JAR")
             val showdown = GraalShowdownService(showdownDir)
-            val game = GameService(
-                plugin = plugin,
-                showdown = showdown,
-                species = species,
-                codec = codec,
-                gameData = null,
-                pokedex = PokedexRegistry.loadFromClasspath(),
-                spawnRegistry = SpawnRegistry.loadFromClasspath(),
-                tags = TagRegistry.loadFromClasspath(),
-            )
-            BattleManager.install(
-                showdownService = showdown,
-                battleListener = game,
-                resolver = { battle, actor, ball -> game.resolveCapture(battle, actor, ball) },
-                rng = Random.Default,
-            )
             try {
                 showdown.openConnection()
                 showdown.indicateSpeciesInitialized()
                 val data = GameDataLoader.load(showdown)
-                return GameService(
+                val game = GameService(
                     plugin = plugin,
                     showdown = showdown,
                     species = species,
                     codec = codec,
                     gameData = data,
-                    pokedex = game.pokedex,
-                    spawnRegistry = game.spawnRegistry,
-                    tags = game.tags,
-                ).also { ready ->
-                    // Re-register the listener/resolver on the final instance.
-                    BattleManager.install(
-                        showdownService = showdown,
-                        battleListener = ready,
-                        resolver = { battle, actor, ball -> ready.resolveCapture(battle, actor, ball) },
-                        rng = Random.Default,
-                    )
-                    plugin.logger.info(
-                        "Showdown ready: ${data.moves} moves, ${data.abilities} abilities, ${data.heldItems} held items, " +
-                            "type chart ${data.typeChart.size} types" +
-                            (if (data.errors.isNotEmpty()) " (${data.errors.size} skipped: ${data.errors.first()})" else "")
-                    )
-                }
+                    pokedex = PokedexRegistry.loadFromClasspath(),
+                    spawnRegistry = SpawnRegistry.loadFromClasspath(),
+                    tags = TagRegistry.loadFromClasspath(),
+                )
+                BattleManager.install(
+                    showdownService = showdown,
+                    battleListener = game,
+                    resolver = { battle, actor, ball -> game.resolveCapture(battle, actor, ball) },
+                    rng = Random.Default,
+                )
+                plugin.logger.info(
+                    "Showdown ready: ${data.moves} moves, ${data.abilities} abilities, ${data.heldItems} held items, " +
+                        "type chart ${data.typeChart.size} types" +
+                        (if (data.errors.isNotEmpty()) " (${data.errors.size} skipped: ${data.errors.first()})" else "")
+                )
+                return game
             } catch (e: RuntimeException) {
+                showdown.closeConnection()
+                throw e
+            } catch (e: Error) {
                 showdown.closeConnection()
                 throw e
             }

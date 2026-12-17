@@ -40,17 +40,59 @@ class PokedexRegistry private constructor(
         private const val ENTRY_INDEX = "META-INF/cobblemon/paper/dex-entry-files.txt"
         private const val ENTRY_ROOT = "data/cobblemon/dex_entries/"
 
+        private data class RawDex(
+            val id: Identifier,
+            val type: String,
+            val sortOrder: Int,
+            val entries: List<Identifier>,
+            val subDexIds: List<Identifier>,
+        )
+
         fun loadFromClasspath(): PokedexRegistry {
             val loader = PokedexRegistry::class.java.classLoader
-            val dexMap = ConcurrentHashMap<Identifier, PokedexDefinition>()
+            val raw = linkedMapOf<Identifier, RawDex>()
             for (path in readIndex(loader, DEX_INDEX)) {
                 val resource = loader.getResourceAsStream(DEX_ROOT + path)
                     ?: error("Missing dex resource $DEX_ROOT$path")
-                val parsed = resource.bufferedReader(Charsets.UTF_8).use { reader ->
-                    parseDex(JsonParser.parseReader(reader).asJsonObject)
-                } ?: error("Malformed dex definition $path")
-                dexMap[parsed.id] = parsed
+                val json = resource.bufferedReader(Charsets.UTF_8).use { reader ->
+                    JsonParser.parseReader(reader).asJsonObject
+                }
+                val idText = json.string("id") ?: continue
+                val id = Identifier.tryParse(idText) ?: continue
+                val entries = json.get("entries")?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull {
+                    if (it.isJsonPrimitive && it.asJsonPrimitive.isString) Identifier.tryParse(it.asString) else null
+                } ?: emptyList()
+                val subDexIds = json.stringArray("subDexIds").mapNotNull { Identifier.tryParse(it) }
+                raw[id] = RawDex(
+                    id = id,
+                    type = json.string("type") ?: "cobblemon:simple_pokedex_def",
+                    sortOrder = json.int("sortOrder") ?: 0,
+                    entries = entries,
+                    subDexIds = subDexIds,
+                )
             }
+
+            val resolved = linkedMapOf<Identifier, PokedexDefinition>()
+            fun resolve(id: Identifier, stack: MutableSet<Identifier>): PokedexDefinition {
+                resolved[id]?.let { return it }
+                val dex = raw[id] ?: error("Unknown sub-dex $id")
+                require(stack.add(id)) { "Cyclic dex reference involving $id" }
+                val entries = linkedSetOf<Identifier>()
+                entries.addAll(dex.entries)
+                for (subId in dex.subDexIds) {
+                    entries.addAll(resolve(subId, stack).entries)
+                }
+                stack.remove(id)
+                val definition = PokedexDefinition(
+                    id = dex.id,
+                    type = dex.type,
+                    sortOrder = dex.sortOrder,
+                    entries = entries.toList(),
+                )
+                resolved[id] = definition
+                return definition
+            }
+            raw.keys.forEach { id -> resolve(id, mutableSetOf()) }
 
             val entryMap = ConcurrentHashMap<Identifier, MutableList<DexEntry>>()
             for (path in readIndex(loader, ENTRY_INDEX)) {
@@ -61,7 +103,7 @@ class PokedexRegistry private constructor(
                 } ?: error("Malformed dex entry $path")
                 entryMap.getOrPut(parsed.speciesId) { mutableListOf() }.add(parsed)
             }
-            return PokedexRegistry(dexMap.toMap(), entryMap.mapValues { it.value.toList() })
+            return PokedexRegistry(resolved.toMap(), entryMap.mapValues { it.value.toList() })
         }
 
         fun of(dexes: Collection<PokedexDefinition>, entries: Collection<DexEntry>): PokedexRegistry =

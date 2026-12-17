@@ -7,9 +7,8 @@ authors: [Cobblemon Contributors]
 website: https://cobblemon.com
 softdepend: [ViaVersion, ViaBackwards, LuckPerms]
 
-# Showdown runs in GraalJS. Paper downloads these libraries into the server's
-# libraries folder before the plugin loads, so the plugin JAR stays small and
-# Graal is never shaded or relocated.
+# Showdown runs on GraalJS. Paper downloads these libraries at startup and
+# loads them into the plugin class loader; the Shadow JAR does not bundle them.
 libraries:
   - org.graalvm.polyglot:polyglot:23.1.2
   - org.graalvm.js:js-language:23.1.2

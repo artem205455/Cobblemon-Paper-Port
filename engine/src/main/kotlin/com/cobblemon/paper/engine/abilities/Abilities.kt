@@ -47,15 +47,15 @@ data class AbilityPool(val entries: List<String>) {
         get() = entries.map { AbilityTemplate(normalize(it)) }
 
     val standard: List<AbilityTemplate>
-        get() = entries.filterNot(::isHidden).map { AbilityTemplate(normalize(it)) }
+        get() = entries.filterNot { isHiddenEntry(it) }.map { AbilityTemplate(normalize(it)) }
 
     val hidden: List<AbilityTemplate>
-        get() = entries.filter(::isHidden).map { AbilityTemplate(normalize(it)) }
+        get() = entries.filter { isHiddenEntry(it) }.map { AbilityTemplate(normalize(it)) }
 
     val isEmpty: Boolean get() = entries.isEmpty()
 
     fun getRandom(random: Random, includeHidden: Boolean = false): AbilityTemplate? {
-        val candidates = if (includeHidden) entries else entries.filterNot(::isHidden)
+        val candidates = if (includeHidden) entries else entries.filterNot { isHiddenEntry(it) }
         val pool = candidates.ifEmpty { entries }
         if (pool.isEmpty()) return null
         return AbilityTemplate(normalize(pool[random.nextInt(pool.size)]))
@@ -67,7 +67,7 @@ data class AbilityPool(val entries: List<String>) {
     }
 
     fun isHidden(name: String): Boolean = entries.any { entry ->
-        isHidden(entry) && toShowdownId(normalize(entry)) == toShowdownId(name)
+        isHiddenEntry(entry) && toShowdownId(normalize(entry)) == toShowdownId(name)
     }
 
     companion object {
@@ -75,7 +75,7 @@ data class AbilityPool(val entries: List<String>) {
 
         fun normalize(entry: String): String = entry.removePrefix("h:").trim()
 
-        fun isHidden(entry: String): Boolean = entry.startsWith("h:")
+        fun isHiddenEntry(entry: String): Boolean = entry.startsWith("h:")
     }
 }
 

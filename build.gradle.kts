@@ -1,4 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import java.time.Duration
 
 plugins {
     kotlin("jvm") version "2.2.20" apply false
@@ -17,6 +19,13 @@ allprojects {
 subprojects {
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
+        // Fail a stuck test instead of leaving CI running for an hour.
+        systemProperty("junit.jupiter.execution.timeout.default", "180 s")
+        timeout.set(Duration.ofMinutes(8))
+        testLogging {
+            events("started", "passed", "failed", "skipped")
+            exceptionFormat = TestExceptionFormat.FULL
+        }
     }
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_21)

@@ -5,9 +5,12 @@ import com.cobblemon.paper.engine.storage.StorageConflictException
 import com.cobblemon.paper.engine.storage.StorageException
 import com.cobblemon.paper.engine.storage.StorageSizes
 import com.cobblemon.paper.engine.storage.StoreType
+import com.cobblemon.paper.engine.storage.StoredPcBoxes
 import com.cobblemon.paper.engine.storage.StoredPlayerStores
+import com.cobblemon.paper.engine.storage.StoredPokedex
 import com.cobblemon.paper.engine.storage.StoredPokemon
 import com.cobblemon.paper.engine.storage.StoredStore
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -333,28 +336,105 @@ class MysqlPokemonStoreRepositoryTest {
     }
 
     @Test
-    fun `pokedex and pc box payloads round trip with stores`() {
+    fun `player pokedex is saved and loaded atomically with stores`() {
         val owner = UUID.randomUUID()
-        val pokedexPayload = JsonObject().apply { addProperty("records", "cobblemon:pikachu") }
-        val boxesPayload = JsonObject().apply { addProperty("boxes", "Box 2") }
-        val initial = emptyStores(owner).copy(
-            pokedexPayload = pokedexPayload,
-            pcBoxesPayload = boxesPayload,
-        )
+        val payload = JsonObject().apply {
+            add("records", JsonArray().apply {
+                add(JsonObject().apply {
+                    addProperty("key", "cobblemon:pikachu|Normal|")
+                    addProperty("seen", true)
+                    addProperty("caught", true)
+                })
+            })
+        }
+        val initial = emptyStores(owner).copy(pokedex = StoredPokedex(owner, payload, revision = 0))
 
         val saved = repository.save(initial).await()
-        assertEquals(pokedexPayload, saved.pokedexPayload)
-        assertEquals(boxesPayload, saved.pcBoxesPayload)
+        assertEquals(1L, saved.pokedex.revision)
+        assertEquals(payload, saved.pokedex.payload)
 
         val loaded = repository.load(owner).await()
-        assertEquals(pokedexPayload, loaded.pokedexPayload)
-        assertEquals(boxesPayload, loaded.pcBoxesPayload)
+        assertEquals(1L, loaded.pokedex.revision)
+        assertEquals(payload, loaded.pokedex.payload)
+        assertEquals(StoredPokedex.CURRENT_PAYLOAD_VERSION, loaded.pokedex.payloadVersion)
 
-        val updatedPayload = JsonObject().apply { addProperty("records", "cobblemon:bulbasaur") }
-        val updated = loaded.copy(pokedexPayload = updatedPayload)
-        repository.save(updated).await()
+        val updatedPayload = payload.deepCopy().apply { addProperty("note", "updated") }
+        val next = loaded.copy(
+            party = loaded.party.copy(slots = mapOf(0 to storedPokemon("pikachu", 25))),
+            pokedex = loaded.pokedex.copy(payload = updatedPayload),
+        )
+        val nextSaved = repository.save(next).await()
+        assertEquals(2L, nextSaved.pokedex.revision)
         val after = repository.load(owner).await()
-        assertEquals(updatedPayload, after.pokedexPayload)
-        assertEquals(boxesPayload, after.pcBoxesPayload)
+        assertEquals(updatedPayload, after.pokedex.payload)
+        assertEquals(25, after.party.get(0)?.level)
+    }
+
+    @Test
+    fun `stale pokedex revision is rejected and writes nothing`() {
+        val owner = UUID.randomUUID()
+        val payload = JsonObject().apply { addProperty("seen", "cobblemon:pikachu") }
+        val initial = emptyStores(owner).copy(pokedex = StoredPokedex(owner, payload))
+        val saved = repository.save(initial).await()
+        assertEquals(1L, saved.pokedex.revision)
+
+        val current = repository.load(owner).await()
+        val nextPayload = JsonObject().apply { addProperty("seen", "cobblemon:bulbasaur") }
+        val next = current.copy(pokedex = current.pokedex.copy(payload = nextPayload))
+        val nextSaved = repository.save(next).await()
+        assertEquals(2L, nextSaved.pokedex.revision)
+
+        val stale = nextSaved.copy(
+            party = nextSaved.party.copy(slots = mapOf(0 to storedPokemon("pikachu", 25))),
+            pokedex = nextSaved.pokedex.copy(
+                payload = JsonObject().apply { addProperty("seen", "stale") },
+                revision = 1L,
+            ),
+        )
+        val failure = assertThrows(ExecutionException::class.java) {
+            repository.save(stale).await()
+        }
+        assertTrue(failure.cause is StorageConflictException, "got ${failure.cause}")
+
+        val after = repository.load(owner).await()
+        assertEquals(2L, after.pokedex.revision)
+        assertEquals(nextPayload, after.pokedex.payload)
+        assertTrue(after.party.slots.isEmpty())
+    }
+
+    @Test
+    fun `pc box configuration is saved and loaded atomically with stores`() {
+        val owner = UUID.randomUUID()
+        val payload = JsonObject().apply {
+            add("boxes", JsonArray().apply {
+                add(JsonObject().apply {
+                    addProperty("index", 2)
+                    addProperty("name", "Team")
+                    addProperty("wallpaper", "forest")
+                })
+            })
+        }
+        val initial = emptyStores(owner).copy(pcBoxes = StoredPcBoxes(owner, payload, revision = 0))
+        val saved = repository.save(initial).await()
+        assertEquals(1L, saved.pcBoxes.revision)
+        assertEquals(payload, saved.pcBoxes.payload)
+
+        val loaded = repository.load(owner).await()
+        assertEquals(1L, loaded.pcBoxes.revision)
+        assertEquals(payload, loaded.pcBoxes.payload)
+        assertEquals(StoredPcBoxes.CURRENT_PAYLOAD_VERSION, loaded.pcBoxes.payloadVersion)
+
+        val stale = loaded.copy(
+            party = loaded.party.copy(slots = mapOf(0 to storedPokemon("pikachu", 25))),
+            pcBoxes = loaded.pcBoxes.copy(revision = 0),
+        )
+        val failure = assertThrows(ExecutionException::class.java) {
+            repository.save(stale).await()
+        }
+        assertTrue(failure.cause is StorageConflictException, "got ${failure.cause}")
+        val after = repository.load(owner).await()
+        assertEquals(1L, after.pcBoxes.revision)
+        assertEquals(payload, after.pcBoxes.payload)
+        assertTrue(after.party.slots.isEmpty())
     }
 }

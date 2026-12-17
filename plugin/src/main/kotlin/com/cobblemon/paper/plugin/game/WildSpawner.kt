@@ -101,7 +101,10 @@ class WildSpawner(
     }
 
     private fun configureStand(stand: ArmorStand) {
-        stand.setMarker(true)
+        // A marker armor stand has no reachable hitbox, so it cannot be
+        // right-clicked. Keep a normal (invisible, invulnerable) hitbox instead.
+        stand.setMarker(false)
+        stand.setBasePlate(false)
         stand.setVisible(false)
         stand.setGravity(false)
         stand.setInvulnerable(true)
