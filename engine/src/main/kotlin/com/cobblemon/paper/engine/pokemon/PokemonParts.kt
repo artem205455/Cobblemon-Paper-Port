@@ -18,6 +18,12 @@ data class Hitbox(
 data class Learnset(
     val entries: List<String> = emptyList(),
 ) {
+    private fun prefixed(prefix: String): List<Identifier> =
+        entries.mapNotNull { entry ->
+            if (!entry.startsWith("$prefix:")) return@mapNotNull null
+            Identifier.tryParse(entry.substringAfter(':'))
+        }
+
     val levelUpMoves: Map<Int, List<Identifier>> by lazy {
         entries.mapNotNull { entry ->
             val separator = entry.indexOf(':')
@@ -27,6 +33,15 @@ data class Learnset(
             level to move
         }.groupBy({ it.first }, { it.second })
     }
+
+    /** Original `egg:` learnset entries, inherited through breeding. */
+    val eggMoves: List<Identifier> by lazy { prefixed("egg") }
+
+    /** Original `tm:` learnset entries. */
+    val tmMoves: List<Identifier> by lazy { prefixed("tm") }
+
+    /** Original `tutor:` learnset entries. */
+    val tutorMoves: List<Identifier> by lazy { prefixed("tutor") }
 
     fun getLevelUpMovesUpTo(level: Int): List<Identifier> =
         levelUpMoves.filterKeys { it <= level }.values.flatten()

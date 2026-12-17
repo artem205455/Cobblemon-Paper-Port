@@ -7,6 +7,7 @@ import com.cobblemon.paper.engine.pokemon.Pokemon
 import com.cobblemon.paper.engine.storage.StoreType
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
 import com.cobblemon.paper.plugin.game.PokeballItems
+import com.cobblemon.paper.plugin.game.PokemonEggItems
 import com.cobblemon.paper.plugin.gui.GameGuis
 import com.cobblemon.paper.plugin.session.PlayerSession
 import com.mojang.brigadier.Command
@@ -346,6 +347,52 @@ object GameCommands {
                                         }
                                         save(plugin, session)
                                         player.sendMessage(Component.text("Renamed to ${pokemon.describe()}.", NamedTextColor.GREEN))
+                                        Command.SINGLE_SUCCESS
+                                    }
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("breed")
+                    .then(
+                        Commands.argument("slotA", IntegerArgumentType.integer(1, 6))
+                            .then(
+                                Commands.argument("slotB", IntegerArgumentType.integer(1, 6))
+                                    .executes { context ->
+                                        val player = context.source.sender as? Player ?: return@executes 0
+                                        val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
+                                        val game = plugin.games ?: return@executes unavailable(player)
+                                        val slotA = IntegerArgumentType.getInteger(context, "slotA") - 1
+                                        val slotB = IntegerArgumentType.getInteger(context, "slotB") - 1
+                                        if (slotA == slotB) {
+                                            player.sendMessage(Component.text(
+                                                "Choose two different party slots.",
+                                                NamedTextColor.RED,
+                                            ))
+                                            return@executes 0
+                                        }
+                                        val egg = game.breed(session, slotA, slotB)
+                                        if (egg == null) {
+                                            player.sendMessage(Component.text(
+                                                "Those Pokémon cannot breed.",
+                                                NamedTextColor.RED,
+                                            ))
+                                            return@executes 0
+                                        }
+                                        val item = PokemonEggItems.create(plugin, egg)
+                                        if (item == null) {
+                                            player.sendMessage(Component.text(
+                                                "Pokémon eggs are not available yet.",
+                                                NamedTextColor.RED,
+                                            ))
+                                            return@executes 0
+                                        }
+                                        give(player, item)
+                                        player.sendMessage(Component.text(
+                                            "Received a ${egg.pokemon.species.name} Egg " +
+                                                "(${egg.steps} steps to hatch).",
+                                            NamedTextColor.GREEN,
+                                        ))
                                         Command.SINGLE_SUCCESS
                                     }
                             )

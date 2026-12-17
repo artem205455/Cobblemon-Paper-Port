@@ -4,6 +4,7 @@ import com.cobblemon.paper.engine.battles.BattleMoveSetPreparer
 import com.cobblemon.paper.engine.data.SpeciesRegistry
 import com.cobblemon.paper.engine.pokedex.PokedexKey
 import com.cobblemon.paper.engine.pokedex.PokedexRegistry
+import com.cobblemon.paper.engine.pokemon.Gender
 import com.cobblemon.paper.engine.pokemon.PokemonFactory
 import com.cobblemon.paper.engine.spawning.SpawnRegistry
 import com.cobblemon.paper.engine.storage.PlayerStores
@@ -111,6 +112,33 @@ class GameplayServiceTest {
         assertTrue(session.pokedex.isSeen(key))
         assertTrue(session.pokedex.isCaught(key))
         assertTrue(session.dirty)
+    }
+
+    @Test
+    fun `breeding compatible party pokemon creates an egg`() {
+        val session = freshSession()
+        val ditto = PokemonFactory.create(data.species.require("ditto"), level = 30, random = Random(4))
+        ditto.gender = Gender.GENDERLESS
+        val pikachu = PokemonFactory.create(data.species.require("pikachu"), level = 30, random = Random(5))
+        pikachu.gender = Gender.MALE
+        assertNotNull(session.place(ditto))
+        assertNotNull(session.place(pikachu))
+
+        val egg = game.breed(session, 0, 1, Random(1))
+        assertNotNull(egg, "Ditto and Pikachu must produce an egg")
+        assertEquals("pichu", egg!!.pokemon.species.id.path)
+        assertEquals(1, egg.pokemon.level)
+        assertNull(game.breed(session, 0, 0, Random(1)), "A Pokémon cannot breed with itself")
+
+        val mother = PokemonFactory.create(data.species.require("eevee"), level = 30, random = Random(6))
+        mother.gender = Gender.FEMALE
+        val father = PokemonFactory.create(data.species.require("pikachu"), level = 30, random = Random(7))
+        father.gender = Gender.MALE
+        assertNotNull(session.place(mother))
+        assertNotNull(session.place(father))
+        val eeveeEgg = game.breed(session, 2, 3, Random(1))
+        assertNotNull(eeveeEgg)
+        assertEquals("eevee", eeveeEgg!!.pokemon.species.id.path)
     }
 
     @Test

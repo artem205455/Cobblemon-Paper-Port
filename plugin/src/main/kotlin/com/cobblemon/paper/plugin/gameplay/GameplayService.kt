@@ -3,6 +3,8 @@ package com.cobblemon.paper.plugin.gameplay
 import com.cobblemon.paper.engine.battles.BattleManager
 import com.cobblemon.paper.engine.battles.BattlePlayer
 import com.cobblemon.paper.engine.battles.PokemonBattle
+import com.cobblemon.paper.engine.breeding.Breeding
+import com.cobblemon.paper.engine.breeding.PokemonEgg
 import com.cobblemon.paper.engine.catching.CaptureAttempt
 import com.cobblemon.paper.engine.catching.CaptureCalculator
 import com.cobblemon.paper.engine.catching.CaptureResult
@@ -105,6 +107,15 @@ class GameplayService(private val data: RuntimeData) {
             isThundering = isThundering,
             party = party,
         )
+    }
+
+    /** Creates a bred egg from two party slots without mutating the parents. */
+    fun breed(session: PlayerSession, slotA: Int, slotB: Int, random: Random = Random.Default): PokemonEgg? {
+        val stores = session.stores ?: return null
+        if (slotA == slotB) return null
+        val first = stores.party.get(slotA) ?: return null
+        val second = stores.party.get(slotB) ?: return null
+        return Breeding.createEgg(first, second, random) { id -> data.species.get(id) }
     }
 
     fun recordSeen(session: PlayerSession, pokemon: Pokemon): Boolean {

@@ -14,6 +14,7 @@ import com.cobblemon.paper.plugin.gameplay.GameplayService
 import com.cobblemon.paper.plugin.gameplay.RuntimeData
 import com.cobblemon.paper.plugin.gui.PokemonGuiListener
 import com.cobblemon.paper.plugin.listener.PlayerConnectionListener
+import com.cobblemon.paper.plugin.listener.PokemonEggListener
 import com.cobblemon.paper.plugin.listener.WildEntityListener
 import com.cobblemon.paper.plugin.session.PlayerSessionService
 import com.cobblemon.paper.storage.mysql.MysqlPokemonStoreRepository
@@ -80,6 +81,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
         server.pluginManager.registerEvents(PlayerConnectionListener(this), this)
         server.pluginManager.registerEvents(PokemonGuiListener(this), this)
         server.pluginManager.registerEvents(WildEntityListener(this), this)
+        server.pluginManager.registerEvents(PokemonEggListener(this), this)
 
         val config = try {
             PluginConfig.load(this)
