@@ -38,8 +38,11 @@ battle:
   showdown:
     enabled: true
 visual:
+  # auto | modern | via | legacy. auto prefers the ViaVersion pack when
+  # ViaVersion is installed, otherwise modern, then legacy.
   tier: auto
 resourcePack:
+  # Leave the URLs empty to disable sending a resource pack on join.
   modernUrl: ""
   modernHash: ""
   viaUrl: ""

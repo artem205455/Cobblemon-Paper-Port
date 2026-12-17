@@ -11,6 +11,7 @@ EXPECTED = {
         "com.cobblemon.paper.engine.data.PokemonJsonCodecTest": 8,
         "com.cobblemon.paper.engine.storage.PlayerStoresTest": 7,
         "com.cobblemon.paper.engine.storage.PokemonProgressTest": 3,
+        "com.cobblemon.paper.engine.item.HeldItemEffectsTest": 3,
         "com.cobblemon.paper.engine.moves.MoveTemplatesTest": 4,
         "com.cobblemon.paper.engine.evolution.EvolutionTest": 6,
         "com.cobblemon.paper.engine.pokedex.PokedexTest": 3,

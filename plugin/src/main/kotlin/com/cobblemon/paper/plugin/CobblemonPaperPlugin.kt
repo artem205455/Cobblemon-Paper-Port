@@ -8,6 +8,7 @@ import com.cobblemon.paper.plugin.command.PokemonCommands
 import com.cobblemon.paper.plugin.config.ConfigException
 import com.cobblemon.paper.plugin.config.PluginConfig
 import com.cobblemon.paper.plugin.config.ReloadResult
+import com.cobblemon.paper.plugin.config.ResourcePackSettings
 import com.cobblemon.paper.plugin.game.GameService
 import com.cobblemon.paper.plugin.gameplay.GameplayService
 import com.cobblemon.paper.plugin.gameplay.RuntimeData
@@ -49,6 +50,10 @@ class CobblemonPaperPlugin : JavaPlugin() {
     @Volatile var spawnerMinDistance: Int = 8
         private set
     @Volatile var spawnerMaxWildPerPlayer: Int = 6
+        private set
+    @Volatile var resourcePackSettings: ResourcePackSettings = ResourcePackSettings()
+        private set
+    @Volatile var visualTier: String = "auto"
         private set
     private var periodicSaveTask: BukkitTask? = null
     private var speciesExecutor: ExecutorService? = null
@@ -93,7 +98,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
             return
         }
         saveIntervalSeconds = config.saveIntervalSeconds
-        applySpawnerSettings(config)
+        applyRuntimeConfig(config)
 
         val dataPool = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "CobblemonPaper-Data").apply { isDaemon = true }
@@ -233,7 +238,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
             reloadConfig()
             val newConfig = PluginConfig.load(this)
             saveIntervalSeconds = newConfig.saveIntervalSeconds
-            applySpawnerSettings(newConfig)
+            applyRuntimeConfig(newConfig)
             if (isEngineReady) {
                 schedulePeriodicSave()
             }
@@ -267,6 +272,12 @@ class CobblemonPaperPlugin : JavaPlugin() {
         } catch (_: IllegalPluginAccessException) {
             false
         }
+    }
+
+    private fun applyRuntimeConfig(config: PluginConfig) {
+        applySpawnerSettings(config)
+        resourcePackSettings = config.resourcePack
+        visualTier = config.visualTier
     }
 
     private fun applySpawnerSettings(config: PluginConfig) {

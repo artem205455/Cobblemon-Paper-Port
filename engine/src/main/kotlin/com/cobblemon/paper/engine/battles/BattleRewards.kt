@@ -15,6 +15,7 @@ import com.cobblemon.paper.engine.evolution.PartyMemberSnapshot
 import com.cobblemon.paper.engine.evolution.Requirement
 import com.cobblemon.paper.engine.experience.ExperienceGainContext
 import com.cobblemon.paper.engine.experience.StandardExperienceCalculator
+import com.cobblemon.paper.engine.item.HeldItemEffects
 import com.cobblemon.paper.engine.item.HeldItemProvider
 
 data class BattleRewardConfig(
@@ -76,7 +77,10 @@ object BattleRewards {
                             continue
                         }
                         val experience = experienceFor(winner, fainted, multiplier, opponent, config)
-                        val evYield = evYieldFor(fainted)
+                        val evYield = HeldItemEffects.boostedEvYield(
+                            evYieldFor(fainted),
+                            winner.pokemon.heldItem,
+                        )
                         if (experience > 0 && (enemyTeamWiped || config.awardExperienceOnBattleLoss)) {
                             winner.pokemon.addExperience(experience)
                         }

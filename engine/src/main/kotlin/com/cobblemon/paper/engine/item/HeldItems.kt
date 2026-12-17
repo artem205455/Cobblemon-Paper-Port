@@ -13,6 +13,8 @@ package com.cobblemon.paper.engine.item
 
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.moves.toShowdownId
+import com.cobblemon.paper.engine.stats.Stat
+import com.cobblemon.paper.engine.stats.Stats
 import com.google.gson.JsonObject
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -91,10 +93,38 @@ object HeldItemProvider {
 object HeldItemEffects {
     private val EVERSTONE = "everstone"
     private val SOOTHE_BELL = "soothebell"
+    private val MACHO_BRACE = "machobrace"
+    private val POWER_ITEMS = mapOf(
+        "powerweight" to Stats.HP,
+        "powerbracer" to Stats.ATTACK,
+        "powerbelt" to Stats.DEFENCE,
+        "powerlens" to Stats.SPECIAL_ATTACK,
+        "powerband" to Stats.SPECIAL_DEFENCE,
+        "poweranklet" to Stats.SPEED,
+    )
 
     fun preventsEvolution(heldItem: Identifier?): Boolean =
         heldItem?.let { HeldItemProvider.showdownId(it) } == EVERSTONE
 
     fun friendshipGainMultiplier(heldItem: Identifier?): Double =
         if (heldItem?.let { HeldItemProvider.showdownId(it) } == SOOTHE_BELL) 1.5 else 1.0
+
+    /**
+     * Applies the original EV-yield held item effects: Macho Brace doubles the
+     * defeated Pokémon's yield and each Power item adds 8 EVs to its stat.
+     */
+    fun boostedEvYield(base: Map<Stat, Int>, heldItem: Identifier?): Map<Stat, Int> {
+        if (base.isEmpty()) return emptyMap()
+        val item = heldItem?.let { HeldItemProvider.showdownId(it) }
+        if (item == MACHO_BRACE) {
+            return base.mapValues { (_, amount) -> amount * 2 }
+        }
+        val powerStat = item?.let { POWER_ITEMS[it] }
+        if (powerStat != null) {
+            val result = base.toMutableMap()
+            result[powerStat] = (result[powerStat] ?: 0) + 8
+            return result
+        }
+        return base
+    }
 }

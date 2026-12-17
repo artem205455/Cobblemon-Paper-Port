@@ -14,6 +14,7 @@ import com.cobblemon.paper.engine.abilities.AbilityPool
 import com.cobblemon.paper.engine.abilities.AbilityTemplate
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.evolution.PartyMemberSnapshot
+import com.cobblemon.paper.engine.item.HeldItemEffects
 import com.cobblemon.paper.engine.moves.toShowdownId
 import com.cobblemon.paper.engine.stats.CobblemonStatProvider
 import com.cobblemon.paper.engine.stats.EVs
@@ -129,7 +130,12 @@ class Pokemon(
     fun addExperience(amount: Int) = updateExperience(experience + amount)
 
     fun increaseFriendship(amount: Int) {
-        friendship = (friendship + amount).coerceIn(0, 255)
+        val delta = if (amount > 0) {
+            kotlin.math.floor(amount * HeldItemEffects.friendshipGainMultiplier(heldItem) + 1e-9).toInt()
+        } else {
+            amount
+        }
+        friendship = (friendship + delta).coerceIn(0, 255)
     }
 
     fun validate() {

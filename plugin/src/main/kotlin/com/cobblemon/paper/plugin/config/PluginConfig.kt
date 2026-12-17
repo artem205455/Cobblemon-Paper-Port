@@ -18,10 +18,24 @@ data class SpawnerSettings(
     val maxWildPerPlayer: Int,
 )
 
+data class ResourcePackSettings(
+    val modernUrl: String = "",
+    val modernHash: String = "",
+    val viaUrl: String = "",
+    val viaHash: String = "",
+    val legacyUrl: String = "",
+    val legacyHash: String = "",
+) {
+    fun hasAnyUrl(): Boolean =
+        modernUrl.isNotBlank() || viaUrl.isNotBlank() || legacyUrl.isNotBlank()
+}
+
 data class PluginConfig(
     val database: MysqlConfig,
     val saveIntervalSeconds: Int,
     val spawner: SpawnerSettings,
+    val resourcePack: ResourcePackSettings = ResourcePackSettings(),
+    val visualTier: String = "auto",
 ) {
     fun toMysqlConfig(): MysqlConfig = database
 
@@ -92,7 +106,24 @@ data class PluginConfig(
                 throw ConfigException(e.message ?: "Invalid database configuration")
             }
 
-            return PluginConfig(database, saveIntervalSeconds, spawner)
+            val resourcePack = ResourcePackSettings(
+                modernUrl = config.getString("resourcePack.modernUrl")?.trim().orEmpty(),
+                modernHash = config.getString("resourcePack.modernHash")?.trim().orEmpty(),
+                viaUrl = config.getString("resourcePack.viaUrl")?.trim().orEmpty(),
+                viaHash = config.getString("resourcePack.viaHash")?.trim().orEmpty(),
+                legacyUrl = config.getString("resourcePack.legacyUrl")?.trim().orEmpty(),
+                legacyHash = config.getString("resourcePack.legacyHash")?.trim().orEmpty(),
+            )
+            val visualTier = config.getString("visual.tier")?.trim()?.lowercase().orEmpty()
+                .ifBlank { "auto" }
+
+            return PluginConfig(
+                database = database,
+                saveIntervalSeconds = saveIntervalSeconds,
+                spawner = spawner,
+                resourcePack = resourcePack,
+                visualTier = visualTier,
+            )
         }
 
         private fun env(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
