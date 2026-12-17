@@ -181,6 +181,24 @@ class EvolutionTest {
     }
 
     @Test
+    fun `wurmple cocoon species selects silcoon or cascoon`() {
+        val silcoon = pokemon("wurmple", 7).apply {
+            stringProperties["cocoon_species"] = "silcoon"
+        }
+        val cascoon = pokemon("wurmple", 7).apply {
+            stringProperties["cocoon_species"] = "cascoon"
+        }
+        assertEquals(
+            "silcoon",
+            EvolutionService.levelUpCandidates(silcoon, registry, EvolutionContext()).single().species.id.path,
+        )
+        assertEquals(
+            "cascoon",
+            EvolutionService.levelUpCandidates(cascoon, registry, EvolutionContext()).single().species.id.path,
+        )
+    }
+
+    @Test
     fun `all original species evolutions parse with supported requirements`() {
         var count = 0
         val unknownRequirements = mutableSetOf<String>()

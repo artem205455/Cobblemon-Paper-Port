@@ -107,6 +107,13 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 }
             })
         }
+        if (pokemon.stringProperties.isNotEmpty()) {
+            add("properties", JsonObject().apply {
+                pokemon.stringProperties.toSortedMap().forEach { (key, value) ->
+                    addProperty(key, value)
+                }
+            })
+        }
     }
 
     fun decode(json: JsonObject): Pokemon {
@@ -157,6 +164,7 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             val evolutionProgress = decodeCounters(json.obj("evolutionProgress"), "evolutionProgress")
             val defeatedPokemon = decodeCounters(json.obj("defeatedPokemon"), "defeatedPokemon")
             val features = decodeFeatures(json.obj("features"))
+            val stringProperties = decodeStringProperties(json.obj("properties"))
 
             val pokemon = Pokemon(
                 uuid = uuid,
@@ -190,6 +198,7 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 evolutionProgress = evolutionProgress,
                 defeatedPokemon = defeatedPokemon,
                 features = features,
+                stringProperties = stringProperties,
             )
             require(health in 0..pokemon.maxHealth) { "health $health outside 0..${pokemon.maxHealth}" }
             pokemon.validate()
@@ -378,6 +387,19 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             moves.add(MoveSlot(move, pp, maxPp))
         }
         return moves
+    }
+
+    private fun decodeStringProperties(json: JsonObject?): MutableMap<String, String> {
+        val result = linkedMapOf<String, String>()
+        json?.entrySet()?.forEach { (key, element) ->
+            require(key.isNotBlank()) { "properties contains a blank key" }
+            if (element.isJsonPrimitive && element.asJsonPrimitive.isString) {
+                result[key] = element.asString
+            } else {
+                throw IllegalArgumentException("properties '$key' must be a string")
+            }
+        }
+        return result
     }
 
     /** Features keep zero values (unlike progress counters), because ranges can start at 0. */

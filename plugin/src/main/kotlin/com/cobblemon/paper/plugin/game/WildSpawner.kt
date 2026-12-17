@@ -161,7 +161,7 @@ class WildSpawner(
             biomeMatches = { spec -> game.matchesBiome(biome, spec) },
             baseBlockMatches = { spec -> game.blockMatches(baseMaterial, spec) },
             nearbyBlockMatches = { spec -> nearbyMatches(world, spawnLocation, spec) },
-            structureMatches = { false },
+            structureMatches = { spec -> game.structureMatches(world, spawnLocation, spec) },
             skyLight = skyLight,
             blockLight = blockLight,
             y = spawnLocation.blockY,

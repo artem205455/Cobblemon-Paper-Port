@@ -40,6 +40,9 @@ import com.cobblemon.paper.plugin.CobblemonPaperPlugin
 import com.cobblemon.paper.plugin.gui.GameGuiHolder
 import com.cobblemon.paper.plugin.gui.GameGuis
 import com.cobblemon.paper.plugin.session.PlayerSession
+import io.papermc.paper.registry.RegistryAccess
+import io.papermc.paper.registry.RegistryKey
+import io.papermc.paper.registry.tag.TagKey
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Bukkit
@@ -673,7 +676,7 @@ class GameService private constructor(
             usedItem = usedItem,
             biome = biomeId,
             biomeMatches = { spec -> matchesBiome(biome, spec) },
-            structureMatches = { false },
+            structureMatches = { spec -> structureMatches(world, location, spec) },
             world = dimensionOf(world),
             timeOfDay = time,
             moonPhase = moonPhase,
@@ -685,6 +688,31 @@ class GameService private constructor(
             lastDefeated = emptyList(),
             tradedPokemon = tradedPokemon,
         )
+    }
+
+    fun structureMatches(world: org.bukkit.World, location: Location, spec: String): Boolean {
+        val raw = spec.trim()
+        if (raw.isEmpty()) return false
+        return try {
+            val chunk = world.getChunkAt(location.blockX shr 4, location.blockZ shr 4)
+            val generated = chunk.structures
+            if (generated.isEmpty()) return false
+            val registry = RegistryAccess.registryAccess().getRegistry(RegistryKey.STRUCTURE)
+            if (raw.startsWith("#")) {
+                val key = NamespacedKey.fromString(raw.removePrefix("#")) ?: return false
+                val tagKey = TagKey.create(RegistryKey.STRUCTURE, key)
+                if (!registry.hasTag(tagKey)) return false
+                val structures = registry.getTagValues(tagKey)
+                    .mapNotNull { registry.getKey(it) }
+                    .toSet()
+                generated.any { registry.getKey(it.structure) in structures }
+            } else {
+                val key = NamespacedKey.fromString(raw) ?: return false
+                generated.any { registry.getKey(it.structure) == key }
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun matchesBiome(biome: Biome, spec: String): Boolean {

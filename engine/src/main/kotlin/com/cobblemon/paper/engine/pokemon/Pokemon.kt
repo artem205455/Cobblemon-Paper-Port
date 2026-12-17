@@ -64,6 +64,8 @@ class Pokemon(
     val defeatedPokemon: MutableMap<String, Int> = mutableMapOf(),
     /** Numeric species properties ("gimmighoul_coins", "blocks_traveled", ...). */
     val features: MutableMap<String, Int> = mutableMapOf(),
+    /** String species properties (for example Wurmple's "cocoon_species"). */
+    val stringProperties: MutableMap<String, String> = mutableMapOf(),
 ) {
     var level: Int = level.coerceIn(1, maxLevel)
         private set

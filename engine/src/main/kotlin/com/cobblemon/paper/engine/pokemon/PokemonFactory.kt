@@ -59,6 +59,12 @@ object PokemonFactory {
             dmaxLevel = dmaxLevel,
         )
         pokemon.heal()
+        // Wurmple's cocoon species is chosen when it is created, matching the
+        // original personality-value based evolution branch.
+        if (species.id.path.equals("wurmple", ignoreCase = true)) {
+            pokemon.stringProperties["cocoon_species"] =
+                if (random.nextBoolean()) "silcoon" else "cascoon"
+        }
         return pokemon
     }
 }

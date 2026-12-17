@@ -14,7 +14,7 @@ EXPECTED = {
         "com.cobblemon.paper.engine.item.HeldItemEffectsTest": 3,
         "com.cobblemon.paper.engine.loot.DropTableTest": 2,
         "com.cobblemon.paper.engine.moves.MoveTemplatesTest": 4,
-        "com.cobblemon.paper.engine.evolution.EvolutionTest": 6,
+        "com.cobblemon.paper.engine.evolution.EvolutionTest": 7,
         "com.cobblemon.paper.engine.pokedex.PokedexTest": 3,
         "com.cobblemon.paper.engine.spawning.SpawnerTest": 4,
         "com.cobblemon.paper.engine.tags.TagRegistryTest": 2,

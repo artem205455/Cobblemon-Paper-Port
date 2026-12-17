@@ -188,11 +188,17 @@ class PokemonPropertiesMatcher private constructor(
     private val nickname: String?,
     private val types: List<Identifier>,
     private val featureEquals: Map<String, Int>,
+    private val stringFeatureEquals: Map<String, String>,
 ) {
     fun matches(pokemon: Pokemon): Boolean {
         if (!matches(PartyMemberSnapshot.of(pokemon))) return false
         if (nickname != null && !nickname.equals(pokemon.nickname, ignoreCase = true)) return false
         if (featureEquals.any { (key, value) -> pokemon.features[key] != value }) return false
+        if (stringFeatureEquals.any { (key, value) ->
+                !pokemon.stringProperties[key].equals(value, ignoreCase = true) &&
+                    !pokemon.form.aspects.contains("$key-${value.lowercase(Locale.ROOT)}")
+            }
+        ) return false
         return true
     }
 
@@ -250,7 +256,7 @@ class PokemonPropertiesMatcher private constructor(
                                 if (number != null) {
                                     builder.featureEquals(key, number)
                                 } else {
-                                    builder.aspect(normalizeAspect("$key=$raw"))
+                                    builder.stringFeatureEquals(key, raw)
                                 }
                             }
                         }
@@ -312,6 +318,7 @@ class PokemonPropertiesMatcher private constructor(
         private var nickname: String? = null
         private val types = mutableListOf<Identifier>()
         private val featureEquals = mutableMapOf<String, Int>()
+        private val stringFeatureEquals = mutableMapOf<String, String>()
 
         fun hasNoSpecies(): Boolean = species == null
         fun species(value: Identifier?) { if (value != null) species = value }
@@ -326,10 +333,12 @@ class PokemonPropertiesMatcher private constructor(
         fun nickname(value: String) { nickname = value }
         fun type(value: Identifier) { if (value !in types) types.add(value) }
         fun featureEquals(key: String, value: Int) { featureEquals[key] = value }
+        fun stringFeatureEquals(key: String, value: String) { stringFeatureEquals[key] = value }
 
         fun build() = PokemonPropertiesMatcher(
             species, aspects.toSet(), negatedAspects.toSet(), gender, levelMin, levelMax,
             shiny, nature, heldItem, ability, nickname, types.toList(), featureEquals.toMap(),
+            stringFeatureEquals.toMap(),
         )
     }
 }
