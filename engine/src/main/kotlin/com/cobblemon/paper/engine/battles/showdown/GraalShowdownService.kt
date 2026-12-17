@@ -265,7 +265,14 @@ class GraalShowdownService(
 (function() {
     const __cobbleStreams = new Map();
     function __cobbleDrain(host, battleId, stream) {
-        if (!stream || !stream.buf) return;
+        if (!stream) return;
+        if (stream.errorBuf && stream.errorBuf.length > 0) {
+            const err = stream.errorBuf.shift();
+            try {
+                host.log('Showdown stream error: ' + (err && err.stack ? err.stack : String(err)));
+            } catch (_) {}
+        }
+        if (!stream.buf) return;
         while (stream.buf.length > 0) {
             const output = stream.buf.shift();
             try {
