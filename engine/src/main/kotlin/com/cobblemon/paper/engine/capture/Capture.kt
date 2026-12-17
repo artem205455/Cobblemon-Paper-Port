@@ -113,7 +113,7 @@ abstract class GenerationCaptureCalculator(
 
     protected open fun shakeProbability(modifiedCatchRate: Float): Int =
         if (modifiedCatchRate <= 0F) 0
-        else (65536F / (255F / modifiedCatchRate).pow(shakeExponent)).roundToInt()
+        else (65536.0 / (255.0 / modifiedCatchRate.toDouble()).pow(shakeExponent)).roundToInt()
 
     override fun calculate(
         pokemon: Pokemon,
