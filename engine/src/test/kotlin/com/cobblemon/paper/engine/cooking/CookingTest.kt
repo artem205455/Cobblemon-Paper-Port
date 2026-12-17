@@ -30,11 +30,13 @@ class CookingTest {
         assertNotNull(egg)
         assertEquals(FoodData(2, 1.2f), egg!!.food)
         assertEquals("white", egg.colour)
+        assertEquals(egg, registry.seasoningFor("egg"), "Seasoning lookup must accept ids without a namespace")
 
         val cheri = registry.seasoningFor("cobblemon:cheri_berry")
         assertNotNull(cheri, "Original berries must be sideloaded as seasonings")
         assertEquals(10, cheri!!.flavours[Flavour.SPICY])
         assertNotNull(cheri.food, "Berries carry an empty FoodData like the original Seasonings")
+        assertEquals(cheri, registry.seasoningFor("cheri_berry"), "Berry seasoning lookup must accept plain ids")
 
         val candy = registry.recipe("mighty_candy_l")
         assertNotNull(candy)

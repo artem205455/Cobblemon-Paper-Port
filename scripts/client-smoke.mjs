@@ -86,7 +86,7 @@ async function commandAny(cmd, expectedList, timeoutMs = 12000) {
 }
 
 function waitForWindow(timeoutMs = 8000) {
-  return new Promise((resolve, reject) => {
+  const promise = new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       bot.removeListener('windowOpen', onOpen)
       reject(new Error('Timed out waiting for a GUI window'))
@@ -97,6 +97,10 @@ function waitForWindow(timeoutMs = 8000) {
     }
     bot.once('windowOpen', onOpen)
   })
+  // A step that stops waiting after a failure must not crash the bot with an
+  // unhandled rejection when this window never opens.
+  promise.catch(() => {})
+  return promise
 }
 
 function closeWindow() {
@@ -166,7 +170,63 @@ function itemText(item) {
 }
 
 function compact(text) {
-  return (text || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+  const plain = (text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+  return plain.replace(/[^a-z0-9]/g, '')
+}
+
+function safeJson(value) {
+  try {
+    return JSON.stringify(value, (key, entry) => {
+      if (typeof entry === 'bigint') return entry.toString()
+      if (entry instanceof Map) return Object.fromEntries(entry)
+      if (typeof entry === 'function') return undefined
+      return entry
+    })
+  } catch (error) {
+    return `<unserializable: ${error.message}>`
+  }
+}
+
+function describeItem(item) {
+  if (!item) return 'empty'
+  const summary = safeJson({
+    name: item.name,
+    displayName: item.displayName,
+    customName: item.customName,
+    components: item.components,
+    nbt: item.nbt,
+  })
+  return summary.slice(0, 420)
+}
+
+function describeWindow(window) {
+  if (!window) return 'no open window'
+  const slots = slotsOf(window)
+  return `window=${window.id} title="${windowTitle(window)}" slots=${slots.length} ` +
+    `[0]=${describeItem(slots[0])} [7]=${describeItem(slots[7])} [18]=${describeItem(slots[18])}`
+}
+
+async function clickSlotAndWait(window, slot, mode, expectedChat, timeoutMs = 8000) {
+  const previousId = window?.id
+  clearChat()
+  await bot.clickWindow(slot, 0, mode)
+  await waitForChat(expectedChat, timeoutMs)
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const current = bot.currentWindow
+    if (current && current.id !== previousId) {
+      await sleep(200)
+      return current
+    }
+    await sleep(100)
+  }
+  throw new Error(
+    `Window did not reopen after clicking slot ${slot} (${expectedChat}): previous=${previousId}, ` +
+    `${describeWindow(bot.currentWindow)}`,
+  )
 }
 
 function windowTitle(window) {
@@ -342,14 +402,6 @@ async function openWindow(cmd) {
   return await windowPromise
 }
 
-async function clickAndWaitWindow(slot, expectedChat, timeoutMs = 8000) {
-  const windowPromise = waitForWindow(timeoutMs)
-  clearChat()
-  await bot.clickWindow(slot, 0, 0)
-  await waitForChat(expectedChat, timeoutMs)
-  return await windowPromise
-}
-
 async function findInventoryItem(predicate, timeoutMs = 6000) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
@@ -444,18 +496,34 @@ async function main() {
       throw new Error(`Unexpected /pokemon GUI title: ${title}`)
     }
     if (!slotsOf(window)[0]) {
-      throw new Error('Party slot 0 is empty in the /pokemon GUI')
+      throw new Error(`Party slot 0 is empty in the /pokemon GUI: ${describeWindow(window)}`)
     }
-    if (!slotsOf(window)[7] || compact(itemText(slotsOf(window)[7])).indexOf('pokedex') < 0) {
-      throw new Error('Pokédex button missing in the /pokemon GUI')
+    // The Pokédex button opens the Pokédex GUI.
+    const pokedexPromise = waitForWindow(8000)
+    clearChat()
+    await bot.clickWindow(7, 0, 0)
+    const pokedexWindow = await pokedexPromise
+    if (!windowTitle(pokedexWindow).includes('Pokédex')) {
+      throw new Error(`Pokédex button opened unexpected window: ${windowTitle(pokedexWindow)}`)
     }
-    window = await clickAndWaitWindow(0, 'Selected ')
-    if (!window) throw new Error('/pokemon did not reopen after selecting')
-    window = await clickAndWaitWindow(18, 'Moved ')
-    if (!window) throw new Error('/pokemon did not reopen after moving to PC')
-    window = await clickAndWaitWindow(18, 'Selected ')
-    if (!window) throw new Error('/pokemon did not reopen after selecting PC Pokémon')
-    window = await clickAndWaitWindow(0, 'to Party slot 1')
+    closeWindow()
+
+    window = await openWindow('/pokemon')
+    // Shift-click Pikachu (party slot 1) into PC box 1 slot 1.
+    window = await clickSlotAndWait(window, 0, 1, 'Moved Pikachu')
+    if (!slotsOf(window)[18]) {
+      throw new Error(`PC slot 1 is empty after the shift-click move: ${describeWindow(window)}`)
+    }
+    // Select the PC Pokémon, clear the selection, then shift-click it back.
+    window = await clickSlotAndWait(window, 18, 0, 'Selected Pikachu')
+    window = await clickSlotAndWait(window, 18, 0, 'Selection cleared.')
+    window = await clickSlotAndWait(window, 18, 1, 'Moved Pikachu')
+    if (!slotsOf(window)[0]) {
+      throw new Error(`Party slot 1 is empty after moving back: ${describeWindow(window)}`)
+    }
+    if (slotsOf(window)[18]) {
+      throw new Error(`PC slot 1 is not empty after moving back: ${describeWindow(window)}`)
+    }
     closeWindow()
   })
 
@@ -495,8 +563,8 @@ async function main() {
     await command('/cobblemon item 1 light_ball', 'now holding')
     await command('/cobblemon feature 1 gimmighoul_coins 5', 'feature gimmighoul_coins set to 5')
     await command('/cobblemon rename 1 Sparky', 'Renamed to')
-    await command('/cobblemon box 1 name Smoke Box', "Box 1 renamed to 'Smoke Box'")
-    await command('/cobblemon box 1 wallpaper clouds', 'wallpaper set to clouds')
+    await command('/cobblemon box 1 Smoke Box', "Box 1 renamed to 'Smoke Box'")
+    await command('/cobblemon box 1 wallpaper forest', 'wallpaper set to forest')
   })
 
   await step('cooking command, cooked result and riding boosts', async () => {
@@ -526,17 +594,11 @@ async function main() {
     const remaining = armorStandsNear().filter((entity) => entityText(entity).includes('(LAND)'))
     if (remaining.length > 0) throw new Error('Riding marker was not removed on dismount')
     // Keep only Pikachu in the party for the later single-Pokémon steps.
-    await openWindow('/pokemon')
-    let windowPromise = waitForWindow(8000)
-    clearChat()
-    await bot.clickWindow(1, 0, 0)
-    await waitForChat('Selected ')
-    await windowPromise
-    windowPromise = waitForWindow(8000)
-    clearChat()
-    await bot.clickWindow(18, 0, 0)
-    await waitForChat('Moved ')
-    await windowPromise
+    const window = await openWindow('/pokemon')
+    const moved = await clickSlotAndWait(window, 1, 1, 'Moved Garchomp')
+    if (!slotsOf(moved)[18]) {
+      throw new Error(`Garchomp was not moved into PC slot 1: ${describeWindow(moved)}`)
+    }
     closeWindow()
   })
 

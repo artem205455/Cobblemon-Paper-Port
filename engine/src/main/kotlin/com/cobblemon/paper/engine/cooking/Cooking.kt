@@ -296,11 +296,19 @@ class CookingRegistry(
     val statPointFlavourThresholds: Map<Int, Int>,
     val cookingQualityPointThresholds: Map<Int, String>,
 ) {
-    private val seasoningsByItem = seasonings.associateBy { toShowdownId(it.ingredient) }
+    private val seasoningsByItem: Map<String, SeasoningDefinition> = linkedMapOf<String, SeasoningDefinition>().apply {
+        for (seasoning in seasonings) {
+            putIfAbsent(toShowdownId(seasoning.ingredient), seasoning)
+            putIfAbsent(toShowdownId(seasoning.ingredient.substringAfter(':')), seasoning)
+        }
+    }
 
     fun seasoningFor(itemId: String): SeasoningDefinition? {
         val normalized = toShowdownId(itemId)
-        return seasoningsByItem[normalized] ?: seasonings.firstOrNull { it.matches(itemId) }
+        seasoningsByItem[normalized]?.let { return it }
+        val path = toShowdownId(itemId.substringAfter(':'))
+        if (path != normalized) seasoningsByItem[path]?.let { return it }
+        return seasonings.firstOrNull { it.matches(itemId) }
     }
 
     fun recipe(id: String): CookingRecipe? =

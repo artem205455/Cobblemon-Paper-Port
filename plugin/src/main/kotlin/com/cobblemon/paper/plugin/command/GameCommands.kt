@@ -1067,7 +1067,7 @@ object GameCommands {
                 player.sendMessage(Component.text("Unknown seasoning '$raw'.", NamedTextColor.RED))
                 return 0
             }
-            seasoningItems.add(raw)
+            seasoningItems.add(definition.ingredient)
         }
         val cooked = game.cooking.cook(recipe, seasoningItems)
         val item = com.cobblemon.paper.plugin.blocks.CampfirePotService.createCookedItem(plugin, cooked) ?: run {
