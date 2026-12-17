@@ -45,12 +45,24 @@ class Pokemon(
     var scaleModifier: Float = 1F,
     val moves: MutableList<MoveSlot> = mutableListOf(),
     var maxLevel: Int = 100,
+    var ability: Identifier? = null,
+    var teraType: Identifier? = null,
+    var dmaxLevel: Int = 0,
+    var gmaxFactor: Boolean = false,
+    var tradeable: Boolean = true,
+    val marks: MutableSet<String> = mutableSetOf(),
+    val aspects: MutableSet<String> = mutableSetOf(),
+    var cosmeticItem: Identifier? = null,
+    var heldItemVisible: Boolean = true,
+    var statusTimer: Int = 0,
 ) {
     var level: Int = level.coerceIn(1, maxLevel)
         private set
 
     init {
         require(maxLevel in 1..1000) { "maxLevel must be in 1..1000" }
+        require(dmaxLevel in 0..10) { "dmaxLevel must be in 0..10" }
+        require(statusTimer >= 0) { "statusTimer must not be negative" }
         if (this.experience == 0 && this.level > 1) {
             this.experience = this.experienceGroup.getExperience(this.level)
         }
@@ -105,6 +117,53 @@ class Pokemon(
         friendship = (friendship + amount).coerceIn(0, 255)
     }
 
+    fun hasMove(move: Identifier): Boolean = moves.any { it.move == move }
+
+    /**
+     * Adds a move when the Pokémon knows fewer than four moves. Duplicate moves
+     * and a full move set return false, mirroring the original MoveSet rule.
+     */
+    fun learnMove(move: Identifier, maxPp: Int, pp: Int = maxPp): Boolean {
+        if (moves.size >= MAX_MOVES) return false
+        if (hasMove(move)) return false
+        if (maxPp < 0) return false
+        moves.add(MoveSlot(move, pp.coerceIn(0, maxPp), maxPp))
+        return true
+    }
+
+    fun forgetMove(move: Identifier): Boolean = moves.removeAll { it.move == move }
+
+    fun restorePp() {
+        moves.forEach { it.restore() }
+    }
+
+    /**
+     * Changes the species and form during evolution. Current health keeps its
+     * accumulated damage (the maximum-health difference is added, never
+     * reviving a fainted Pokémon), and an ability that the new form no longer
+     * offers is replaced by its default ability.
+     */
+    fun evolveTo(newSpecies: Species, newForm: FormData) {
+        require(newForm.species.id == newSpecies.id) {
+            "Form ${newForm.name} does not belong to species ${newSpecies.id}"
+        }
+        val previousMaxHealth = maxHealth
+        val wasFainted = currentHealth <= 0
+        species = newSpecies
+        form = newForm
+        val newMaxHealth = maxHealth
+        currentHealth = if (wasFainted) {
+            0
+        } else {
+            (currentHealth + (newMaxHealth - previousMaxHealth)).coerceIn(0, newMaxHealth)
+        }
+        val pool = newForm.abilityPool
+        val currentAbility = ability
+        if (currentAbility == null || !pool.contains(currentAbility)) {
+            ability = pool.defaultAbility()?.id
+        }
+    }
+
     fun validate() {
         require(level in 1..maxLevel) { "Level $level outside 1..$maxLevel" }
         require(friendship in 0..255) { "Friendship $friendship outside 0..255" }
@@ -113,6 +172,9 @@ class Pokemon(
         require(evs.total() <= EVs.MAX_TOTAL_VALUE) { "EV total exceeds ${EVs.MAX_TOTAL_VALUE}" }
         require(scaleModifier >= 0.05F) { "Scale modifier must be at least 0.05" }
         require(currentHealth in 0..maxHealth) { "Current health outside 0..$maxHealth" }
+        require(dmaxLevel in 0..10) { "dmaxLevel $dmaxLevel outside 0..10" }
+        require(statusTimer >= 0) { "statusTimer $statusTimer is negative" }
+        require(moves.size <= MAX_MOVES) { "Pokémon knows more than $MAX_MOVES moves" }
     }
 
     fun describe(): String = buildString {
@@ -120,5 +182,9 @@ class Pokemon(
         if (form.name != "Normal") append(" (").append(form.name).append(')')
         append(" Lv.").append(level).append(' ')
         append("HP ").append(currentHealth).append('/').append(maxHealth)
+    }
+
+    companion object {
+        const val MAX_MOVES = 4
     }
 }

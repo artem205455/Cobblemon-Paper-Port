@@ -54,12 +54,16 @@ jobs:
           git remote add origin https://gitlab.com/cable-mc/cobblemon.git
           git config core.sparseCheckout true
           mkdir -p .git/info
-          printf '%s\n' 'common/src/main/resources/data/cobblemon/species/' > .git/info/sparse-checkout
+          printf '%s\n' 'common/src/main/resources/data/cobblemon/species/' 'common/src/main/resources/data/cobblemon/dexes/' 'common/src/main/resources/data/cobblemon/spawn_pool_world/' 'common/src/main/resources/data/cobblemon/spawn_rules/' > .git/info/sparse-checkout
           git fetch --depth 1 --filter=blob:none origin "$COBBLEMON_COMMIT"
           git checkout --detach FETCH_HEAD
           species_count="$(find common/src/main/resources/data/cobblemon/species -name '*.json' | wc -l)"
-          echo "Fetched $species_count species JSON files at $COBBLEMON_COMMIT"
+          dex_count="$(find common/src/main/resources/data/cobblemon/dexes -name '*.json' | wc -l)"
+          spawn_pool_count="$(find common/src/main/resources/data/cobblemon/spawn_pool_world -name '*.json' | wc -l)"
+          echo "Fetched $species_count species, $dex_count dex and $spawn_pool_count spawn pool JSON files at $COBBLEMON_COMMIT"
           test "$species_count" -eq 1025
+          test "$dex_count" -eq 12
+          test "$spawn_pool_count" -ge 1500
 
       - name: Inspect Docker environment
         run: |

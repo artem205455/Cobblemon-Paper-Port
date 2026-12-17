@@ -19,6 +19,7 @@ import com.cobblemon.paper.engine.stats.PokemonStats
 import com.cobblemon.paper.engine.stats.Stat
 import com.cobblemon.paper.engine.stats.Stats
 import com.cobblemon.paper.engine.storage.PlayerStores
+import com.cobblemon.paper.engine.types.ElementalType
 import com.cobblemon.paper.engine.storage.PokemonStoreSnapshot
 import com.cobblemon.paper.engine.storage.StoredPlayerStores
 import com.cobblemon.paper.engine.storage.StoredPokemon
@@ -57,6 +58,20 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
         pokemon.caughtBall?.let { addProperty("caughtBall", it.toString()) }
         pokemon.originalTrainer?.let { addProperty("originalTrainer", it) }
         pokemon.originalTrainerName?.let { addProperty("originalTrainerName", it) }
+        pokemon.ability?.let { addProperty("ability", it.toString()) }
+        pokemon.teraType?.let { addProperty("teraType", it.toString()) }
+        if (pokemon.dmaxLevel != 0) addProperty("dmaxLevel", pokemon.dmaxLevel)
+        if (pokemon.gmaxFactor) addProperty("gmaxFactor", true)
+        if (!pokemon.tradeable) addProperty("tradeable", false)
+        if (pokemon.marks.isNotEmpty()) {
+            add("marks", JsonArray().apply { pokemon.marks.sorted().forEach { add(it) } })
+        }
+        if (pokemon.aspects.isNotEmpty()) {
+            add("aspects", JsonArray().apply { pokemon.aspects.sorted().forEach { add(it) } })
+        }
+        pokemon.cosmeticItem?.let { addProperty("cosmeticItem", it.toString()) }
+        if (!pokemon.heldItemVisible) addProperty("heldItemVisible", false)
+        if (pokemon.statusTimer != 0) addProperty("statusTimer", pokemon.statusTimer)
 
         add("ivs", encodeStats(pokemon.ivs))
         if (pokemon.ivs.hyperTrainedIVs.isNotEmpty()) {
@@ -107,6 +122,24 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             val scaleModifier = json.float("scaleModifier") ?: 1F
             require(scaleModifier >= 0.05F) { "scaleModifier $scaleModifier is below 0.05" }
             val health = json.int("health") ?: 0
+            val ability = json.string("ability")?.let(::parseIdentifier)
+            val teraType = json.string("teraType")?.let { value ->
+                val identifier = parseIdentifier(value)
+                require(ElementalType.fromIdentifier(identifier) != null) {
+                    "unknown teraType '$value'"
+                }
+                identifier
+            }
+            val dmaxLevel = json.int("dmaxLevel") ?: 0
+            require(dmaxLevel in 0..10) { "dmaxLevel $dmaxLevel outside 0..10" }
+            val gmaxFactor = json.bool("gmaxFactor") ?: false
+            val tradeable = json.bool("tradeable") ?: true
+            val marks = decodeStringSet(json, "marks")
+            val aspects = decodeStringSet(json, "aspects")
+            val cosmeticItem = json.string("cosmeticItem")?.let(::parseIdentifier)
+            val heldItemVisible = json.bool("heldItemVisible") ?: true
+            val statusTimer = json.int("statusTimer") ?: 0
+            require(statusTimer >= 0) { "statusTimer $statusTimer is negative" }
 
             val pokemon = Pokemon(
                 uuid = uuid,
@@ -132,6 +165,16 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 scaleModifier = scaleModifier,
                 moves = decodeMoves(json.array("moves")),
                 maxLevel = maxLevel,
+                ability = ability,
+                teraType = teraType,
+                dmaxLevel = dmaxLevel,
+                gmaxFactor = gmaxFactor,
+                tradeable = tradeable,
+                marks = marks,
+                aspects = aspects,
+                cosmeticItem = cosmeticItem,
+                heldItemVisible = heldItemVisible,
+                statusTimer = statusTimer,
             )
             require(health in 0..pokemon.maxHealth) { "health $health outside 0..${pokemon.maxHealth}" }
             pokemon.validate()
@@ -288,6 +331,18 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             moves.add(MoveSlot(move, pp, maxPp))
         }
         return moves
+    }
+
+    private fun decodeStringSet(json: JsonObject, key: String): MutableSet<String> {
+        val array = json.array(key) ?: return linkedSetOf()
+        val values = linkedSetOf<String>()
+        array.forEach { element ->
+            require(element.isJsonPrimitive && element.asJsonPrimitive.isString) {
+                "Field '$key' entries must be strings"
+            }
+            values += element.asString
+        }
+        return values
     }
 
     private fun intValue(key: String, element: JsonElement): Int {

@@ -7,12 +7,15 @@
  */
 package com.cobblemon.paper.engine.pokemon
 
+import com.cobblemon.paper.engine.moves.MoveRegistry
 import com.cobblemon.paper.engine.stats.CobblemonStatProvider
 import com.cobblemon.paper.engine.stats.Natures
 import java.util.UUID
 import kotlin.random.Random
 
 object PokemonFactory {
+    private val moveRegistry: MoveRegistry by lazy { MoveRegistry.builtin() }
+
     fun create(
         species: Species,
         level: Int = 1,
@@ -26,6 +29,7 @@ object PokemonFactory {
         val evs = CobblemonStatProvider.createEmptyEVs()
         val nature = Natures.getRandomNature(random)
         val clampedLevel = level.coerceIn(1, maxLevel)
+        val moves = buildMoveSet(species, clampedLevel)
         val pokemon = Pokemon(
             uuid = UUID.randomUUID(),
             species = species,
@@ -40,9 +44,30 @@ object PokemonFactory {
             health = 0,
             originalTrainer = originalTrainer,
             originalTrainerName = originalTrainerName,
+            moves = moves,
             maxLevel = maxLevel,
+            ability = form.abilityPool.defaultAbility()?.id,
+            gmaxFactor = form.name.equals("Gmax", ignoreCase = true),
         )
         pokemon.heal()
         return pokemon
+    }
+
+    /**
+     * Builds the initial four level-up moves for [level]. New moves replace
+     * the oldest one, so a level 50 Pokémon keeps the latest four it learned
+     * rather than only the level 1 moves.
+     */
+    private fun buildMoveSet(species: Species, level: Int): MutableList<MoveSlot> {
+        val moves = mutableListOf<MoveSlot>()
+        val learned = species.moves.getLevelUpMovesUpTo(level).distinct()
+        for (moveId in learned) {
+            val maxPp = moveRegistry.maxPp(moveId)
+            if (moves.size >= Pokemon.MAX_MOVES) {
+                moves.removeAt(0)
+            }
+            moves.add(MoveSlot(moveId, maxPp, maxPp))
+        }
+        return moves
     }
 }

@@ -11,7 +11,9 @@
 package com.cobblemon.paper.engine.data
 
 import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.evolution.EvolutionJsonParser
 import com.cobblemon.paper.engine.experience.ExperienceGroup
+import com.cobblemon.paper.engine.items.DropTable
 import com.cobblemon.paper.engine.pokemon.FormData
 import com.cobblemon.paper.engine.pokemon.Hitbox
 import com.cobblemon.paper.engine.pokemon.Learnset
@@ -54,6 +56,15 @@ object SpeciesJsonParser {
             labels = json.stringArray("labels").toSet(),
             pokedex = json.stringArray("pokedex"),
             aspects = json.stringArray("aspects").toSet(),
+            evolutions = EvolutionJsonParser.parseArray(json, "evolutions"),
+            preEvolution = json.nameOf("preEvolution"),
+            drops = DropTable.fromJson(json.obj("drops")),
+            battleOnly = json.bool("battleOnly") ?: false,
+            dynamaxBlocked = json.bool("dynamaxBlocked") ?: false,
+            features = json.stringArray("features").toSet(),
+            shoulderMountable = json.bool("shoulderMountable") ?: false,
+            requiredMove = json.string("requiredMove")?.let(::parseIdentifier),
+            requiredItem = json.string("requiredItem")?.let(::parseIdentifier),
         )
 
         val formsJson = json.array("forms")
@@ -86,6 +97,17 @@ object SpeciesJsonParser {
             height = json.float("height"),
             weight = json.float("weight"),
             aspects = json.stringArray("aspects").toSet(),
+            evolutions = if (json.has("evolutions")) {
+                EvolutionJsonParser.parseArray(json, "evolutions")
+            } else null,
+            preEvolution = json.nameOf("preEvolution"),
+            drops = DropTable.fromJson(json.obj("drops")),
+            battleOnly = json.bool("battleOnly"),
+            dynamaxBlocked = json.bool("dynamaxBlocked"),
+            features = if (json.has("features")) json.stringArray("features").toSet() else null,
+            shoulderMountable = json.bool("shoulderMountable"),
+            requiredMove = json.string("requiredMove")?.let(::parseIdentifier),
+            requiredItem = json.string("requiredItem")?.let(::parseIdentifier),
         )
         return FormData(json.string("name") ?: "Normal", species, override)
     }
@@ -146,6 +168,19 @@ object SpeciesJsonParser {
 
     private fun JsonObject.bool(name: String): Boolean? =
         get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
+
+    /** Reads a name that is either a string or an object with a "name"/"id" field. */
+    private fun JsonObject.nameOf(name: String): String? {
+        val element = get(name) ?: return null
+        return when {
+            element.isJsonPrimitive && element.asJsonPrimitive.isString -> element.asString
+            element.isJsonObject -> {
+                val obj = element.asJsonObject
+                obj.string("name") ?: obj.string("id") ?: obj.string("species")
+            }
+            else -> null
+        }
+    }
 
     private fun JsonObject.stringArray(name: String): List<String> {
         val element = get(name) ?: return emptyList()
