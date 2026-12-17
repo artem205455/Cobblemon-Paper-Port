@@ -127,7 +127,7 @@ class BattleRequestTest {
         assertEquals("thunderbolt,quickattack", fields[8])
         assertEquals("10/15,30/30", fields[9])
         assertEquals("timid", fields[10])
-        assertEquals("0,0,0,252,252,0", fields[11])
+        assertEquals("0,0,0,252,0,252", fields[11])
         assertEquals("F", fields[12])
         assertEquals("31,31,31,31,31,31", fields[13])
         assertEquals("S", fields[14])

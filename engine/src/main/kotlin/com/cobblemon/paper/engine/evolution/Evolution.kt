@@ -13,6 +13,7 @@
 package com.cobblemon.paper.engine.evolution
 
 import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.moves.Moves
 import com.cobblemon.paper.engine.moves.toShowdownId
 import com.cobblemon.paper.engine.pokemon.Gender
 import com.cobblemon.paper.engine.pokemon.Pokemon
@@ -484,6 +485,23 @@ sealed interface Requirement {
         override fun describe() = "last used move type $type"
     }
 
+    data class PropertyRange(val feature: String, val range: IntRange) : Requirement {
+        override fun check(pokemon: Pokemon, context: EvolutionContext): Boolean {
+            val value = pokemon.speciesFeatures[feature] ?: return false
+            return value in range
+        }
+        override fun describe() = "species feature $feature in $range"
+    }
+
+    data class HasMoveType(val type: Identifier) : Requirement {
+        override fun check(pokemon: Pokemon, context: EvolutionContext): Boolean =
+            pokemon.moves.any { slot ->
+                val template = Moves.getByName(toShowdownId(slot.move.path)) ?: return@any false
+                template.elementalType.path.equals(type.path, ignoreCase = true)
+            }
+        override fun describe() = "knows a move of type ${type.path}"
+    }
+
     /** A requirement variant introduced by a future datapack that this port does not know yet. */
     data class Unknown(val variant: String, val raw: String) : Requirement {
         override fun check(pokemon: Pokemon, context: EvolutionContext) = true
@@ -683,6 +701,13 @@ object EvolutionJsonParser {
             "move_type" -> Requirement.MoveType(
                 Identifier.tryParse(json.string("type") ?: return null) ?: return null
             )
+            "property_range" -> Requirement.PropertyRange(
+                feature = json.string("feature") ?: "",
+                range = parseIntRange(json.get("range")) ?: 0..256,
+            )
+            "has_move_type" -> Requirement.HasMoveType(
+                Identifier.tryParse(json.string("type") ?: return null) ?: return null
+            )
             else -> Requirement.Unknown(variant, json.toString())
         }
     }
@@ -717,4 +742,28 @@ private fun JsonObject.stringArray(key: String): List<String> {
             else -> null
         }
     }
+}
+
+private fun parseIntRange(element: JsonElement?): IntRange? {
+    if (element == null || element.isJsonNull) return null
+    if (element.isJsonPrimitive) {
+        val primitive = element.asJsonPrimitive
+        if (primitive.isNumber) {
+            val value = primitive.asInt
+            return value..value
+        }
+        if (primitive.isString) {
+            val parts = primitive.asString.trim().split('-')
+            return when (parts.size) {
+                1 -> parts[0].toIntOrNull()?.let { it..it }
+                2 -> {
+                    val start = parts[0].toIntOrNull() ?: return null
+                    val end = parts[1].toIntOrNull() ?: return null
+                    start..end
+                }
+                else -> null
+            }
+        }
+    }
+    return null
 }

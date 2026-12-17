@@ -59,6 +59,8 @@ class Pokemon(
     val benchedMoves: MutableList<Identifier> = mutableListOf(),
     /** Persistent evolution requirement counters (used moves, damage taken, recoil, ...). */
     val evolutionProgress: MutableMap<String, Int> = mutableMapOf(),
+    /** Integer species feature values, e.g. the feature checked by property_range requirements. */
+    val speciesFeatures: MutableMap<String, Int> = mutableMapOf(),
     /** Defeated Pokémon signatures and counts, used by Defeat evolution requirements. */
     val defeatedPokemon: MutableMap<String, Int> = mutableMapOf(),
 ) {

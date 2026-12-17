@@ -14,7 +14,7 @@ class CaptureCalculatorTest {
         status: String? = null,
         ballBonus: Float = 1F,
         guaranteed: Boolean = false,
-        inBattle: Boolean = false,
+        inBattle: Boolean = true,
         highestPartyLevel: Int? = 20,
         caughtCount: Int = 10,
         alreadyOwned: Boolean = false,

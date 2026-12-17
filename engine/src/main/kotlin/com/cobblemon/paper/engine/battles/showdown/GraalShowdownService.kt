@@ -44,7 +44,21 @@ class GraalShowdownService(
     private var context: Context? = null
     private var sendBattleMessageFunction: Value? = null
 
+    @Volatile var receivedFromShowdown: Int = 0
+        private set
+    @Volatile var lastShowdownPayload: String? = null
+        private set
+    @Volatile var lastShowdownError: String? = null
+        private set
+    @Volatile var lastJsLog: String? = null
+        private set
+
     override val isOpen: Boolean get() = context != null
+
+    /** Human-readable diagnostics for tests and debugging the GraalJS bridge. */
+    fun debugState(): String =
+        "received=$receivedFromShowdown payload=${lastShowdownPayload?.take(160)} " +
+            "error=$lastShowdownError jsLog=${lastJsLog?.take(600)}"
 
     override fun openConnection() {
         if (context != null) {
@@ -201,17 +215,31 @@ class GraalShowdownService(
 
     @HostAccess.Export
     fun sendFromShowdown(battleId: String, message: String) {
+        receivedFromShowdown++
+        lastShowdownPayload = message
         val id = try {
             UUID.fromString(battleId)
         } catch (_: IllegalArgumentException) {
+            lastShowdownError = "invalid battle id: $battleId"
             LOGGER.warning("Showdown sent a message for an invalid battle id: $battleId")
             return
         }
-        messageListener?.invoke(id, message)
+        val listener = messageListener
+        if (listener == null) {
+            lastShowdownError = "messageListener is null"
+            return
+        }
+        try {
+            listener.invoke(id, message)
+        } catch (t: Throwable) {
+            lastShowdownError = "${t::class.simpleName}: ${t.message}"
+            throw t
+        }
     }
 
     @HostAccess.Export
     fun log(message: String) {
+        lastJsLog = message
         LOGGER.info(message)
     }
 
