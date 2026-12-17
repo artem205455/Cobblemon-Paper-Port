@@ -265,6 +265,10 @@ object PokemonGui {
             if (!player.isOnline) return@Runnable
             val current = plugin.sessions?.session(player.uniqueId) ?: return@Runnable
             if (current.stores == null) return@Runnable
+            // A denied drag restores the pre-drag carried item; clear it before
+            // the new window closes the old menu so the icon is not dropped
+            // back into the player's inventory.
+            player.setItemOnCursor(ItemStack(Material.AIR))
             if (query != null) renderSearch(plugin, player, current, query, page)
             else render(plugin, player, current)
         })

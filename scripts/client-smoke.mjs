@@ -886,18 +886,22 @@ async function main() {
     const selector = '@e[type=horse,limit=1]'
     const before = await entityPosition(selector)
     log(`horse position before move: ${before.x}, ${before.y}, ${before.z}`)
-    const targetX = before.x + 3
-    bot._client.write('move_vehicle', {
-      x: targetX,
-      y: before.y,
-      z: before.z,
-      yaw: 0,
-      pitch: 0,
-      yRot: 0,
-      xRot: 0,
-      onGround: true,
-    })
-    await sleep(900)
+    // The server refuses a single vehicle move over 0.25 blocks when the old
+    // position is free of collisions, so drive it one 0.125-block packet per
+    // tick like a real client: 24 x 0.125 = 3 blocks.
+    const steps = 24
+    for (let stepIndex = 1; stepIndex <= steps; stepIndex++) {
+      bot._client.write('vehicle_move', {
+        x: before.x + stepIndex * 0.125,
+        y: before.y,
+        z: before.z,
+        yaw: 0,
+        pitch: 0,
+        onGround: true,
+      })
+      await sleep(60)
+    }
+    await sleep(600)
     const after = await entityPosition(selector)
     log(`horse position after move: ${after.x}, ${after.y}, ${after.z}`)
     if (!(after.x - before.x > 1.5)) {
