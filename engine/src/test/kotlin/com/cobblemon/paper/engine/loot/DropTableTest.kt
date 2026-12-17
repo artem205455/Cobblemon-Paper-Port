@@ -12,7 +12,7 @@ class DropTableTest {
     fun `original species drops parse`() {
         val species = SpeciesRegistry.loadFromClasspath()
         val pikachu = species.require("pikachu")
-        val drops = pikachu.form.drops
+        val drops = pikachu.standardForm.drops
         assertEquals(3, drops.amount)
         val items = drops.entries.map { it.item.path }.toSet()
         assertTrue(items.containsAll(setOf("light_ball", "thunder_stone", "oran_berry")))
