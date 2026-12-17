@@ -2,51 +2,61 @@
 
 ## 0. Итог
 
-**СТАТУС: ВСЕ 8 ПУНКТОВ ИЗ ПРЕДЫДУЩЕГО СПИСКА РЕАЛИЗОВАНЫ И ПРОВЕРЕНЫ
-ЗЕЛЁНЫМ CI, ВКЛЮЧАЯ РЕАЛЬНОГО КЛИЕНТСКОГО БОТА.**
+**СТАТУС: ВСЕ 6 ДОПОЛНИТЕЛЬНЫХ СИСТЕМ (модели/текстуры/звуки,
+реальные маунты, PC GUI поиск/drag/detail, doubles GUI, миграция старых
+миров/БД, встроенный хостинг resource pack) РЕАЛИЗОВАНЫ И ПОДТВЕРЖДЕНЫ
+ЗЕЛЁНЫМ CI С РЕАЛЬНЫМ КЛИЕНТСКИМ БОТОМ.**
 
 Текущее дерево содержит серверный движок с оригинальными видами (1025),
 Pokédex-данными, спавн-пулами, тегами, настоящими боями Showdown в GraalJS,
 захватом, эволюцией, разведением, рыбалкой, TMs (334), ягодами (70),
 ископаемыми (15), NPC-тренерами, riding (`ride_settings` 13 файлов),
 кулинарией (84 сезонности + 70 ягод + 116 рецептов campfire pot),
-импортом старых NBT/JSON/Mongo, мировыми блоками (PC, Healing Machine,
-Pasture, TM Machine, Campfire Pot), мировыми NPC-сущностями, серверным
-riding, привязкой resource pack к `ItemMeta.setItemModel` и
-`custom_model_data`, а также реальной клиентской проверкой через mineflayer.
+импортом старых NBT/JSON/Mongo и командами миграции, мировыми блоками
+(PC, Healing Machine, Pasture, TM Machine, Campfire Pot), мировыми
+NPC-сущностями, реальными управляемыми маунтами (лошадь/лодка/гаст),
+PC GUI с поиском/drag-and-drop/детальным экраном, doubles GUI, оригинальными
+моделями/текстурами/звуками Cobblemon в resource pack и встроенным
+HTTP-хостингом этого пака.
 
-Всё это подтверждено зелёным CI (сборка, **105 тестов**, Shadow JAR,
+Всё это подтверждено зелёным CI (сборка, **110 тестов**, Shadow JAR,
 smoke-запуск на реальном Paper 1.21.11 build 133 с MySQL 8.4, Showdown,
-`/pokemon reload` и подключённым клиентским ботом, который прошёл GUI,
-мировые блоки, NPC, riding, кулинарию, захват и спавны).
+`/pokemon reload`, встроенный pack host и подключённым клиентским ботом,
+который прошёл загрузку пака, GUI, поиск/drag/detail, doubles, мировые
+блоки, NPC, riding, кулинарию, захват, спавны и миграцию).
 
-Это всё ещё **не полный автономный порт Cobblemon**: нет рендерящихся
-моделей блоков/маунтов/NPC (блоки — TileState, NPC и маркеры — невидимые
-ArmorStand), нет встроенного HTTP-хостинга resource pack, нет
-автоматической миграции старого мира/БД, часть условий спавна/эволюции и
-визуального слоя остаётся неполной. Репозиторий остаётся публичным.
+Это всё ещё **не полный автономный порт Cobblemon**: в мире нет
+рендерящихся моделей блоков-машин (блоки — ванильные материалы с PDC),
+маунты — невидимые реальные сущности, NPC/маркеры — невидимые ArmorStand,
+а покемоны не имеют моделей/анимаций в мире; бинарный NBT (`.dat`/`.nbt`)
+не импортируется; часть условий спавна/эволюции и визуального слоя остаётся
+неполной. Репозиторий остаётся публичным.
 
 - GitHub-репозиторий: https://github.com/artem205455/Cobblemon-Paper-Port
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50111679475
-  (job `154510034128`, коммит
-  `6b1d594b7a11bf93ab88a913ae8af7ce1023767d`, 105 тестов, Shadow JAR,
-  Paper 1.21.11 runtime smoke test и реальный клиентский бот — success).
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50156110171
+  (job `154666353359`, коммит
+  `321dc0829f114c73ee50ca46f92509d94400c714`, 110 тестов, Shadow JAR,
+  Paper 1.21.11 runtime smoke test и реальный клиентский бот — success,
+  3m 18s).
 - Итоговый JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (собран и проверен `scripts/verify-jar.sh`; не загружается как artifact
   и не публикуется в Releases/Packages).
-- Обязательные проверки CI: **105 тестов** (engine 81, storage-mysql 12,
+- Обязательные проверки CI: **110 тестов** (engine 86, storage-mysql 12,
   plugin 12), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/
   NPC/NPC preset/mechanics/ride settings/seasonings/cooking recipe
-  индексы, showdown.zip/json, relocated Gson/Hikari/MySQL, отсутствие
-  Fabric/Forge/NeoForge/Paper/Bukkit/Brigadier/SLF4J; Paper 1.21.11
-  (build 133) с MySQL 8.4 поднялся, плагин загрузил Showdown, `/pokemon
-  reload` выполнился, реальный клиентский бот (mineflayer 4.39.1 /
-  `minecraft-protocol` 1.68.0, Node 22) подключился и напечатал
-  `CLIENT_SMOKE_RESULT PASSED`, после чего сервер штатно остановился.
+  индексы, `showdown.zip`/`showdown.json`, оригинальные ассеты в JAR и
+  `META-INF/cobblemon/paper/original-asset-files.txt`, relocated
+  Gson/Hikari/MySQL, отсутствие Fabric/Forge/NeoForge/Paper/Bukkit/
+  Brigadier/SLF4J; Paper 1.21.11 (build 133) с MySQL 8.4 поднялся,
+  плагин загрузил Showdown, `/pokemon reload` выполнился, встроенный
+  pack host начал отдавать `cobblemon-paper-generated.zip`, реальный
+  клиентский бот (mineflayer 4.39.1 / `minecraft-protocol` 1.68.0,
+  Node 22) подключился, скачал пак и напечатал `CLIENT_SMOKE_RESULT
+  PASSED`, после чего сервер штатно остановился.
 
 ## 1. Что реализовано и проверено CI
 
@@ -68,10 +78,41 @@ ArmorStand), нет встроенного HTTP-хостинга resource pack, 
   `spawning`, `tms` (334), `berries` (70), `fossils` (15), `pokerods` (48),
   `mechanics`, `npcs` (4), `npc_presets` (1), `tags`, `ride_settings` (13),
   `seasonings` (84), `recipe/campfire_pot` (116), `showdown.zip`,
-  `showdown.json`. Данные не коммитятся в репозиторий.
+  `showdown.json`, а также оригинальные ассеты `assets/cobblemon/`
+  (`models/item`, `models/block`, `textures/item`, `textures/block`,
+  `sounds`, `sounds.json`). Данные и ассеты не коммитятся в репозиторий.
 - Shadow JAR: Gson/Hikari/MySQL relocated; SLF4J исключён; GraalJS не
   бандлится; проверяются ресурсы, новые индексы и отсутствие
   Fabric/Forge/NeoForge, Paper/Bukkit, Brigadier.
+
+### Оригинальные ассеты и звуки
+
+- `engine/build.gradle.kts` копирует оригинальные `models/item`,
+  `models/block`, `textures/item`, `textures/block`, `sounds` и
+  `sounds.json` в JAR под
+  `data/cobblemon/port-assets/assets/cobblemon/...` и генерирует индекс
+  `META-INF/cobblemon/paper/original-asset-files.txt`.
+- `GeneratedResourcePack` копирует оригинальные файлы в генерируемый ZIP
+  без изменений: `assets/cobblemon/models/item/...`,
+  `assets/cobblemon/models/block/...`, `assets/cobblemon/textures/...`,
+  `assets/cobblemon/sounds/...`, `assets/cobblemon/sounds.json`.
+  Проверенный пак: **50 299 103 байта, 8 254 файла**, SHA1
+  `be89e44e4874cc488d4ee0dc245b6d42d9e78ffe`.
+- Привязка предметов к оригинальным моделям: `cobblemon:item/<id>`,
+  для TM — `cobblemon:item/tm/<type>_tm` с fallback
+  `cobblemon:item/tm/tm`, для блоков — `cobblemon:block/<id>`
+  (`pc`, `tm_machine`, `pasture`, `campfire_pot` и др.), с fallback на
+  сгенерированную 16×16 PNG-иконку, если оригинальной модели нет.
+- `CobblemonSounds` читает оригинальный `sounds.json` и проигрывает
+  события как `cobblemon:<event>`: `pc.on/off/grab/drop/release/click`,
+  `block.tm_machine.open/craft`, `item.tm.use`, `block.campfire_pot.set/
+  cook/take_item`, `block.healing_machine.active`,
+  `poke_ball.throw/capture_succeeded/shake`, `gui.click`,
+  `ride.loop.water_surface.stereo` / `ride.loop.wind.stereo`. Все
+  используемые ключи проверены в оригинальном `sounds.json`; CI проверяет
+  ассеты в JAR (`>=500` записей индекса, `>=200` item-моделей,
+  `>=100` item-текстур, `>=50` звуков, `>=50` block-моделей,
+  `>=50` block-текстур) и наличие файлов в скачанном пакете.
 
 ### `engine`
 
@@ -101,7 +142,7 @@ ArmorStand), нет встроенного HTTP-хостинга resource pack, 
   `ingredient`, `food`, `flavour`, `mob_effects`, `food_colour`,
   `spawn_bait`, `ride_boosts`, `aprijuices.json`
   (`statPointFlavourThresholds`, `cookingQualityPointThresholds`,
-  apricorn stat effects), `CookedResult` c JSON round-trip, поиск
+  apricorn stat effects), `CookedResult` с JSON round-trip, поиск
   сезонности без namespace (`cheri_berry`/`cobblemon:cheri_berry`);
   тесты `CookingTest` (3).
 - `data/LegacyPokemonImporter.kt` — импорт старых JSON, NBT/SNBT
@@ -110,17 +151,31 @@ ArmorStand), нет встроенного HTTP-хостинга resource pack, 
   int-массивы, вложенный `pokemon`) с конвертацией старых
   stats/moves/features/counters/nickname/ability/gender/nature/held item/
   caught ball в канонический payload; тесты `LegacyPokemonImportTest` (4).
+- `data/LegacyStoreImporter.kt` — чтение старых `playerpartystore`/
+  `pcstore` файлов (`SlotCount`/`SlotN`, `BoxCount`/`BoxN`/`SlotN`,
+  `Boxes`) и Mongo-документов (single/array/NDJSON/wrapper/party+pc
+  arrays); тесты `LegacyStoreImporterTest` (4).
 - `breeding/Breeding.kt`, `items/GameItemData.kt`, `GameItemEffects.kt`,
   `fishing/Fishing.kt`, `npc/NpcRegistry.kt`, `catching/CaptureCalculator`,
   `evolution/Evolution.kt`, `pokedex/*`, `spawning/*`, `tags/TagRegistry`,
-  `battles/*` — без изменений по функциональности; в `TmRegistry`
-  `isRecipeIngredient` теперь сравнивает и полный id, и путь без
-  namespace (`electric_gem`, `cobblemon:magnet`); тесты `GameItemsTest`
-  (7, с новыми проверками TM-ингредиентов и кулинарных предметов).
+  `battles/*` — `TmRegistry.isRecipeIngredient` сравнивает и полный id, и
+  путь без namespace (`electric_gem`, `cobblemon:magnet`); тесты
+  `GameItemsTest` (7, с новыми проверками TM-ингредиентов и кулинарных
+  предметов).
 - `WildSpawner` (plugin) — помимо surface/submerged/grounded строит
-  seafloor-кандидата под водяной колонной и случайный cave-floor кандидата
-  (два воздушных блока над твёрдым полом), перемешивает кандидатов и
-  пробует их, пока `SpawnSelector` не выберет спавн.
+  seafloor-кандидата под водяной колонной и случайного cave-floor
+  кандидата (два воздушных блока над твёрдым полом), перемешивает
+  кандидатов и пробует их, пока `SpawnSelector` не выберет спавн.
+- `battles/PokemonBattle.kt` — настоящий Showdown-протокол; при получении
+  первого запроса до switch-строк (`seatActivesFromRequest`) активные слоты
+  заполняются из `side.pokemon` с `active=true`, чтобы GUI и слушатели уже
+  видели обоих активных; `slotsNeedingChoice` учитывает и `active`, и
+  `forceSwitch`. `TARGET_PATTERN` принимает только Showdown-локаторы
+  `[+-]?[1-3]` (положительные — противники, отрицательные — своя сторона).
+  `BattleAi` и авто-выбор в плагине выбирают `+1` для обычных атак и
+  `-1`/`-2` для `adjacentAlly`/`adjacentAllyOrSelf` в doubles; тесты
+  `BattleRequestTest` (3), `ShowdownBattleTest` (5, включая doubles:
+  запрос с двумя активными, посадка активных до switch-строк и forfeit).
 
 ### `storage-mysql`
 
@@ -137,13 +192,21 @@ ArmorStand), нет встроенного HTTP-хостинга resource pack, 
   запуск GraalJS, загрузка данных Showdown/предметов/NPC, установка
   `BattleManager`, запуск `GameService`, периодические и финальные
   сохранения, spawner settings, `WorldNpcService` (`load()`/`save()`),
-  `RidingService` (`start()`/`shutdown()`), команды и события Paper.
-- `GameService`: wild/PvP/trainer бои, захват в бою и мире, выбор
-  приёма/переключения/мяча, forfeit/flee, награды, wild drops, эволюции
-  после боя, способности/приёмы/held items/features, торговля слотами,
-  контекст эволюции, биомы/блоки/структуры, `spawnWildAt`,
-  `startTrainerBattle`, `startWildBattle`, `startPvpBattle`; при загрузке
-  грузит `RideSettingsRegistry` и `CookingRegistry` (с ягодами).
+  `RidingService` (`start()`/`shutdown()`), `ResourcePackHost` (старт в
+  `onEnable`, стоп в `onDisable`/`reloadRuntimeConfig`, перезапуск с новым
+  конфигом), `LegacyMigrationService` (создаётся после готовности движка,
+  авто-миграция по `migration.*`), команды и события Paper.
+- `GameService`: wild/PvP/trainer бои (включая doubles), захват в бою и
+  мире, выбор приёма/переключения/мяча, forfeit/flee, награды, wild drops,
+  эволюции после боя, способности/приёмы/held items/features, торговля
+  слотами, контекст эволюции, биомы/блоки/структуры, `spawnWildAt`,
+  `startTrainerBattle(..., format)`, `startWildBattle`, `startPvpBattle`;
+  при загрузке грузит `RideSettingsRegistry` и `CookingRegistry` (с
+  ягодами). `onRequest` сбрасывает `pendingActions`, строит prompt
+  (включая `[Doubles]` с двумя активными), всегда переоткрывает боевой
+  GUI и планирует авто-выбор через 60 тиков; `submitAction` копит выборы
+  по активным слотам, `chooseMove`/`chooseSwitch`/`chooseCatch` играют
+  звуки, `handleBattleEnd` чистит состояние и сохраняет сессии.
 - `PaperBattleListener`: ожидающие выбора боя остаются открытыми
   3 секунды (60 тиков), чтобы игрок мог ответить через боевой GUI или
   `/battle move`; если игрок не ответил, выбирается первый доступный
@@ -152,22 +215,24 @@ ArmorStand), нет встроенного HTTP-хостинга resource pack, 
   seen/caught, прогресс dex, разведение (`breed`), запуск wild-боя.
 - `WildSpawner`: спавн вокруг игроков по `spawn_pool_world`, пресетам и
   `SpawnSelector`; маркерные ArmorStand-сущности с PDC-payload, правый клик
-  — захват мячом или бой; seafloor и cave-floor кандидаты.
+  — захват мячом или бой; seafloor и cave-floor кандидаты; звуки
+  `poke_ball.throw`/`capture_succeeded`/`shake`.
 - `blocks/WorldBlockService` + `WorldMotionListener`: предметы-блоки PC
   (`ender_chest`), Healing Machine (`blast_furnace`), Pasture (`barrel`),
-  TM Machine (`furnace`), Campfire Pot (`campfire`) с
-  `world_block` PDC, `block_<id>` item model и numeric
-  `custom_model_data`; установка пишет PDC, копирует сохранённые ключи,
-  зажигает campfire; правый клик открывает Party/PC GUI, лечит пати,
-  открывает Pasture GUI (16 слотов, маркеры `Pasture:`), открывает
-  paged TM Machine GUI (334 TM, рецепт `blank_tm` + ингредиенты,
-  `/cobblemon tmmachine`), запускает Campfire Pot; ломание возвращает
-  предмет с сохранёнными данными; левый клик по блоку-машине отменяется.
+  TM Machine (`furnace`), Campfire Pot (`campfire`) с `world_block` PDC,
+  `block_<id>` item model и numeric `custom_model_data`; установка пишет
+  PDC, копирует сохранённые ключи, зажигает campfire; правый клик
+  открывает Party/PC GUI, лечит пати (звук `block.healing_machine.active`),
+  открывает Pasture GUI (16 слотов, маркеры `Pasture:`), открывает paged
+  TM Machine GUI (334 TM, рецепт `blank_tm` + ингредиенты, звуки
+  `block.tm_machine.open/craft`), запускает Campfire Pot (звуки
+  `block.campfire_pot.set/cook/take_item`); ломание возвращает предмет с
+  сохранёнными данными; левый клик по блоку-машине отменяется.
 - `blocks/CampfirePotService`: хранение ингредиентов/сезонностей в
   TileState (`pot_ingredients`, `pot_seasonings`), сообщения
   `Added cobblemon:medicinalbrew to the Campfire Pot` /
-  `Added seasoning Oranberry to the Campfire Pot`, приготовление по
-  пустой руке/крадучись, сопоставление сохранённых предметов с рецептом
+  `Added seasoning Oranberry to the Campfire Pot`, приготовление по пустой
+  руке/крадучись, сопоставление сохранённых предметов с рецептом
   (backtracking по ингредиентам + остатки-сезонности), выдача
   приготовленного предмета с `cooked_result` PDC и лором
   (качество/флейворы/еда/ride boosts/эффекты), `createCookedItem`,
@@ -176,44 +241,83 @@ ArmorStand), нет встроенного HTTP-хостинга resource pack, 
 - `npc/WorldNpcService`: сохранение размещений в
   `plugins/Cobblemon/world_npcs.json`, спавн невидимых ArmorStand
   `<name> (Trainer)` с PDC `world_npc`/`world_npc_entity`, удаление,
-  список, `spawnIfMissing`, `spawnInChunk` (респавн при загрузке
-  чанка), поиск сущности, правый клик — постройка оригинальной партии NPC
-  и запуск trainer-боя.
-- `gameplay/RidingService`: `/cobblemon ride <slot>` / `dismount`,
-  серверное состояние поездки, маркер ArmorStand с PDC `ride_marker` и
-  именем `(<STYLE>)`, выбор стиля по окружению, скорость/жампа/стамина
-  из `RideService.compute/boolean`, `walkSpeed`/`flySpeed`/`allowFlight`,
-  расход и восстановление стамины, снятие при sneak/quit/join и
-  тикающая задача.
-- `GUI`: Party/PC (30 боксов × 30 слотов, листание, имена/обои,
-  выбор/перенос/обмен, shift-click между Party/PC, summary/heal/evolve,
-  кнопка Pokédex; выбор сохраняется при перерисовке GUI — close-событие с
-  причиной `OPEN_NEW` и внутренняя перерисовка не сбрасывают выбор),
-  боевой GUI, Pokédex GUI (список dex, страницы, seen/caught по формам),
-  TM Machine GUI и Pasture GUI.
+  список, `spawnIfMissing`, `spawnInChunk` (респавн при загрузке чанка),
+  поиск сущности, правый клик — постройка оригинальной партии NPC (6
+  покемонов у `standard`) и запуск trainer-боя; звуков/моделей NPC нет.
+- `gameplay/RidingService`: `/cobblemon ride <slot>` / `dismount`, выбор
+  стиля LAND/LIQUID/AIR по окружению, `RideService.compute/boolean`
+  (`speedExpr`, `staminaExpr`, `jumpExpr`, `infiniteStamina`), спавн
+  реального управляемого маунта: `Horse` (saddled, owner=player, `setTamed`,
+  `setAware(false)`, невидим, `MOVEMENT_SPEED`/`FLYING_SPEED`/`JUMP_STRENGTH`)
+  для LAND, `OakBoat` для LIQUID, `HappyGhast` (adult, harness в
+  `EquipmentSlot.BODY`, `setGravity(false)`) для AIR; `mount.addPassenger
+  (player)` (реальный житель транспорта, серверная телепортация при
+  посадке), `ride_mount` PDC, имя `<Pokémon> (<STYLE>)`, смена стиля
+  пересоздаёт маунта, расход/восстановление стамины, sneak/quit/join
+  снимают и удаляют маунта. `move_vehicle` принимается Paper в пределах
+  лимитов; клиентский бот шлёт реальные `vehicle_move` пакеты и проверяет
+  перемещение лошади на сервере.
+- `gui/PokemonGui`: Party/PC GUI (30 боксов × 30 слотов, листание,
+  имена/обои, выбор/перенос/обмен, shift-click между Party/PC,
+  `InventoryDragEvent`/QUICK_CRAFT), поиск через чат
+  (`AsyncChatEvent`, 45 результатов на страницу, фильтр Party + все PC по
+  виду/никнейму/форме/типу/способности/held item/Tera/мячу/полу/природе/
+  OT/приёмам/меткам), отдельный 54-слот экран детального покемона
+  (статы с IV/EV/base, приёмы с PP/типом/силой, способность,
+  природа/пол/дружба, held item/Tera, мяч/уровень/опыт, HP/статус/вид,
+  типы/OT, никнейм/shiny/alpha, benched moves, Back/Close); звуки
+  `pc.on/off/click/grab/drop/release`. При отменённом drag Paper
+  восстанавливает старое carried-состояние, поэтому перерисовка на
+  следующем тике очищает курсор (`setItemOnCursor(ItemStack(AIR))`), чтобы
+  иконка не возвращалась в инвентарь игрока. `PokemonGuiListener`
+  обрабатывает клики/драги/закрытие/чат; `GameGuis` — боевой GUI
+  (singles/doubles с целями `+1/+2/-1/-2`), Pokédex GUI, TM Machine GUI
+  (страницы, крафт, `Missing for TM:`), Pasture GUI (депозит/вывод).
 - `GameItemStacks`: `normalize` без namespace (`cobblemon:` отбрасывается),
   PDC `game_item` хранит нормализованный id, item model привязан к
-  сгенерированному asset-имени (`tm_thunderbolt`, `aprijuice_red`,
-  `electric_gem`), numeric `custom_model_data` стабилен.
-- `GeneratedResourcePack`: генерация собственного ZIP из кода (16×16 PNG,
-  JSON-модели, `assets/cobblemonpaper/items/<id>.json` item model
-  definitions, `models/item/block_<id>.json` с vanilla block parent,
-  `pack.mcmeta`) для TMs, ягод, ископаемых, родов, лекарств,
-  TM-ингредиентов, результатов кулинарии, `medicinal_brew`/`medicinal_leek`
-  и блоков-машин; `/cobblemon resourcepack` печатает SHA1; оригинальные
-  ассеты Cobblemon не используются; тесты `GeneratedResourcePackTest`
-  (3).
+  оригинальной или сгенерированной модели (`tm_thunderbolt`,
+  `aprijuice_red`, `cheri_berry`), numeric `custom_model_data` стабилен.
+- `GeneratedResourcePack`: оригинальные ассеты + сгенерированные
+  item model definitions (`assets/cobblemonpaper/items/<id>.json`),
+  16×16 PNG-fallback, `models/item/block_<id>.json`, `pack.mcmeta`,
+  `COBBLEMON_PAPER_PORT_NOTICE.txt`; `/cobblemon resourcepack` печатает
+  SHA1 и путь к ZIP.
+- `ResourcePackHost`: встроенный JDK `com.sun.net.httpserver.HttpServer`
+  (по умолчанию выключен: `resourcePack.host.enabled: false`,
+  `bind: 127.0.0.1`, `port: 8123`, `publicUrl: ""`), генерирует
+  `plugins/Cobblemon/resourcepack/cobblemon-paper-generated.zip` и отдаёт
+  GET/HEAD `/cobblemon-paper-generated.zip` с `Content-Type:
+  application/zip`, `Content-Disposition`, `Cache-Control`, `X-Pack-SHA1`;
+  URL — `http://<bind>:<port>/cobblemon-paper-generated.zip` или
+  `publicUrl`; лог `Built-in resource pack host started at ...` и
+  предупреждение о firewall; при перезагрузке конфига хост
+  останавливается и перезапускается. `PlayerConnectionListener` при
+  отсутствии настроенного URL/SHA1 берёт URL и SHA1 у хоста.
+- `migration/LegacyMigrationService`: `Result.summary()` →
+  `Migration finished: $files files, $found Pokémon found, $imported
+  imported, $players players, $skipped skipped[, errors: ...]`;
+  `migrateWorld(directory, playerOverride)`, `migrateDatabase(source,
+  player)`, `migrateFile(file, player, mongo)`, `resolvePlayer`,
+  `applyGrouped` (онлайн-сессия или загрузка/сохранение через
+  `PokemonStoreRepository`), `placePokemon` (пропуск уже сохранённых UUID,
+  сначала свободный слот Party, затем PC, отметка caught), диагностика
+  `binary NBT is not supported, export the store as JSON/SNBT`; команды
+  `/cobblemon migrate world <dir>`, `migrate db <player> <path>`,
+  `migrate file <player> <path>`; авто-миграция при старте по
+  `migration.autoWorldDirectory`, `autoDatabaseDirectory`,
+  `autoDatabasePlayer` (по умолчанию пусто).
 - Команды: `/pokemon` (`/party`), `/pc`, `list`, `info`, `heal`, `evolve`,
   `dex`, `catch`, `battle`, `flee`, `forfeit`, `give`, `reload`; `/battle`
-  (GUI/move/switch/catch/forfeit/flee/status), `/pokedex` (GUI/list),
-  `/cobblemon` (ability/move/item/feature/evolve/useitem/heal/rename/trade/
-  battle/ball/giveball/giveitem/box, breed, tm, usegameitem, useberry,
-  fossil, fish, trainer, resourcepack, givegameitem, cook, usecooked, ride,
-  dismount, npc spawn/list/remove, giveblock, tmmachine).
+  (GUI/move `<slot> [target]`/switch/catch/forfeit/flee/status), `/pokedex`
+  (GUI/list), `/cobblemon` (ability/move/item/feature/evolve/useitem/heal/
+  rename/trade/battle/ball/giveball/giveitem/box, breed, tm, usegameitem,
+  useberry, fossil, fish, trainer `<npc> [doubles]`, resourcepack,
+  givegameitem, cook, usecooked, ride, dismount, npc spawn/list/remove,
+  giveblock, tmmachine, migrate world/db/file).
 - Команды регистрируются через Paper Brigadier 1.21.11 lifecycle API.
 - `PokemonGuiListener`/`GameGuis` открывают новые инвентари через
   `openInventory`, ItemStack-иконки несут displayName/lore; клики и драги
-  отменяются.
+  отменяются (кроме PICKUP-выбора иконки в `PokemonGui`).
 
 ### Реальный клиентский бот в CI
 
@@ -221,133 +325,191 @@ ArmorStand), нет встроенного HTTP-хостинга resource pack, 
   скачивает `paper-1.21.11-133.jar`, пишет `server.properties`
   (`online-mode=false`, `enforce-secure-profile=false`, flat world,
   `view-distance=2`, `simulation-distance=2`, без NPC/животных/монстров),
-  копирует Shadow JAR, ждёт `Done (`, `Cobblemon engine ready:`,
-  `Showdown ready:`, шлёт из консоли `/pokemon reload`, ждёт
-  `Configuration reloaded.`, затем запускает `node scripts/client-smoke.mjs`.
+  `config.yml` с `database` и `resourcePack.host.enabled: true`, bind
+  `127.0.0.1`, port `8123`, копирует Shadow JAR, ждёт `Done (`,
+  `Cobblemon engine ready:`, `Showdown ready:`,
+  `Built-in resource pack host started`, шлёт из консоли `/pokemon reload`,
+  ждёт `Configuration reloaded.`, затем запускает
+  `node scripts/client-smoke.mjs`.
 - При строке `CobbleBot joined the game` скрипт выдаёт боту `op`
   (консольная команда `op CobbleBot`).
 - `scripts/client-smoke.mjs` (mineflayer 4.39.1, версия 1.21.11) проходит
   шаги и печатает `PASS`/`FAIL`, в конце `CLIENT_SMOKE_RESULT PASSED`:
-  1. `/pokemon info party 1` (чат `Party slot 1:` и `IVs:`).
-  2. Party/PC GUI: `/pokemon` → заголовок `Pokémon Storage`; клик по
-     кнопке `Pokédex` открывает Pokédex GUI; shift-click по слоту пати
-     переносит Pikachu в PC (`Moved Pikachu`); выбор слота PC
-     (`Selected Pikachu`), снятие выбора (`Selection cleared.`), выбор и
-     клик по пустому слоту пати переносит Pikachu обратно
-     (`Moved Pikachu`, слот пати заполнен, слот PC пуст).
-  3. `/pc` → заголовок `Pokémon Storage`, кнопка бокса на месте.
-  4. `/pokedex` → список dex → клик по dex открывает список видов с
-     заголовком `Pokédex` → клик по виду печатает `Types:`.
-  5. `/cobblemon ability/move/item/feature/rename/box ...` (способность,
+  1. Resource pack: оффер встроенного хоста
+     `http://127.0.0.1:8123/cobblemon-paper-generated.zip`, принятие,
+     скачивание ZIP > 100 КБ (фактически 50 299 103 байта) с заголовком
+     `X-Pack-SHA1`, проверка записей
+     `COBBLEMON_PAPER_PORT_NOTICE.txt`,
+     `assets/cobblemon/models/item/tm/electric_tm.json`,
+     `assets/cobblemon/textures/item/berries/cheri_berry.png`,
+     `assets/cobblemon/sounds.json`, `assets/cobblemon/sounds/use_item.ogg`,
+     `assets/cobblemon/models/block/pc.json`,
+     `assets/cobblemonpaper/items/tm_thunderbolt.json`,
+     `assets/cobblemonpaper/items/block_pc.json`.
+  2. `/pokemon info party 1` (чат `Party slot 1:` и `IVs:`).
+  3. `/pokedex`: список dex, клик по dex открывает виды (`Pokédex`), клик
+     по виду печатает `Types:`, звук `cobblemon:gui.click`.
+  4. `/cobblemon ability/move/item/feature/rename/box ...` (способность,
      приём, held item, feature, rename, имя бокса, обои `forest`).
-  6. `/cobblemon cook red_aprijuice cheri_berry cheri_berry` →
-     `Cooked aprijuice_red x1`, `riding boosts acceleration 3, stamina -1`;
-     предмет в инвентаре; `/cobblemon usecooked 1` →
-     `Applied riding boosts to Pikachu Lv.10`.
-  7. `/pokemon give CobbleBot garchomp 50` → `/cobblemon ride 2` →
-     `Now riding Garchomp Lv.50` и `LAND`, маркер ArmorStand `(LAND)`,
-     `/cobblemon dismount` → `Dismounted Garchomp Lv.50` и маркер исчез;
-     затем Garchomp shift-click'ом переносится в PC.
-  8. Установка блока PC в мире (`giveblock pc`) и правый клик → GUI
-     `Pokémon Storage`.
-  9. Установка Healing Machine и правый клик →
-     `Healing Machine restored 1 party Pokémon`.
-  10. Установка Pasture → GUI `Pasture (`, депозит Pikachu в пастбище
-      (`to the Pasture`, `Pasture (1/16)`), маркер `Pasture:`, вывод
-      `Withdrew Pikachu Lv.10`.
-  11. Установка TM Machine → GUI `TM Machine`; клик по первому TM без
-      ингредиентов → `Missing for TM:`; выдача `blank_tm`,
-      `electric_gem` x9, `magnet`; открытие `/cobblemon tmmachine`,
-      листание страниц кнопкой `Next page` до `Thunderbolt`, клик →
-      `Crafted TM: Thunderbolt`, предмет в инвентаре, `/cobblemon tm 1
-      thunderbolt` → `Taught thunderbolt to Pikachu`.
-  12. Установка Campfire Pot → добавление `medicinal_brew`
-      (`Added cobblemon:medicinalbrew to the Campfire Pot`) и
-      `oran_berry` (`Added seasoning Oranberry to the Campfire Pot`),
-      приготовление крадучись → `Cooked potion x1` и предмет-зелье в
-      инвентаре.
-  13. `/cobblemon npc spawn standard` → ArmorStand `Trainer`, телепорт к
-      нему, правый клик (`activateEntityAt`) → `challenged you with`,
-      `/battle status` (`Battle `), `/battle forfeit` → `forfeited`,
-      `npc list` → `standard`, `npc remove standard` → `Removed trainer`,
-      маркер удалён.
-  14. `/pokemon battle 1 pidgey 5` → `A wild Pidgey Lv.5 appeared!`,
-      `/battle status` → `Battle `, `/battle` → боевой GUI `Battle`, в
-      слотах есть приёмы/покемоны, `/battle forfeit` → `forfeited`.
-  15. `/pokemon catch CobbleBot pikachu 5 master_ball` → `caught.` и
-      `Caught Pikachu Lv.5`.
-  16. Ожидание маркера wild-спавна в радиусе 32 блоков (ArmorStand с
-      `Lv.`), телепорт к нему, правый клик → wild-бой (`Battle `),
-      forfeit.
+  5. `/cobblemon cook red_aprijuice cheri_berry cheri_berry` →
+     `Cooked aprijuice_red x1`, `riding boosts acceleration 3, stamina
+     -1`; `/cobblemon usecooked 1` →
+     `Applied riding boosts to Pikachu Lv.10`, звук
+     `cobblemon:block.campfire_pot.take_item`.
+  6. `/pokemon give CobbleBot garchomp 50` → `/cobblemon ride 2` →
+     `Now riding Garchomp Lv.50`, `(LAND)`, `The mount is a real horse
+     entity.`, маунт-сущность `horse` с именем `Garchomp ... (LAND)`;
+     бот шлёт 24 `vehicle_move` пакета по 0.125 блока (3 блока), читает
+     позицию лошади через `/data get entity @e[type=horse,limit=1] Pos`
+     (x меняется на +3), `/cobblemon dismount` → `Dismounted Garchomp
+     Lv.50`, маунт удаляется; Garchomp shift-click переносится в PC
+     slot 1.
+  7. Party/PC GUI `/pokemon`: заголовок `Pokémon Storage`; звук
+     `pc.on`; выбор Garchomp (PC slot 1) → `Selected Garchomp Lv.50`,
+     звук `pc.grab`; клик по party slot 1 → `Swapped Garchomp Lv.50`,
+     новый GUI, звук `pc.drop`; обратный swap; drag через QUICK_CRAFT
+     (slots 1+2) → `Moved Garchomp Lv.50`; shift-click обратно в PC;
+     поиск через чат (`pikachu`) → `Pokémon Search: pikachu (1/1)`,
+     выбор, `Details` → `Pokémon Details: Pikachu` (HP, ability, Back);
+     возврат в поиск и закрытие (звук `pc.off`).
+  8. Мировые блоки: PC (`ender_chest`) открывает `Pokémon Storage`;
+     Healing Machine (`blast_furnace`) → `Healing Machine restored 1 party
+     Pokémon`, звук `block.healing_machine.active`; Pasture (`barrel`) →
+     GUI `Pasture (`, депозит Pikachu (`to the Pasture`, `Pasture (1/16)`,
+     маркер `Pasture:`), вывод (`Withdrew Pikachu Lv.10`); TM Machine
+     (`furnace`) → GUI `TM Machine`, клик без ингредиентов →
+     `Missing for TM:`, выдача `blank_tm`, `electric_gem` x9, `magnet`,
+     листание `Next page` до `Thunderbolt`, крафт → `Crafted TM:
+     Thunderbolt` (звук `block.tm_machine.craft`), `/cobblemon tm 1
+     thunderbolt` → `Taught thunderbolt to Pikachu` (звук `item.tm.use`);
+     Campfire Pot (`campfire`) → `Added cobblemon:medicinalbrew ...`,
+     `Added seasoning Oranberry ...` (звук `set`), приготовление крадучись
+     → `Cooked potion x1` (звук `cook`).
+  9. `/cobblemon npc spawn standard` → ArmorStand `Trainer`, телепорт к
+     нему, правый клик (`activateEntityAt`) → `challenged you with
+     6 Pokémon!`, `/battle status`, `/battle forfeit`, `npc list`,
+     `npc remove standard` → `Removed trainer`.
+  10. `/pokemon battle 1 pidgey 5` → `A wild Pidgey Lv.5 appeared!`,
+      боевой GUI, `/battle catch master_ball` → `You caught Pidgey ...`
+      (звук `poke_ball.throw`), GUI закрывается.
+  11. `/pokemon catch CobbleBot pikachu 5 master_ball` → `caught.`,
+      `Caught Pikachu Lv.5 ...`.
+  12. Ожидание wild-спавн маркера (ArmorStand с `Lv.`, не Trainer/
+      Pasture/`(LAND)`/`(AIR)`/`(LIQUID)`) в радиусе 32 блоков, телепорт,
+      правый клик → wild-бой, forfeit.
+  13. Выдача и экипировка Master Ball, ожидание wild-маркера, телепорт,
+      правый клик → `Gotcha! ... was caught`, звук
+      `poke_ball.capture_succeeded`, маркер удаляется.
+  14. Миграция: временный каталог `world/pokemon/...` с party JSON
+      (Bulbasaur Lv.7), PC JSON (Charmander Lv.10) и бинарным
+      `legacy.dat`; `/cobblemon migrate world <dir>` → `Migration finished:
+      3 files, 2 Pokémon found, 2 imported` + `binary NBT is not supported`;
+      повторный запуск → `0 imported`, `1 skipped`; `/cobblemon migrate db
+      CobbleBot <mongo-export.jsonl>` → `1 files, 1 Pokémon found,
+      1 imported`; `/pokemon info party 5` → `Charmander Lv.10`, party 6 →
+      `Bulbasaur Lv.7`; в `/pokemon` PC slot 2 (GUI slot 19) — Squirtle,
+      party slot 6 (GUI slot 5) — Bulbasaur.
+  15. `/pokemon heal` → `Healed 6 party Pokémon.`; `/cobblemon trainer
+      standard doubles` → `Trainer Red challenged you with 6 Pokémon in a
+      doubles battle!`, боевой GUI с `(Doubles)`, оба активных ряда
+      (первые приёмы в слотах 0 и 9), иконки Active 1/2 (8/17), партия
+      18–23, кнопки целей 27–30; клик по `+2` (Foe 2) перерисовывает GUI
+      с `+2` в именах приёмов; выбор приёма active 1 → `Choose a move for
+      active Pokémon 2.`; выбор приёма active 2 → Showdown принимает оба
+      выбора без `[Invalid choice]` и разрешает ход (`Turn 2` / следующий
+      `Your turn!`); forfeit.
 - Клиентский вывод включает все `PASS`-строки; при отказе шаг печатает
   `FAIL` и продолжает, в конце бот выходит с кодом 1 и
   `CLIENT_SMOKE_RESULT FAILED`.
+- Подтверждено в зелёном CI: бот скачал пак, прошёл все 15 шагов и
+  напечатал `CLIENT_SMOKE_RESULT PASSED`.
 
 ## 2. Что остаётся незавершённым / не проверялось
 
-- **Визуал/клиентские модели**: собственный resource pack генерируется
-  кодом и привязан к `ItemMeta.setItemModel`/`custom_model_data`, но
-  содержит только сгенерированные иконки; оригинальные модели, текстуры,
-  анимации и звуки Cobblemon не включены, а блочные модели машин в мире не
-  рендерятся (блоки — реальные `ender_chest`/`blast_furnace`/`barrel`/
-  `furnace`/`campfire` с PDC).
-- **Маунты/NPC**: riding использует серверное движение игрока и маркер
-  ArmorStand, а не реальную сущность-маунта; NPC — невидимый ArmorStand с
-  именем и боем по правому клику, без моделей, диалогов и UI тренировки.
-- **PC GUI**: нет поиска, drag-and-drop и отдельного детального экрана
-  покемона; обои сохраняются как имя без визуального рендера.
-- **Бои**: GUI/команды ориентированы на singles; doubles-формат движка
-  есть, но GUI не проверялся; часть гиммиков/статусов вне Showdown не
-  моделируется; trainer-бой запускается по клику на NPC и командой.
-- **Импорт старых данных**: `LegacyPokemonImporter` конвертирует старые
-  NBT/SNBT/JSON/Mongo-payloads, но автоматического обхода старого
-  мира/БД при запуске сервера нет — импорт вызывается кодом/командой.
-- **Resource pack**: команда только создаёт ZIP/SHA1 для
-  самостоятельного хостинга; встроенного HTTP-хостинга и CDN нет; выдача
-  клиентам идёт по настроенным URL в `config.yml`.
+- **Визуал/клиентские модели**: оригинальные модели, текстуры, звуки и
+  `sounds.json` Cobblemon включены в JAR и скачиваемый resource pack, а
+  звуковые события проверяются как sound-пакеты. Однако проверка шла через
+  mineflayer-бота (протокол 1.21.11), а не через графический
+  Minecraft-клиент: рендер моделей/текстур/анимаций на экране не
+  проверялся; в мире блоки-машины — ванильные материалы (`ender_chest`,
+  `blast_furnace`, `barrel`, `furnace`, `campfire`) с PDC, без собственных
+  блочных моделей; покемоны не имеют моделей/анимаций в мире; обои боксов
+  хранятся как имя без визуального рендера.
+- **Маунты/NPC**: riding использует реальные управляемые сущности
+  (`Horse`/`OakBoat`/`HappyGhast`), но они невидимы; NPC — невидимый
+  ArmorStand с именем и боем по правому клику, без моделей, диалогов и
+  UI тренировки; wild/pasture-маркеры — невидимые ArmorStand.
+- **PC GUI**: выбор/перенос/обмен, drag (QUICK_CRAFT), shift-click, поиск
+  и детальный экран проверены протокольным ботом; визуальный рендер
+  инвентарей и обои без рендера не проверялись.
+- **Бои**: doubles GUI проверен (оба активных, цели `+2`, принятие обоих
+  выборов Showdown и разрешение хода); часть гиммиков/статусов вне
+  Showdown не моделируется; trainer-бой запускается по клику на NPC и
+  командой.
+- **Импорт старых данных**: `LegacyMigrationService` обходит указанный
+  каталог/файл и применяет старые JSON/SNBT/Mongo-экспорты; бинарный NBT
+  (`.dat`/`.nbt`) не поддерживается и пропускается с сообщением
+  `binary NBT is not supported, export the store as JSON/SNBT`;
+  авто-миграция при старте выполняется только при заданных
+  `migration.autoWorldDirectory`/`autoDatabaseDirectory`/
+  `autoDatabasePlayer`.
+- **Resource pack**: встроенный HTTP-хостинг (`com.sun.net.httpserver.
+  HttpServer`) есть, но выключен по умолчанию, без CDN и HTTPS; для
+  внешних игроков нужен `publicUrl` или доступный bind, а также открытый
+  firewall-порт.
 - **Эволюция**: структуры и advancement-контекст добавлены в Paper-адаптер;
   часть нестандартных/модовых требований может не покрываться.
-- **Спавн**: cave/seafloor кандидаты добавлены в WildSpawner, но
-  biome/block-условия в flat smoke-мире проверяют в основном surface
-  спавны; bait-условие проверяется в данных, но fishing-команда не
-  привязывает bait через предмет/оффхенд.
+- **Спавн**: cave/seafloor кандидаты добавлены в WildSpawner; biome/block
+  условия в flat smoke-мире проверяют в основном surface-спавны;
+  bait-условие проверяется в данных, но fishing-команда не привязывает
+  bait через предмет/оффхенд.
 - **Лицензии**: в `THIRD_PARTY_NOTICES.md` зафиксированы MPL-2.0 для
   Cobblemon, MIT для Showdown, UPL-1.0 для GraalJS; полный юридический
   аудит перед распространением за пределами CI всё равно рекомендуется.
 - **Приватность**: репозиторий всё ещё публичный; перевод в Private и
   проверка приватности не выполнены.
 - **Нагрузка**: длительная работа сервера под нагрузкой (утечки потоков/
-  соединений) не проверялась; проверены запуск, reload, клиентский сценарий
-  и остановка.
+  соединений) не проверялась; проверены запуск, reload, клиентский
+  сценарий и остановка.
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50111679475`, коммит
-      `6b1d594b7a11bf93ab88a913ae8af7ce1023767d`).
-- [x] Обязательные написанные тесты выполняются и проходят (105 тестов).
-- [x] CI успешно завершён (run `50111679475`).
+- [x] Модули компилируются в реальном CI (run `50156110171`, коммит
+      `321dc0829f114c73ee50ca46f92509d94400c714`).
+- [x] Обязательные написанные тесты выполняются и проходят (110 тестов,
+      engine 86 / storage-mysql 12 / plugin 12).
+- [x] CI успешно завершён (run `50156110171`, job `154666353359`).
 - [x] Shadow JAR собирается и проверяется в CI.
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
-- [x] Реальные Showdown-бои в GraalJS подтверждены тестами CI.
-- [x] Party/PC GUI с 30×30 боксами, боевой GUI и Pokédex GUI реализованы.
+- [x] Реальные Showdown-бои в GraalJS подтверждены тестами CI (включая
+      doubles: запрос, посадка активных до switch-строк и forfeit).
+- [x] Party/PC GUI с 30×30 боксами, выбор/обмен/drag/поиск/детальный
+      экран, боевой GUI (singles/doubles) и Pokédex GUI реализованы и
+      проверены клиентским ботом.
 - [x] MySQL-хранилище Party/PC/Pokédex/PC-боксов подтверждено тестами.
 - [x] Реальный smoke-запуск на Paper 1.21.11 (MySQL 8.4, Shadow JAR,
       Showdown, `/pokemon reload`, штатная остановка) подтверждён CI.
-- [x] Клиентская проверка GUI и мира реальным ботом (mineflayer) выполнена
-      в CI (`CLIENT_SMOKE_RESULT PASSED`).
-- [x] Resource-pack слой привязан к предметам Paper (`setItemModel` +
-      `custom_model_data`) и проверяется тестами.
-- [x] Мировые NPC-сущности, riding, кулинария/сезонности, блоковые
-      механики (PC, Healing Machine, Pasture, TM Machine, Campfire Pot) и
-      импорт старых NBT/JSON/Mongo реализованы и проверены.
+- [x] Клиентская проверка GUI, поиска/drag/detail, doubles, мира и
+      миграции реальным ботом (mineflayer) выполнена в CI
+      (`CLIENT_SMOKE_RESULT PASSED`).
+- [x] Resource-pack слой: оригинальные модели/текстуры/звуки + генерируемые
+      модели/иконки, привязка к предметам Paper (`setItemModel` +
+      `custom_model_data`), встроенный хостинг пака и скачивание пакета
+      клиентским ботом подтверждены CI.
+- [x] Реальные управляемые маунты (`Horse`/`OakBoat`/`HappyGhast`),
+      кулинария/сезонности, блоковые механики (PC, Healing Machine,
+      Pasture, TM Machine, Campfire Pot), мировые NPC и миграция старых
+      JSON/SNBT/Mongo реализованы и проверены.
 - [ ] Лицензионный аудит и финальная приватность репозитория выполнены.
-- [ ] Визуальные модели/анимации/звуки и рендер блоков/маунтов/NPC
-      добавлены.
+- [ ] Полный визуальный рендер моделей/блоков/маунтов/NPC в графическом
+      клиенте (не только протокольный бот) проверен; бинарный NBT-импорт
+      добавлен.
 
-**Вывод:** это рабочий серверный порт с движком, настоящими Showdown-боями,
-захватом, эволюцией, Pokédex, спавном, MySQL, GUI, разведением, рыбалкой,
-предметами, NPC-тренерами, riding, кулинарией, мировыми блоками,
-legacy-импортом, генерацией ресурс-пака, привязанного к предметам, и
-реальной клиентской проверкой в CI, но он **не является полным
-автономным Cobblemon Paper Port** по визуальному слою и некоторым
-внешним/модовым механикам.
+**Вывод:** это рабочий серверный порт с движком, настоящими Showdown-боями
+(singles и doubles), захватом, эволюцией, Pokédex, спавном, MySQL, GUI,
+разведением, рыбалкой, предметами, NPC-тренерами, реальными маунтами,
+кулинарией, мировыми блоками, legacy-импортом, оригинальными
+моделями/текстурами/звуками в resource pack и встроенным HTTP-хостингом
+пака, с реальной клиентской проверкой в CI, но он **не является полным
+автономным Cobblemon Paper Port** по визуальному рендеру в мире, бинарному
+NBT-импорту и некоторым внешним/модовым механикам.
