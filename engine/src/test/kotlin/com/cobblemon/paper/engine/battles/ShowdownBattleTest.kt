@@ -169,7 +169,7 @@ class ShowdownBattleTest {
         while (!battle.ended && turns < 20) {
             assertTrue(
                 await { battle.ended || playerActor.mustChoose },
-                "Timed out waiting for a request; log=$chat",
+                "Timed out waiting for a request; log=$chat js=${service.diagnostics}",
             )
             if (battle.ended) break
             val request = playerActor.request ?: error("No pending request")
@@ -203,7 +203,7 @@ class ShowdownBattleTest {
 
         assertTrue(
             await { battle.ended || playerActor.mustChoose },
-            "Timed out waiting for the first request; log=$chat",
+            "Timed out waiting for the first request; log=$chat js=${service.diagnostics}",
         )
         if (!battle.ended) {
             battle.choose(playerActor, listOf(BattleAction.Catch(Identifier.cobblemon("master_ball"))))
@@ -227,7 +227,7 @@ class ShowdownBattleTest {
         val battle = BattleManager.startWild(BattlePlayer(playerId, "Brock", listOf(pikachu)), wild)
         val playerActor = battle.participantOfPlayer(playerId) ?: error("Missing player actor")
 
-        assertTrue(await { playerActor.mustChoose || battle.ended }, "Timed out waiting for a request")
+        assertTrue(await { playerActor.mustChoose || battle.ended }, "Timed out waiting for a request; log=$chat js=${service.diagnostics}")
         if (!battle.ended) {
             battle.flee(playerActor)
         }

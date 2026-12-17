@@ -24,6 +24,7 @@ import java.nio.file.OpenOption
 import java.nio.file.Path
 import java.nio.file.attribute.FileAttribute
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.logging.Level
 import java.util.logging.Logger
 
@@ -43,6 +44,9 @@ class GraalShowdownService(
 
     private var context: Context? = null
     private var sendBattleMessageFunction: Value? = null
+
+    /** Errors and messages reported by the JS side; useful for diagnostics. */
+    val diagnostics: MutableList<String> = CopyOnWriteArrayList()
 
     override val isOpen: Boolean get() = context != null
 
@@ -127,7 +131,32 @@ class GraalShowdownService(
             """.trimIndent(),
         )
         created.eval("js", index.readText(Charsets.UTF_8))
-        sendBattleMessageFunction = created.getBindings("js").getMember("sendBattleMessage")
+        // The Showdown index expects JavaScript arrays of messages. GraalJS
+        // exposes Java arrays as indexed objects; convert them to native JS
+        // arrays before calling the bundle functions.
+        created.eval(
+            "js",
+            """
+            (function() {
+                function toMessageArray(messages) {
+                    const result = [];
+                    const length = messages.length || 0;
+                    for (let i = 0; i < length; i++) {
+                        result.push(String(messages[i]));
+                    }
+                    return result;
+                }
+                globalThis.__cobblemonStartBattle = function(host, battleId, messages) {
+                    return globalThis.startBattle(host, battleId, toMessageArray(messages));
+                };
+                globalThis.__cobblemonSendBattleMessage = function(battleId, messages) {
+                    return globalThis.sendBattleMessage(battleId, toMessageArray(messages));
+                };
+            })();
+            """.trimIndent(),
+        )
+        sendBattleMessageFunction = created.getBindings("js").getMember("__cobblemonSendBattleMessage")
+            ?: created.getBindings("js").getMember("sendBattleMessage")
             ?: error("Showdown index.js did not define sendBattleMessage")
         context = created
     }
@@ -145,22 +174,37 @@ class GraalShowdownService(
 
     override fun startBattle(battleId: UUID, messages: Array<String>) {
         val bindings = bindings()
-        val start = bindings.getMember("startBattle") ?: error("Showdown index.js did not define startBattle")
+        val start = bindings.getMember("__cobblemonStartBattle")
+            ?: bindings.getMember("startBattle")
+            ?: error("Showdown index.js did not define startBattle")
         try {
             start.execute(this, battleId.toString(), messages)
         } catch (e: RuntimeException) {
             throw IllegalStateException("Showdown rejected the start of battle $battleId: ${e.message}", e)
         }
+        // async functions in index.js (the battle stream reader) continue after
+        // the host call returns; re-entering the context drains their microtasks.
+        drainMicrotasks()
     }
 
     override fun endBattle(battleId: UUID) {
         val end = bindings().getMember("endBattle") ?: error("Showdown index.js did not define endBattle")
         end.execute(battleId.toString())
+        drainMicrotasks()
     }
 
     override fun send(battleId: UUID, messages: Array<String>) {
         val send = sendBattleMessageFunction ?: error("Showdown is not connected")
         send.execute(battleId.toString(), messages)
+        drainMicrotasks()
+    }
+
+    private fun drainMicrotasks() {
+        try {
+            context?.eval("js", "0")
+        } catch (e: RuntimeException) {
+            LOGGER.log(Level.WARNING, "Showdown microtask drain failed", e)
+        }
     }
 
     override fun getRegistryData(type: String): JsonArray {
@@ -212,6 +256,7 @@ class GraalShowdownService(
 
     @HostAccess.Export
     fun log(message: String) {
+        diagnostics.add(message)
         LOGGER.info(message)
     }
 

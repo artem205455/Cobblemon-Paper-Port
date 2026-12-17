@@ -21,6 +21,16 @@ data class PcBox(val name: String, val wallpaper: String)
 class PcBoxes private constructor(
     private val boxes: Map<Int, PcBox>,
 ) {
+    /** Optimistic concurrency token of the persisted row; not part of the box content. */
+    var revision: Long = 0L
+        set(value) {
+            require(value >= 0) { "PC boxes revision must not be negative, got $value" }
+            field = value
+        }
+
+    private fun withMap(updated: Map<Int, PcBox>): PcBoxes =
+        PcBoxes(updated).also { it.revision = revision }
+
     fun get(index: Int): PcBox =
         boxes[index] ?: error("PC box $index outside 0 until $BOX_COUNT")
 
@@ -31,7 +41,7 @@ class PcBoxes private constructor(
         val trimmed = name.trim()
         require(trimmed.isNotEmpty()) { "PC box name must not be blank" }
         require(trimmed.length <= MAX_NAME_LENGTH) { "PC box name is longer than $MAX_NAME_LENGTH characters" }
-        return PcBoxes(boxes + (index to get(index).copy(name = trimmed)))
+        return withMap(boxes + (index to get(index).copy(name = trimmed)))
     }
 
     fun withWallpaper(index: Int, wallpaper: String): PcBoxes {
@@ -40,7 +50,7 @@ class PcBoxes private constructor(
         require(normalized in WALLPAPERS) {
             "Unknown PC box wallpaper '$wallpaper'; expected one of $WALLPAPERS"
         }
-        return PcBoxes(boxes + (index to get(index).copy(wallpaper = normalized)))
+        return withMap(boxes + (index to get(index).copy(wallpaper = normalized)))
     }
 
     override fun equals(other: Any?): Boolean = other is PcBoxes && other.boxes == boxes
@@ -64,7 +74,8 @@ class PcBoxes private constructor(
             }
         )
 
-        fun defaults(): PcBoxes = DEFAULT
+        /** A fresh default instance: [revision] is mutable, so it must not be shared. */
+        fun defaults(): PcBoxes = PcBoxes(DEFAULT.boxes)
 
         fun of(boxes: Map<Int, PcBox>): PcBoxes {
             require(boxes.keys.all { it in 0 until BOX_COUNT }) {

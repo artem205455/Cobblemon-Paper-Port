@@ -9,12 +9,12 @@ import com.cobblemon.paper.engine.battles.BattleOutcome
 import com.cobblemon.paper.engine.battles.BattlePlayer
 import com.cobblemon.paper.engine.battles.BattleRequest
 import com.cobblemon.paper.engine.battles.BattleResult
+import com.cobblemon.paper.engine.battles.CaptureResolution
 import com.cobblemon.paper.engine.battles.PokemonBattle
 import com.cobblemon.paper.engine.battles.showdown.GraalShowdownService
 import com.cobblemon.paper.engine.battles.showdown.ShowdownArchive
 import com.cobblemon.paper.engine.catching.CaptureAttempt
 import com.cobblemon.paper.engine.catching.CaptureCalculator
-import com.cobblemon.paper.engine.catching.CaptureResolution
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.data.GameDataLoader
 import com.cobblemon.paper.engine.data.PokemonJsonCodec
@@ -489,7 +489,7 @@ class GameService private constructor(
             highestPartyLevel = actor.pokemonList.maxOfOrNull { it.pokemon.level } ?: 100,
             maxPokemonLevel = 100,
             caughtCount = session.caughtSpeciesCount(),
-            alreadyOwned = session.isCaught(target.pokemon),
+            alreadyOwned = session.isSpeciesCaught(target.pokemon.species.id),
         )
         val result = CaptureCalculator.calculate(attempt, Random.Default)
         return CaptureResolution(ball, target, result, consumed = true)
@@ -517,7 +517,7 @@ class GameService private constructor(
             highestPartyLevel = session.partyPokemon().maxOfOrNull { it.level } ?: 100,
             maxPokemonLevel = 100,
             caughtCount = session.caughtSpeciesCount(),
-            alreadyOwned = session.isCaught(pokemon),
+            alreadyOwned = session.isSpeciesCaught(pokemon.species.id),
         )
         val result = CaptureCalculator.calculate(attempt, Random.Default)
         if (result.success) {
@@ -601,7 +601,7 @@ class GameService private constructor(
             isNight = time >= 13800 || time < 0,
             lightLevel = location.block.lightFromBlocks.toInt(),
             isFishing = false,
-            alreadyCaught = session.isCaught(target),
+            alreadyCaught = session.isSpeciesCaught(target.species.id),
             highestPartyLevel = lead,
             sameSpeciesOppositeGender = sameSpeciesOppositeGender,
             evolvesWithMoonStone = moonStone,
@@ -663,7 +663,7 @@ class GameService private constructor(
             return vanillaBiomeTag(biome, tag)
         }
         return biome.key.toString().equals(raw, ignoreCase = true) ||
-            biome.key.value.equals(raw.substringAfter(':'), ignoreCase = true)
+            biome.key.value().equals(raw.substringAfter(':'), ignoreCase = true)
     }
 
     fun dimensionOf(world: org.bukkit.World): Identifier = when (world.name.lowercase()) {
@@ -683,7 +683,7 @@ class GameService private constructor(
 
     fun vanillaBiomeTag(biome: Biome, tag: String): Boolean {
         val name = tag.substringAfter(':').lowercase()
-        val path = biome.key.value.lowercase()
+        val path = biome.key.value().lowercase()
         fun isOne(vararg names: String) = names.any { path == it }
         return when (name) {
             "is_overworld" -> !isOne(
@@ -734,7 +734,7 @@ class GameService private constructor(
         if (raw.startsWith("#")) {
             val tag = raw.removePrefix("#")
             val tagId = Identifier.tryParse(tag)
-            val blockId = Identifier("minecraft", material.key.value.lowercase())
+            val blockId = Identifier("minecraft", material.key.value().lowercase())
             if (tagId != null && tagId.namespace == Identifier.COBBLEMON_NAMESPACE) {
                 return tags.matches("block", raw, blockId) { _, reference, _ ->
                     vanillaBlockTag(material, reference)
@@ -743,12 +743,12 @@ class GameService private constructor(
             return vanillaBlockTag(material, tag)
         }
         return material.key.toString().equals(raw, ignoreCase = true) ||
-            material.key.value.equals(raw.substringAfter(':'), ignoreCase = true)
+            material.key.value().equals(raw.substringAfter(':'), ignoreCase = true)
     }
 
     private fun vanillaBlockTag(material: Material, tag: String): Boolean {
         val name = tag.substringAfter(':').lowercase()
-        val key = material.key.value.lowercase()
+        val key = material.key.value().lowercase()
         fun anyOf(vararg names: String) = names.any { key == it || key.endsWith("_$it") }
         return when (name) {
             "base_stone_overworld" -> anyOf("stone", "granite", "diorite", "andesite", "deepslate", "tuff")
@@ -853,6 +853,18 @@ class GameService private constructor(
                 player.sendMessage(Component.text("A ${shedPokemon.species.name} appeared in your party!", NamedTextColor.GREEN))
             }
         }
+        return true
+    }
+
+    /** Sets a numeric species feature such as `gimmighoul_coins` or `gimmighoul_netherite`. */
+    fun setFeature(player: Player, pokemon: Pokemon, name: String, value: Int): Boolean {
+        val key = name.trim().lowercase().replace(' ', '_')
+        if (key.isBlank() || value < 0) {
+            player.sendMessage(Component.text("Feature name and value must be valid (value >= 0).", NamedTextColor.RED))
+            return false
+        }
+        pokemon.features[key] = value
+        player.sendMessage(Component.text("${pokemon.describe()} feature $key set to $value.", NamedTextColor.GREEN))
         return true
     }
 

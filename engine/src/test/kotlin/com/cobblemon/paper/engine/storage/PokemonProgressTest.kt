@@ -85,14 +85,20 @@ class PokemonProgressTest {
         var stores = fresh.withStore(fresh.party.withSlot(0, pokemon))
         stores.pokedex.recordCaught(pokemon)
         stores = stores.withPcBoxes(stores.pcBoxes.withName(2, "Team").withWallpaper(2, "forest"))
+        stores.pokedex.revision = 4L
+        stores.pcBoxes.revision = 6L
 
         val stored = codec.encodePlayerStores(stores)
         assertTrue(stored.pokedex.payload.has("records"))
         assertTrue(stored.pcBoxes.payload.has("boxes"))
+        assertEquals(4L, stored.pokedex.revision)
+        assertEquals(6L, stored.pcBoxes.revision)
         val decoded = codec.decodePlayerStores(stored)
 
         assertEquals(1, decoded.pokedex.caughtCount())
         assertTrue(decoded.pokedex.isCaught(PokedexKey.of(pokemon)))
+        assertEquals(4L, decoded.pokedex.revision)
+        assertEquals(6L, decoded.pcBoxes.revision)
         assertEquals("Team", decoded.pcBoxes.get(2).name)
         assertEquals("forest", decoded.pcBoxes.get(2).wallpaper)
         assertEquals("Box 1", decoded.pcBoxes.get(0).name)

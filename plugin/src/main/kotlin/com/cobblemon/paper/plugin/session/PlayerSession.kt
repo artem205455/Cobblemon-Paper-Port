@@ -67,6 +67,10 @@ class PlayerSession(val uuid: UUID, val name: String) {
     fun caughtSpeciesCount(): Int =
         stores?.pokedex?.records()?.filter { it.caught }?.map { it.key.species }?.toSet()?.size ?: 0
 
+    /** True when any form of [species] has been caught, as the capture formula requires. */
+    fun isSpeciesCaught(species: com.cobblemon.paper.engine.core.Identifier): Boolean =
+        stores?.pokedex?.records()?.any { it.caught && it.key.species == species } ?: false
+
     fun isCaught(pokemon: Pokemon): Boolean = pokedex.isCaught(PokedexKey.of(pokemon))
 
     fun isSeen(pokemon: Pokemon): Boolean = pokedex.isSeen(PokedexKey.of(pokemon))
@@ -159,6 +163,8 @@ class PlayerSession(val uuid: UUID, val name: String) {
      */
     fun applyRevisions(saved: StoredPlayerStores) {
         val current = stores ?: return
+        current.pokedex.revision = saved.pokedex.revision
+        current.pcBoxes.revision = saved.pcBoxes.revision
         stores = PlayerStores(
             owner = current.owner,
             party = current.party.copy(revision = saved.party.revision),

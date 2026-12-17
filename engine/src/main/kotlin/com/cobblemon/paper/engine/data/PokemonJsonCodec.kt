@@ -100,6 +100,13 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 }
             })
         }
+        if (pokemon.features.isNotEmpty()) {
+            add("features", JsonObject().apply {
+                pokemon.features.toSortedMap().forEach { (key, value) ->
+                    addProperty(key, value)
+                }
+            })
+        }
     }
 
     fun decode(json: JsonObject): Pokemon {
@@ -149,6 +156,7 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             }?.toMutableList() ?: mutableListOf()
             val evolutionProgress = decodeCounters(json.obj("evolutionProgress"), "evolutionProgress")
             val defeatedPokemon = decodeCounters(json.obj("defeatedPokemon"), "defeatedPokemon")
+            val features = decodeFeatures(json.obj("features"))
 
             val pokemon = Pokemon(
                 uuid = uuid,
@@ -181,6 +189,7 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 benchedMoves = benchedMoves,
                 evolutionProgress = evolutionProgress,
                 defeatedPokemon = defeatedPokemon,
+                features = features,
             )
             require(health in 0..pokemon.maxHealth) { "health $health outside 0..${pokemon.maxHealth}" }
             pokemon.validate()
@@ -260,10 +269,12 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
         pokedex = StoredPokedex(
             owner = stores.owner,
             payload = PokedexJsonCodec.encode(stores.pokedex),
+            revision = stores.pokedex.revision,
         ),
         pcBoxes = StoredPcBoxes(
             owner = stores.owner,
             payload = PcBoxes.encode(stores.pcBoxes),
+            revision = stores.pcBoxes.revision,
         ),
     )
 
@@ -279,11 +290,13 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
         } catch (e: IllegalArgumentException) {
             throw IllegalArgumentException("Invalid Pokédex payload for ${stores.owner}: ${e.message}", e)
         }
+        pokedex.revision = stores.pokedex.revision
         val pcBoxes: PcBoxes = try {
             PcBoxes.decode(stores.pcBoxes.payload)
         } catch (e: IllegalArgumentException) {
             throw IllegalArgumentException("Invalid PC box payload for ${stores.owner}: ${e.message}", e)
         }
+        pcBoxes.revision = stores.pcBoxes.revision
         return PlayerStores(
             owner = stores.owner,
             party = decodeStore(stores.party),
@@ -365,6 +378,18 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             moves.add(MoveSlot(move, pp, maxPp))
         }
         return moves
+    }
+
+    /** Features keep zero values (unlike progress counters), because ranges can start at 0. */
+    private fun decodeFeatures(json: JsonObject?): MutableMap<String, Int> {
+        val result = linkedMapOf<String, Int>()
+        json?.entrySet()?.forEach { (key, element) ->
+            require(key.isNotBlank()) { "features contains a blank key" }
+            val value = intValue(key, element)
+            require(value >= 0) { "features '$key' must not be negative" }
+            result[key] = value
+        }
+        return result
     }
 
     private fun decodeCounters(json: JsonObject?, label: String): MutableMap<String, Int> {

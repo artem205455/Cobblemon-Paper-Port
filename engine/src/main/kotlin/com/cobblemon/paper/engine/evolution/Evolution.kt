@@ -13,6 +13,7 @@
 package com.cobblemon.paper.engine.evolution
 
 import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.moves.Moves
 import com.cobblemon.paper.engine.moves.toShowdownId
 import com.cobblemon.paper.engine.pokemon.Gender
 import com.cobblemon.paper.engine.pokemon.Pokemon
@@ -36,6 +37,8 @@ data class PartyMemberSnapshot(
     val level: Int = 1,
     val shiny: Boolean = false,
     val nature: String? = null,
+    /** Elemental types of the Pokémon, matched by `type=...` properties. */
+    val types: List<Identifier> = emptyList(),
 ) {
     companion object {
         fun of(pokemon: Pokemon): PartyMemberSnapshot = PartyMemberSnapshot(
@@ -47,6 +50,7 @@ data class PartyMemberSnapshot(
             level = pokemon.level,
             shiny = pokemon.shiny,
             nature = pokemon.effectiveNature.identifier.path,
+            types = pokemon.form.types,
         )
 
         /** A stable string form of the snapshot, persisted with the Pokémon. */
@@ -181,8 +185,16 @@ class PokemonPropertiesMatcher private constructor(
     private val nature: String?,
     private val heldItem: ItemSpec?,
     private val ability: String?,
+    private val nickname: String?,
+    private val types: List<Identifier>,
+    private val featureEquals: Map<String, Int>,
 ) {
-    fun matches(pokemon: Pokemon): Boolean = matches(PartyMemberSnapshot.of(pokemon))
+    fun matches(pokemon: Pokemon): Boolean {
+        if (!matches(PartyMemberSnapshot.of(pokemon))) return false
+        if (nickname != null && !nickname.equals(pokemon.nickname, ignoreCase = true)) return false
+        if (featureEquals.any { (key, value) -> pokemon.features[key] != value }) return false
+        return true
+    }
 
     fun matches(snapshot: PartyMemberSnapshot): Boolean {
         if (species != null && snapshot.species != species) return false
@@ -197,6 +209,7 @@ class PokemonPropertiesMatcher private constructor(
             val actual = snapshot.ability?.let { toShowdownId(it.path) }
             if (actual != ability) return false
         }
+        if (types.isNotEmpty() && snapshot.types.none { actual -> types.any { it == actual } }) return false
         if (!snapshot.aspects.containsAll(aspects)) return false
         if (negatedAspects.any { snapshot.aspects.contains(it) }) return false
         return true
@@ -230,7 +243,16 @@ class PokemonPropertiesMatcher private constructor(
                             "nature" -> builder.nature(raw.substringAfter(':').lowercase(Locale.ROOT))
                             "held_item", "helditem" -> builder.heldItem(ItemSpec.of(raw))
                             "ability" -> builder.ability(toShowdownId(raw))
-                            else -> builder.aspect(normalizeAspect("$key=$raw"))
+                            "nickname", "nick" -> builder.nickname(raw)
+                            "type" -> Identifier.tryParse(raw)?.let { builder.type(it) }
+                            else -> {
+                                val number = raw.toIntOrNull()
+                                if (number != null) {
+                                    builder.featureEquals(key, number)
+                                } else {
+                                    builder.aspect(normalizeAspect("$key=$raw"))
+                                }
+                            }
                         }
                     }
                     token.equals("shiny", true) -> builder.shiny(true)
@@ -239,7 +261,13 @@ class PokemonPropertiesMatcher private constructor(
                         "male" -> builder.gender(Gender.MALE)
                         "female" -> builder.gender(Gender.FEMALE)
                         "genderless" -> builder.gender(Gender.GENDERLESS)
-                        else -> builder.aspect(normalizeAspect(token))
+                        // The first bare word is the species in properties strings
+                        // such as "gimmighoul gimmighoul_coins=999".
+                        else -> if (builder.hasNoSpecies()) {
+                            builder.species(Identifier.tryParse(token))
+                        } else {
+                            builder.aspect(normalizeAspect(token))
+                        }
                     }
                 }
             }
@@ -281,7 +309,11 @@ class PokemonPropertiesMatcher private constructor(
         private var nature: String? = null
         private var heldItem: ItemSpec? = null
         private var ability: String? = null
+        private var nickname: String? = null
+        private val types = mutableListOf<Identifier>()
+        private val featureEquals = mutableMapOf<String, Int>()
 
+        fun hasNoSpecies(): Boolean = species == null
         fun species(value: Identifier?) { if (value != null) species = value }
         fun aspect(value: String) { aspects.add(value) }
         fun negatedAspect(value: String) { negatedAspects.add(value) }
@@ -291,10 +323,13 @@ class PokemonPropertiesMatcher private constructor(
         fun nature(value: String) { nature = value }
         fun heldItem(value: ItemSpec) { heldItem = value }
         fun ability(value: String) { ability = value }
+        fun nickname(value: String) { nickname = value }
+        fun type(value: Identifier) { if (value !in types) types.add(value) }
+        fun featureEquals(key: String, value: Int) { featureEquals[key] = value }
 
         fun build() = PokemonPropertiesMatcher(
             species, aspects.toSet(), negatedAspects.toSet(), gender, levelMin, levelMax,
-            shiny, nature, heldItem, ability,
+            shiny, nature, heldItem, ability, nickname, types.toList(), featureEquals.toMap(),
         )
     }
 }
@@ -482,6 +517,36 @@ sealed interface Requirement {
         override fun check(pokemon: Pokemon, context: EvolutionContext): Boolean =
             context.lastUsedMoveType == type
         override fun describe() = "last used move type $type"
+    }
+
+    /** Original `has_move_type`: the Pokémon knows any move of the given type. */
+    data class HasMoveType(val type: Identifier) : Requirement {
+        override fun check(pokemon: Pokemon, context: EvolutionContext): Boolean =
+            pokemon.moves.any { slot ->
+                Moves.getByName(slot.move.path)?.elementalType == type
+            }
+        override fun describe() = "knows a ${type.path}-type move"
+    }
+
+    /** Original `property_range`: a numeric feature is within the range. */
+    data class PropertyRange(val feature: String, val range: IntRange) : Requirement {
+        override fun check(pokemon: Pokemon, context: EvolutionContext): Boolean {
+            val value = pokemon.features[feature] ?: return false
+            return value in range
+        }
+        override fun describe() = "$feature in ${range.first}..${range.last}"
+    }
+
+    enum class AttackDefenceRatio { ATTACK_HIGHER, DEFENCE_HIGHER, EQUAL }
+
+    data class AttackDefenceRatioRequirement(val ratio: AttackDefenceRatio = AttackDefenceRatio.ATTACK_HIGHER) :
+        Requirement {
+        override fun check(pokemon: Pokemon, context: EvolutionContext): Boolean = when (ratio) {
+            AttackDefenceRatio.ATTACK_HIGHER -> pokemon.attack > pokemon.defence
+            AttackDefenceRatio.DEFENCE_HIGHER -> pokemon.defence > pokemon.attack
+            AttackDefenceRatio.EQUAL -> pokemon.attack == pokemon.defence
+        }
+        override fun describe() = "attack/defence relation $ratio"
     }
 
     /** A requirement variant introduced by a future datapack that this port does not know yet. */
@@ -682,6 +747,25 @@ object EvolutionJsonParser {
             "blocks_traveled" -> Requirement.BlocksTraveled(json.int("amount") ?: 0)
             "move_type" -> Requirement.MoveType(
                 Identifier.tryParse(json.string("type") ?: return null) ?: return null
+            )
+            "has_move_type" -> Requirement.HasMoveType(
+                Identifier.tryParse(json.string("type") ?: return null) ?: return null
+            )
+            "property_range" -> {
+                val feature = json.string("feature") ?: return null
+                val rangeText = json.string("range") ?: return null
+                val parts = rangeText.split('-')
+                val min = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: return null
+                val max = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: min
+                Requirement.PropertyRange(feature, min..max)
+            }
+            "attack_defence_ratio" -> Requirement.AttackDefenceRatioRequirement(
+                when (json.string("ratio")?.lowercase(Locale.ROOT)) {
+                    null, "", "attack_higher" -> Requirement.AttackDefenceRatio.ATTACK_HIGHER
+                    "defence_higher", "defense_higher" -> Requirement.AttackDefenceRatio.DEFENCE_HIGHER
+                    "equal" -> Requirement.AttackDefenceRatio.EQUAL
+                    else -> return null
+                }
             )
             else -> Requirement.Unknown(variant, json.toString())
         }

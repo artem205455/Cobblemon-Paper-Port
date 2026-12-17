@@ -61,6 +61,8 @@ class Pokemon(
     val evolutionProgress: MutableMap<String, Int> = mutableMapOf(),
     /** Defeated Pokémon signatures and counts, used by Defeat evolution requirements. */
     val defeatedPokemon: MutableMap<String, Int> = mutableMapOf(),
+    /** Numeric species properties ("gimmighoul_coins", "blocks_traveled", ...). */
+    val features: MutableMap<String, Int> = mutableMapOf(),
 ) {
     var level: Int = level.coerceIn(1, maxLevel)
         private set

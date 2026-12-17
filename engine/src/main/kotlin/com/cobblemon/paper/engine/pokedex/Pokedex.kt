@@ -83,7 +83,11 @@ data class PokedexKey(
  * Per-player Pokédex progress. Seen and caught are monotonic: a caught entry
  * is always also seen, and entries are never removed by normal gameplay.
  */
-class PokedexProgress(val owner: UUID) {
+class PokedexProgress(val owner: UUID, var revision: Long = 0L) {
+    init {
+        require(revision >= 0) { "Pokedex revision must not be negative, got $revision" }
+    }
+
     data class Record(val key: PokedexKey, val seen: Boolean, val caught: Boolean)
 
     private val records = ConcurrentHashMap<PokedexKey, BooleanArray>()

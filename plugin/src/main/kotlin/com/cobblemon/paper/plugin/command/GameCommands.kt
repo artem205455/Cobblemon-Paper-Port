@@ -189,6 +189,32 @@ object GameCommands {
                     )
             )
             .then(
+                Commands.literal("feature")
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .then(
+                                Commands.argument("feature", StringArgumentType.word())
+                                    .then(
+                                        Commands.argument("value", IntegerArgumentType.integer(0, 1_000_000))
+                                            .executes { context ->
+                                                val player = context.source.sender as? Player ?: return@executes 0
+                                                val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
+                                                val game = plugin.games ?: return@executes unavailable(player)
+                                                val pokemon = session.stores?.party?.get(slot(context)) ?: return@executes emptySlot(player)
+                                                val feature = StringArgumentType.getString(context, "feature")
+                                                val value = IntegerArgumentType.getInteger(context, "value")
+                                                if (game.setFeature(player, pokemon, feature, value)) {
+                                                    save(plugin, session)
+                                                    Command.SINGLE_SUCCESS
+                                                } else {
+                                                    0
+                                                }
+                                            }
+                                    )
+                            )
+                    )
+            )
+            .then(
                 Commands.literal("move")
                     .then(
                         Commands.argument("slot", IntegerArgumentType.integer(1, 6))
