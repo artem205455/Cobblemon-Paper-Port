@@ -12,8 +12,8 @@ Pokédex-данными, спавн-пулами, тегами, настоящи
 `attack_defence_ratio`), Pokédex-прогрессом, MySQL-хранилищем (Party/PC,
 `player_pokedex`, `player_data` с 30 PC-боксами по 30 слотов), серверными
 GUI (Party/PC с боксами, бой, Pokédex), эффектами held item (Everstone,
-Soothe Bell, Macho Brace, Power items) и командами Paper. Всё это
-подтверждено зелёным CI (сборка, 74 теста, Shadow JAR, а также smoke-запуск
+Soothe Bell, Macho Brace, Power items), wild drops и командами Paper. Всё это
+подтверждено зелёным CI (сборка, 76 тестов, Shadow JAR, а также smoke-запуск
 на реальном Paper 1.21.11 с MySQL 8.4, Showdown и `/pokemon reload`). Это
 всё ещё **не полный автономный порт Cobblemon**: собственные ресурсы
 resource pack (модели/текстуры/анимации/крики), NPC, торговля, разведение,
@@ -27,14 +27,14 @@ resource pack (модели/текстуры/анимации/крики), NPC, 
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, текущее дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50049058077
-  (job `154290466911`, коммит
-  `53b60234aeddac69952adb4d76205663fc32b80d`, 74 теста, Shadow JAR и
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50051305912
+  (job `154298165675`, коммит
+  `57558cd082059ead474bfa335c98560ee5b34c9b`, 76 тестов, Shadow JAR и
   Paper 1.21.11 runtime smoke test — success).
 - Итоговый JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (собран и проверен `scripts/verify-jar.sh`; не загружается как artifact
   и не публикуется в Releases/Packages).
-- Обязательные проверки CI: **74 теста** (engine 54, storage-mysql 12,
+- Обязательные проверки CI: **76 тестов** (engine 56, storage-mysql 12,
   plugin 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag индексы, showdown.zip/json,
   relocated Gson/Hikari/MySQL, отсутствие Fabric/Forge/NeoForge/Paper/
@@ -65,7 +65,9 @@ resource pack (модели/текстуры/анимации/крики), NPC, 
 
 - `Species`, `FormData`, `SpeciesJsonParser`, `SpeciesRegistry` — все 1025
   видов и формы, `evolutions`, `preEvolution`, `evolveTo`, `battleOnly`,
-  `dynamaxBlocked`, `aspects`, `drop`, `abilities` с `h:`-скрытыми.
+  `dynamaxBlocked`, `aspects`, `drops`, `abilities` с `h:`-скрытыми.
+- `loot/DropTable` — оригинальные таблицы дропа видов/форм (amount,
+  percentage, quantityRange), бросок дропа с seed и тесты `DropTableTest`.
 - `Pokemon`, `PokemonFactory`, `PokemonJsonCodec` — способность, Tera-тип,
   Dynamax/Gmax-поля, `benchedMoves`, счётчики прогресса эволюции, побеждённые
   сигнатуры, числовые `features`, канонический JSON-payload и проверка
@@ -118,9 +120,9 @@ resource pack (модели/текстуры/анимации/крики), NPC, 
   запуск `GameService`, периодические и финальные сохранения, spawner
   settings, команды и события Paper.
 - `GameService`: отслеживание wild-сущностей, wild/PvP бои, захват в бою и
-  мире, выбор приёма/переключения/мяча, forfeit/flee, награды и эволюции
-  после боя, установка способности/приёма/held item/feature, торговля
-  слотами Party, контекст эволюции (биом, время, луна, погода, advancement,
+  мире, выбор приёма/переключения/мяча, forfeit/flee, награды, wild drops
+  с выдачей предметов игроку и эволюции после боя, установка способности/
+  приёма/held item/feature, торговля слотами Party, контекст эволюции (биом, время, луна, погода, advancement,
   held item, party), проверка биомов/блоков.
 - `GameplayService`: лечение, эволюция, захват по формуле, запись
   seen/caught, прогресс dex и запуск wild-боя (используется командами
@@ -183,10 +185,10 @@ resource pack (модели/текстуры/анимации/крики), NPC, 
   проверка приватности не выполнены.
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50049058077`, коммит
-      `53b6023`).
-- [x] Обязательные написанные тесты выполняются и проходят (74 теста).
-- [x] CI успешно завершён (run `50049058077`).
+- [x] Модули компилируются в реальном CI (run `50051305912`, коммит
+      `57558cd`).
+- [x] Обязательные написанные тесты выполняются и проходят (76 тестов).
+- [x] CI успешно завершён (run `50051305912`).
 - [x] Shadow JAR собирается и проверяется в CI.
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
 - [x] Реальные Showdown-бои в GraalJS подтверждены тестами CI.

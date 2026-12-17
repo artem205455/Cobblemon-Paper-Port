@@ -21,6 +21,9 @@ features.
   synchronous `BattleStream` bridge (no Node event loop is required); battle
   rewards (experience, EV yields and evolution progress) use Showdown's
   protocol. CI runs real Showdown battles in GraalJS.
+- **Wild drops** — original species/form `drops` tables are parsed (amount,
+  percentages, quantity ranges); defeating a wild Pokémon rolls its drops and
+  gives the items to the winning player.
 - **Capture** — the Cobblemon/Gen 9 capture formula with ball condition
   multipliers, status/level/difficulty modifiers, critical capture, and the
   Pokédex seen/caught rules.
@@ -130,8 +133,8 @@ verifies the resulting Shadow JAR (relocations, original data resources,
 Showdown archive, no Fabric/Forge/NeoForge classes, no server-provided
 Paper/SLF4J classes). CI does not upload artifacts or create releases.
 
-Latest green run (74 tests, Shadow JAR and Paper 1.21.11 runtime smoke
-test): https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50049058077
+Latest green run (76 tests, Shadow JAR and Paper 1.21.11 runtime smoke
+test): https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50051305912
 
 ## Known remaining work
 

@@ -6,11 +6,11 @@
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50049058077
-- Коммит проверки: `53b60234aeddac69952adb4d76205663fc32b80d`
-- Job: `Build, test and verify JAR` (`154290466911`)
-- Результат: **success**, run attempt 1 (сборка/тесты, Shadow JAR и Paper
-  runtime smoke test)
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50051305912
+- Коммит проверки: `57558cd082059ead474bfa335c98560ee5b34c9b`
+- Job: `Build, test and verify JAR` (`154298165675`)
+- Результат: **success** (сборка/тесты, Shadow JAR и Paper runtime smoke
+  test)
 
 Локально на телефоне нет shell/JDK/Docker, поэтому проверка выполнялась
 в CI на Ubuntu runner с JDK 21 и Docker. Артефакты CI намеренно не
@@ -77,16 +77,17 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
-| `engine` | 54 | Все прошли |
+| `engine` | 56 | Все прошли |
 | `storage-mysql` | 12 | Все прошли, MySQL 8.4 Testcontainers |
 | `plugin` | 8 | Все прошли |
-| **Итого** | **74** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **76** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
 - `engine`: `StatsTest` (3), `PokemonJsonCodecTest` (8),
   `PlayerStoresTest` (7), `PokemonProgressTest` (3),
-  `HeldItemEffectsTest` (3), `MoveTemplatesTest` (4),
+  `HeldItemEffectsTest` (3: Power items/Macho Brace/Soothe Bell/Everstone),
+  `DropTableTest` (2: парсинг drops Pikachu и бросок), `MoveTemplatesTest` (4),
   `EvolutionTest` (6), `PokedexTest` (3), `SpawnerTest` (4),
   `TagRegistryTest` (2), `CaptureCalculatorTest` (4), `BattleRequestTest`
   (3), `ShowdownBattleTest` (4, реальный Showdown в GraalJS: загрузка
@@ -147,6 +148,9 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 - Добавлены эффекты held item: Everstone, Soothe Bell (x1.5 friendship),
   Macho Brace (x2 EV yield), Power items (+8 EV к стату); настроечная
   отправка resource pack по tier (`auto`/`modern`/`via`/`legacy`) при входе.
+- Добавлены оригинальные `drops` видов/форм (`loot/DropTable`), бросок
+  дропа, выдача предметов игроку после победы над wild-покемоном и тесты
+  `DropTableTest`.
 - Ранее исправлены: `ExperienceGroup.pow`, `Stats.byKey`,
   `Pokemon.experience`, `StoredStore.get`, MySQL upsert revision,
   Testcontainers 1.21.4 + Docker diagnostics, Hikari JDBC URL,
