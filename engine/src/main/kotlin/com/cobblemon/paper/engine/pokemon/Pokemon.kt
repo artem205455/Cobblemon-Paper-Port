@@ -16,6 +16,8 @@ import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.evolution.PartyMemberSnapshot
 import com.cobblemon.paper.engine.item.HeldItemEffects
 import com.cobblemon.paper.engine.moves.toShowdownId
+import com.cobblemon.paper.engine.riding.RidingStat
+import com.cobblemon.paper.engine.riding.RidingStyle
 import com.cobblemon.paper.engine.stats.CobblemonStatProvider
 import com.cobblemon.paper.engine.stats.EVs
 import com.cobblemon.paper.engine.stats.IVs
@@ -66,6 +68,8 @@ class Pokemon(
     val features: MutableMap<String, Int> = mutableMapOf(),
     /** String species properties (for example Wurmple's "cocoon_species"). */
     val stringProperties: MutableMap<String, String> = mutableMapOf(),
+    /** Riding stat boosts from aprijuice, in stat points. */
+    val rideBoosts: MutableMap<RidingStat, Float> = mutableMapOf(),
 ) {
     var level: Int = level.coerceIn(1, maxLevel)
         private set
@@ -93,6 +97,25 @@ class Pokemon(
         get() = ability?.let { form.abilityPool.isHidden(it.path) } ?: false
 
     val maxHealth: Int get() = getStat(Stats.HP)
+
+    /** Original Pokemon.getRideStat(style, stat): species range plus ride boosts. */
+    fun getRideStat(style: RidingStyle, stat: RidingStat): Float =
+        form.riding.behaviour(style)?.calculate(stat, rideBoosts[stat] ?: 0F) ?: 0F
+
+    /** Adds [amount] points to a ride stat boost; negative values lower it. */
+    fun addRideBoost(stat: RidingStat, amount: Int): Boolean {
+        val updated = (rideBoosts[stat] ?: 0F) + amount
+        if (updated == 0F) rideBoosts.remove(stat) else rideBoosts[stat] = updated
+        return true
+    }
+
+    fun setRideBoost(stat: RidingStat, amount: Int) {
+        if (amount == 0) rideBoosts.remove(stat) else rideBoosts[stat] = amount.toFloat()
+    }
+
+    fun clearRideBoosts() {
+        rideBoosts.clear()
+    }
     val attack: Int get() = getStat(Stats.ATTACK)
     val defence: Int get() = getStat(Stats.DEFENCE)
     val specialAttack: Int get() = getStat(Stats.SPECIAL_ATTACK)

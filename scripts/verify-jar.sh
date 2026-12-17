@@ -48,6 +48,9 @@ require_entry "META-INF/cobblemon/paper/mechanics-files.txt"
 require_entry "META-INF/cobblemon/paper/npc-files.txt"
 require_entry "META-INF/cobblemon/paper/npc-preset-files.txt"
 require_entry "META-INF/cobblemon/paper/tag-files.txt"
+require_entry "META-INF/cobblemon/paper/ride-settings-files.txt"
+require_entry "META-INF/cobblemon/paper/seasoning-files.txt"
+require_entry "META-INF/cobblemon/paper/cooking-recipe-files.txt"
 require_entry "data/cobblemon/species/generation1/pikachu.json"
 require_entry "data/cobblemon/dexes/kanto.json"
 require_entry "data/cobblemon/dex_entries/pokemon/kanto/pikachu.json"
@@ -62,6 +65,9 @@ require_entry "data/cobblemon/mechanics/potions.json"
 require_entry "data/cobblemon/npcs/standard.json"
 require_entry "data/cobblemon/npc_presets/battler_test.json"
 require_entry "data/cobblemon/tags/worldgen/biome/is_jungle.json"
+require_entry "data/cobblemon/ride_settings/horse.json"
+require_entry "data/cobblemon/seasonings/egg.json"
+require_entry "data/cobblemon/recipe/campfire_pot/mighty_candy_l.json"
 require_entry "data/cobblemon/showdown.zip"
 require_entry "data/cobblemon/showdown.json"
 
@@ -99,6 +105,9 @@ rod_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/poke-rod-files.txt | grep 
 mechanics_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/mechanics-files.txt | grep -c '\.json$' || true)"
 npc_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/npc-files.txt | grep -c '\.json$' || true)"
 npc_preset_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/npc-preset-files.txt | grep -c '\.json$' || true)"
+ride_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/ride-settings-files.txt | grep -c '\.json$' || true)"
+seasoning_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/seasoning-files.txt | grep -c '\.json$' || true)"
+cooking_recipe_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/cooking-recipe-files.txt | grep -c '\.json$' || true)"
 if [ "$dex_count" -lt 10 ]; then
   echo "ERROR: expected at least 10 dex files, found $dex_count" >&2
   exit 1
@@ -147,6 +156,18 @@ if [ "$npc_preset_count" -lt 1 ]; then
   echo "ERROR: expected at least 1 NPC preset file, found $npc_preset_count" >&2
   exit 1
 fi
+if [ "$ride_count" -lt 13 ]; then
+  echo "ERROR: expected at least 13 ride settings files, found $ride_count" >&2
+  exit 1
+fi
+if [ "$seasoning_count" -lt 84 ]; then
+  echo "ERROR: expected at least 84 seasoning files, found $seasoning_count" >&2
+  exit 1
+fi
+if [ "$cooking_recipe_count" -lt 116 ]; then
+  echo "ERROR: expected at least 116 campfire pot recipe files, found $cooking_recipe_count" >&2
+  exit 1
+fi
 showdown_bytes="$(unzip -p "$JAR" data/cobblemon/showdown.zip | wc -c)"
 if [ "$showdown_bytes" -lt 100000 ]; then
   echo "ERROR: data/cobblemon/showdown.zip is too small ($showdown_bytes bytes)" >&2
@@ -163,4 +184,4 @@ if ! unzip -p "$JAR" META-INF/services/java.sql.Driver | grep -qx "com.cobblemon
   exit 1
 fi
 
-echo "Shadow JAR verification passed: $JAR ($species_count species JSON files, $dex_count dexes, $dex_entry_count dex entries, $spawn_pool_count spawn pools, $tag_count tags, $tm_count TMs, $berry_count berries, $fossil_count fossils, $rod_count poké rods, $npc_count NPCs, $npc_preset_count NPC presets, $showdown_bytes-byte showdown.zip)"
+echo "Shadow JAR verification passed: $JAR ($species_count species JSON files, $dex_count dexes, $dex_entry_count dex entries, $spawn_pool_count spawn pools, $tag_count tags, $tm_count TMs, $berry_count berries, $fossil_count fossils, $rod_count poké rods, $npc_count NPCs, $npc_preset_count NPC presets, $ride_count ride settings, $seasoning_count seasonings, $cooking_recipe_count cooking recipes, $showdown_bytes-byte showdown.zip)"

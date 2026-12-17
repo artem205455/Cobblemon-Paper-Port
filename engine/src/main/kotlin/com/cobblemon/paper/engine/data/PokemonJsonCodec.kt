@@ -13,6 +13,7 @@ import com.cobblemon.paper.engine.pokedex.PokedexProgress
 import com.cobblemon.paper.engine.pokemon.Gender
 import com.cobblemon.paper.engine.pokemon.MoveSlot
 import com.cobblemon.paper.engine.pokemon.Pokemon
+import com.cobblemon.paper.engine.riding.RidingStat
 import com.cobblemon.paper.engine.stats.EVs
 import com.cobblemon.paper.engine.stats.IVs
 import com.cobblemon.paper.engine.stats.Nature
@@ -114,6 +115,13 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 }
             })
         }
+        if (pokemon.rideBoosts.isNotEmpty()) {
+            add("rideBoosts", JsonObject().apply {
+                pokemon.rideBoosts.toSortedMap().forEach { (stat, value) ->
+                    addProperty(stat.name, value)
+                }
+            })
+        }
     }
 
     fun decode(json: JsonObject): Pokemon {
@@ -165,6 +173,7 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             val defeatedPokemon = decodeCounters(json.obj("defeatedPokemon"), "defeatedPokemon")
             val features = decodeFeatures(json.obj("features"))
             val stringProperties = decodeStringProperties(json.obj("properties"))
+            val rideBoosts = decodeRideBoosts(json.obj("rideBoosts"))
 
             val pokemon = Pokemon(
                 uuid = uuid,
@@ -199,6 +208,7 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 defeatedPokemon = defeatedPokemon,
                 features = features,
                 stringProperties = stringProperties,
+                rideBoosts = rideBoosts,
             )
             require(health in 0..pokemon.maxHealth) { "health $health outside 0..${pokemon.maxHealth}" }
             pokemon.validate()
@@ -398,6 +408,19 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             } else {
                 throw IllegalArgumentException("properties '$key' must be a string")
             }
+        }
+        return result
+    }
+
+    private fun decodeRideBoosts(json: JsonObject?): MutableMap<RidingStat, Float> {
+        val result = linkedMapOf<RidingStat, Float>()
+        json?.entrySet()?.forEach { (key, element) ->
+            val stat = RidingStat.getByName(key) ?: fail("unknown ride stat '$key'")
+            require(element.isJsonPrimitive && element.asJsonPrimitive.isNumber) {
+                "rideBoosts '$key' must be a number"
+            }
+            val value = element.asFloat
+            if (value != 0F) result[stat] = value
         }
         return result
     }

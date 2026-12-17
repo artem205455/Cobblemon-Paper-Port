@@ -69,6 +69,9 @@ jobs:
           common/src/main/resources/data/cobblemon/npcs/
           common/src/main/resources/data/cobblemon/npc_presets/
           common/src/main/resources/data/cobblemon/tags/
+          common/src/main/resources/data/cobblemon/ride_settings/
+          common/src/main/resources/data/cobblemon/seasonings/
+          common/src/main/resources/data/cobblemon/recipe/campfire_pot/
           common/src/main/resources/data/cobblemon/showdown.zip
           common/src/main/resources/data/cobblemon/showdown.json
           EOF
@@ -88,7 +91,10 @@ jobs:
           mechanics_count="$(find "$data/mechanics" -name '*.json' | wc -l)"
           npc_count="$(find "$data/npcs" -name '*.json' | wc -l)"
           npc_preset_count="$(find "$data/npc_presets" -name '*.json' | wc -l)"
-          echo "Fetched game data at $COBBLEMON_COMMIT: $species_count species, $dex_count dexes, $dex_entry_count dex entries, $spawn_count spawn pools, $preset_count presets, $tag_count tags, $tm_count TMs, $berry_count berries, $fossil_count fossils, $rod_count poké rods, $mechanics_count mechanics, $npc_count NPCs, $npc_preset_count NPC presets"
+          ride_count="$(find "$data/ride_settings" -name '*.json' | wc -l)"
+          seasoning_count="$(find "$data/seasonings" -name '*.json' | wc -l)"
+          cooking_recipe_count="$(find "$data/recipe/campfire_pot" -name '*.json' | wc -l)"
+          echo "Fetched game data at $COBBLEMON_COMMIT: $species_count species, $dex_count dexes, $dex_entry_count dex entries, $spawn_count spawn pools, $preset_count presets, $tag_count tags, $tm_count TMs, $berry_count berries, $fossil_count fossils, $rod_count poké rods, $mechanics_count mechanics, $npc_count NPCs, $npc_preset_count NPC presets, $ride_count ride settings, $seasoning_count seasonings, $cooking_recipe_count cooking recipes"
           test "$species_count" -eq 1025
           test "$dex_count" -ge 10
           test "$dex_entry_count" -ge 1000
@@ -102,6 +108,9 @@ jobs:
           test "$mechanics_count" -ge 5
           test "$npc_count" -eq 4
           test "$npc_preset_count" -eq 1
+          test "$ride_count" -eq 13
+          test "$seasoning_count" -eq 84
+          test "$cooking_recipe_count" -eq 116
           test -s "$data/showdown.zip"
           test -s "$data/showdown.json"
 

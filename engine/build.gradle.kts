@@ -52,6 +52,9 @@ val copiedDataDirectories = listOf(
     "npcs" to "data/cobblemon/npcs",
     "npc_presets" to "data/cobblemon/npc_presets",
     "tags" to "data/cobblemon/tags",
+    "ride_settings" to "data/cobblemon/ride_settings",
+    "seasonings" to "data/cobblemon/seasonings",
+    "recipe/campfire_pot" to "data/cobblemon/recipe/campfire_pot",
 )
 val copiedDataFiles = listOf("showdown.zip", "showdown.json")
 
@@ -151,6 +154,9 @@ val generateGameDataIndexes = registerIndexTask(
         "npcs" to "npc-files.txt",
         "npc_presets" to "npc-preset-files.txt",
         "tags" to "tag-files.txt",
+        "recipe/campfire_pot" to "cooking-recipe-files.txt",
+        "ride_settings" to "ride-settings-files.txt",
+        "seasonings" to "seasoning-files.txt",
     ),
     files = listOf(
         "showdown.zip" to "showdown-zip.txt",

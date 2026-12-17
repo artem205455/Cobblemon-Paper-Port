@@ -103,24 +103,27 @@ class WildSpawner(
         val world = player.world
         val center = player.location
         repeat(12) {
-            val candidate = findCandidate(player, world, center, radius, minDistance, random) ?: return@repeat
-            val pick = SpawnSelector.choose(game.spawnRegistry, candidate.context, random) ?: return@repeat
-            val species = game.species.get(pick.entry.species) ?: return@repeat
-            val form = species.getForm(pick.entry.aspects)
-            val moves = MoveSetBuilder.build(form.moves, pick.level, Moves::getByName)
-            val pokemon = PokemonFactory.create(
-                species = species,
-                level = pick.level,
-                form = form,
-                moves = moves,
-                random = random,
-            )
-            com.cobblemon.paper.engine.battles.BattleMoveSetPreparer.ensureMoves(pokemon)
-            val stand = world.spawn(candidate.location, ArmorStand::class.java)
-            configureStand(stand)
-            game.registerWildEntity(pokemon.uuid, stand.uniqueId)
-            game.writeWildPayload(stand, pokemon)
-            return true
+            val candidates = findCandidates(player, world, center, radius, minDistance, random)
+            if (candidates.isEmpty()) return@repeat
+            for (candidate in candidates.shuffled(random)) {
+                val pick = SpawnSelector.choose(game.spawnRegistry, candidate.context, random) ?: continue
+                val species = game.species.get(pick.entry.species) ?: continue
+                val form = species.getForm(pick.entry.aspects)
+                val moves = MoveSetBuilder.build(form.moves, pick.level, Moves::getByName)
+                val pokemon = PokemonFactory.create(
+                    species = species,
+                    level = pick.level,
+                    form = form,
+                    moves = moves,
+                    random = random,
+                )
+                com.cobblemon.paper.engine.battles.BattleMoveSetPreparer.ensureMoves(pokemon)
+                val stand = world.spawn(candidate.location, ArmorStand::class.java)
+                configureStand(stand)
+                game.registerWildEntity(pokemon.uuid, stand.uniqueId)
+                game.writeWildPayload(stand, pokemon)
+                return true
+            }
         }
         return false
     }
@@ -138,67 +141,178 @@ class WildSpawner(
 
     private data class Candidate(val location: Location, val context: SpawnContext)
 
-    private fun findCandidate(
+    /**
+     * Builds every valid position at a random (x, z) column: the surface
+     * (grounded or surface water), submerged water, a random cave floor
+     * below the surface and the seafloor under an ocean water column.
+     */
+    private fun findCandidates(
         player: org.bukkit.entity.Player,
         world: World,
         center: Location,
         radius: Int,
         minDistance: Int,
         random: Random,
-    ): Candidate? {
+    ): List<Candidate> {
         val dx = random.nextInt(-radius, radius + 1)
         val dz = random.nextInt(-radius, radius + 1)
-        if (dx * dx + dz * dz < minDistance * minDistance) return null
+        if (dx * dx + dz * dz < minDistance * minDistance) return emptyList()
         val x = center.blockX + dx
         val z = center.blockZ + dz
-        if (!world.isChunkLoaded(x shr 4, z shr 4)) return null
+        if (!world.isChunkLoaded(x shr 4, z shr 4)) return emptyList()
         val topY = world.getHighestBlockYAt(x, z)
         val top = world.getBlockAt(x, topY, z)
         val above = world.getBlockAt(x, topY + 1, z)
-        val spawnLocation: Location
-        val positionType: String
-        val depth: Int
-        when {
-            top.type == Material.WATER -> {
-                val belowWater = world.getBlockAt(x, topY - 1, z).type == Material.WATER
-                if (belowWater && random.nextBoolean()) {
-                    positionType = "submerged"
-                    spawnLocation = Location(world, x + 0.5, (topY - 1).toDouble(), z + 0.5)
-                } else {
-                    positionType = "surface"
-                    spawnLocation = Location(world, x + 0.5, topY.toDouble(), z + 0.5)
-                }
-                depth = (world.seaLevel - topY).coerceAtLeast(0)
+        val candidates = mutableListOf<Candidate>()
+        if (top.type == Material.WATER) {
+            val surfaceY = topY + 1
+            val belowWater = world.getBlockAt(x, topY - 1, z).type == Material.WATER
+            if (belowWater && random.nextBoolean()) {
+                candidates.add(candidate(
+                    positionType = "submerged",
+                    location = Location(world, x + 0.5, (topY - 1).toDouble(), z + 0.5),
+                    floorY = topY - 1,
+                    depth = (world.seaLevel - topY).coerceAtLeast(0),
+                    random = random,
+                ))
+            } else {
+                candidates.add(candidate(
+                    positionType = "surface",
+                    location = Location(world, x + 0.5, topY.toDouble(), z + 0.5),
+                    floorY = topY,
+                    depth = (world.seaLevel - topY).coerceAtLeast(0),
+                    random = random,
+                ))
             }
-            top.type.isSolid && above.type.isAir -> {
-                positionType = "grounded"
-                spawnLocation = Location(world, x + 0.5, (topY + 1).toDouble(), z + 0.5)
-                depth = 0
-            }
-            else -> return null
+            seafloorCandidate(world, x, z, topY, random)?.let(candidates::add)
+        } else if (top.type.isSolid && above.type.isAir) {
+            candidates.add(candidate(
+                positionType = "grounded",
+                location = Location(world, x + 0.5, (topY + 1).toDouble(), z + 0.5),
+                floorY = topY,
+                depth = 0,
+                random = random,
+            ))
+        } else {
+            return emptyList()
         }
-        val blockLight = spawnLocation.block.lightFromBlocks.toInt()
-        val skyLight = world.getBlockAt(x, topY, z).lightFromSky.toInt()
-        val biome = world.getBiome(spawnLocation)
-        val baseMaterial = world.getBlockAt(x, spawnLocation.blockY - 1, z).type
+        caveCandidate(world, x, z, topY, random)?.let(candidates::add)
+        return candidates
+    }
+
+    private fun candidate(
+        positionType: String,
+        location: Location,
+        floorY: Int,
+        depth: Int,
+        random: Random,
+        canSeeSky: Boolean = positionType == "surface" || positionType == "grounded",
+    ): Candidate {
+        val world = location.world ?: return Candidate(location, emptySpawnContext(positionType))
+        val block = location.block
+        val baseMaterial = world.getBlockAt(location.blockX, floorY, location.blockZ).type
+        val skyLight = world.getBlockAt(location.blockX, location.blockY, location.blockZ).lightFromSky.toInt()
+        val blockLight = block.lightFromBlocks.toInt()
+        val biome = world.getBiome(location)
         val context = SpawnContext(
             positionType = positionType,
             biomeMatches = { spec -> game.matchesBiome(biome, spec) },
             baseBlockMatches = { spec -> game.blockMatches(baseMaterial, spec) },
-            nearbyBlockMatches = { spec -> nearbyMatches(world, spawnLocation, spec) },
-            structureMatches = { spec -> game.structureMatches(world, spawnLocation, spec) },
+            nearbyBlockMatches = { spec -> nearbyMatches(world, location, spec) },
+            structureMatches = { spec -> game.structureMatches(world, location, spec) },
             skyLight = skyLight,
             blockLight = blockLight,
-            y = spawnLocation.blockY,
-            depth = depth,
+            y = location.blockY,
+            depth = depth.coerceAtLeast(0),
             timeOfDay = (world.time % 24000).toInt(),
             isRaining = world.hasStorm(),
             isThundering = world.isThundering(),
             isPokeSnack = false,
             isFishing = false,
             dimension = game.dimensionOf(world),
+            canSeeSky = canSeeSky,
+            fluidMatches = { spec ->
+                val id = spec.lowercase()
+                when {
+                    location.block.type == Material.WATER -> id.contains("water")
+                    location.block.type == Material.LAVA -> id.contains("lava")
+                    else -> false
+                }
+            },
         )
-        return Candidate(spawnLocation, context)
+        return Candidate(location, context)
+    }
+
+    private fun emptySpawnContext(positionType: String) = SpawnContext(
+        positionType = positionType,
+        biomeMatches = { false },
+        baseBlockMatches = { false },
+        nearbyBlockMatches = { false },
+        skyLight = 0,
+        blockLight = 0,
+        y = 0,
+        timeOfDay = 0,
+        isRaining = false,
+        isThundering = false,
+    )
+
+    /** Finds the first solid block under the water column at (x, z). */
+    private fun seafloorCandidate(world: World, x: Int, z: Int, topY: Int, random: Random): Candidate? {
+        var y = topY - 1
+        val minY = world.minHeight.coerceAtLeast(1)
+        var waterDepth = 1
+        while (y >= minY) {
+            val material = world.getBlockAt(x, y, z).type
+            if (material == Material.WATER) {
+                waterDepth++
+                y--
+                continue
+            }
+            if (material.isAir) return null
+            if (!material.isSolid) return null
+            if (waterDepth < 2) return null
+            val location = Location(world, x + 0.5, (y + 1).toDouble(), z + 0.5)
+            return candidate(
+                positionType = "seafloor",
+                location = location,
+                floorY = y,
+                depth = (world.seaLevel - (y + 1)).coerceAtLeast(0),
+                random = random,
+                canSeeSky = false,
+            )
+        }
+        return null
+    }
+
+    /** Looks for a solid floor with two air blocks above it below the surface. */
+    private fun caveCandidate(world: World, x: Int, z: Int, topY: Int, random: Random): Candidate? {
+        val minY = (world.minHeight + 1).coerceAtLeast(1)
+        if (topY - 2 <= minY) return null
+        val floors = mutableListOf<Int>()
+        var y = topY - 2
+        while (y > minY && floors.size < 24) {
+            val floor = world.getBlockAt(x, y, z).type
+            if (floor.isSolid && !floor.isAir) {
+                val first = world.getBlockAt(x, y + 1, z).type
+                val second = world.getBlockAt(x, y + 2, z).type
+                if (first.isAir && second.isAir) {
+                    floors.add(y)
+                    y -= 3
+                    continue
+                }
+            }
+            y--
+        }
+        if (floors.isEmpty()) return null
+        val floorY = floors[random.nextInt(floors.size)]
+        return candidate(
+            positionType = "grounded",
+            location = Location(world, x + 0.5, (floorY + 1).toDouble(), z + 0.5),
+            floorY = floorY,
+            depth = 0,
+            random = random,
+            canSeeSky = false,
+        )
     }
 
     private fun nearbyMatches(world: World, location: Location, spec: String): Boolean {

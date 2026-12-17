@@ -19,6 +19,7 @@ import com.cobblemon.paper.engine.pokemon.FormData
 import com.cobblemon.paper.engine.pokemon.Hitbox
 import com.cobblemon.paper.engine.pokemon.Learnset
 import com.cobblemon.paper.engine.pokemon.Species
+import com.cobblemon.paper.engine.riding.parseRidingProperties
 import com.cobblemon.paper.engine.stats.Stat
 import com.cobblemon.paper.engine.stats.Stats
 import com.google.gson.JsonArray
@@ -60,6 +61,7 @@ object SpeciesJsonParser {
             evolutions = EvolutionJsonParser.parseEvolutions(json.get("evolutions")) ?: emptyList(),
             preEvolution = json.string("preEvolution")?.let(EvolutionJsonParser::parsePreEvolution),
             drops = parseDrops(json.obj("drops")) ?: DropTable.EMPTY,
+            riding = parseRidingProperties(json.obj("riding")),
         )
 
         val formsJson = json.array("forms")
@@ -96,6 +98,7 @@ object SpeciesJsonParser {
             preEvolution = json.string("preEvolution")?.let(EvolutionJsonParser::parsePreEvolution),
             battleOnly = json.bool("battleOnly"),
             drops = parseDrops(json.obj("drops")),
+            riding = json.obj("riding")?.let(::parseRidingProperties),
         )
         return FormData(json.string("name") ?: "Normal", species, override)
     }
