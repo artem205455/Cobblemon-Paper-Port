@@ -92,6 +92,8 @@ data class StoredStore(
             "Store $uuid contains the same Pokémon more than once"
         }
     }
+
+    fun get(slot: Int): StoredPokemon? = slots[slot]
 }
 
 /**
