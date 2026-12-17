@@ -1,5 +1,6 @@
 package com.cobblemon.paper.plugin.listener
 
+import com.cobblemon.paper.engine.battles.BattleManager
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -15,6 +16,7 @@ class PlayerConnectionListener(private val plugin: CobblemonPaperPlugin) : Liste
 
     @EventHandler(priority = EventPriority.MONITOR)
     fun onPlayerQuit(event: PlayerQuitEvent) {
+        BattleManager.onPlayerQuit(event.player.uniqueId)
         plugin.sessions?.onQuit(event.player)
     }
 }

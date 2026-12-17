@@ -1,21 +1,22 @@
 package com.cobblemon.paper.plugin
 
-import com.cobblemon.paper.engine.abilities.AbilityRegistry
+import com.cobblemon.paper.engine.battles.BattleManager
+import com.cobblemon.paper.engine.battles.showdown.GraalShowdownService
+import com.cobblemon.paper.engine.battles.showdown.ShowdownArchive
+import com.cobblemon.paper.engine.data.GameDataLoader
 import com.cobblemon.paper.engine.data.PokemonJsonCodec
+import com.cobblemon.paper.engine.data.ShowdownGameData
 import com.cobblemon.paper.engine.data.SpeciesRegistry
-import com.cobblemon.paper.engine.evolution.EvolutionService
-import com.cobblemon.paper.engine.items.ItemRegistry
-import com.cobblemon.paper.engine.moves.MoveRegistry
 import com.cobblemon.paper.engine.pokedex.PokedexRegistry
-import com.cobblemon.paper.engine.pokedex.PokedexService
 import com.cobblemon.paper.engine.spawning.SpawnRegistry
-import com.cobblemon.paper.engine.spawning.SpawnSelector
 import com.cobblemon.paper.engine.storage.PokemonStoreRepository
+import com.cobblemon.paper.engine.tags.TagRegistry
 import com.cobblemon.paper.plugin.command.PokemonCommands
 import com.cobblemon.paper.plugin.config.ConfigException
 import com.cobblemon.paper.plugin.config.PluginConfig
 import com.cobblemon.paper.plugin.config.ReloadResult
 import com.cobblemon.paper.plugin.gameplay.GameplayService
+import com.cobblemon.paper.plugin.gameplay.PaperBattleListener
 import com.cobblemon.paper.plugin.gameplay.RuntimeData
 import com.cobblemon.paper.plugin.gui.PokemonGuiListener
 import com.cobblemon.paper.plugin.listener.PlayerConnectionListener
@@ -25,21 +26,31 @@ import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.java.JavaPlugin
 import org.bukkit.scheduler.BukkitTask
+import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.logging.Level
+import kotlin.random.Random
 
 class CobblemonPaperPlugin : JavaPlugin() {
+    private data class LoadedRuntime(
+        val showdown: GraalShowdownService,
+        val gameData: ShowdownGameData,
+        val data: RuntimeData,
+    )
+
     @Volatile private var repository: PokemonStoreRepository? = null
     @Volatile private var pendingRepository: PokemonStoreRepository? = null
+    @Volatile private var showdownService: GraalShowdownService? = null
     @Volatile private var runtimeData: RuntimeData? = null
     @Volatile private var gameplayService: GameplayService? = null
     @Volatile private var sessionService: PlayerSessionService? = null
     @Volatile private var saveIntervalSeconds: Int = 300
     private var periodicSaveTask: BukkitTask? = null
+    private var battleTickTask: BukkitTask? = null
     private var speciesExecutor: ExecutorService? = null
 
     // Owned by this plugin so background threads never read Bukkit's
@@ -80,55 +91,41 @@ class CobblemonPaperPlugin : JavaPlugin() {
         }
         saveIntervalSeconds = config.saveIntervalSeconds
 
-        val speciesPool = Executors.newSingleThreadExecutor { runnable ->
+        val dataPool = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "CobblemonPaper-Data").apply { isDaemon = true }
         }
-        speciesExecutor = speciesPool
+        speciesExecutor = dataPool
+        val pluginDataFolder = dataFolder
 
         val dataFuture = CompletableFuture.supplyAsync(
-            {
-                val loadedSpecies = SpeciesRegistry.loadFromClasspath()
-                val loadedMoves = MoveRegistry.loadFromSpecies(loadedSpecies)
-                val loadedAbilities = AbilityRegistry.fromSpecies(loadedSpecies)
-                val loadedItems = ItemRegistry.fromSpecies(loadedSpecies)
-                val loadedPokedex = PokedexRegistry.loadFromClasspath()
-                val loadedSpawns = SpawnRegistry.loadFromClasspath()
-                RuntimeData(
-                    species = loadedSpecies,
-                    moves = loadedMoves,
-                    abilities = loadedAbilities,
-                    items = loadedItems,
-                    evolutions = EvolutionService(loadedSpecies),
-                    pokedex = loadedPokedex,
-                    pokedexService = PokedexService(loadedPokedex),
-                    spawns = loadedSpawns,
-                    spawnSelector = SpawnSelector(loadedSpawns),
-                )
-            },
-            speciesPool,
+            { loadGameplayData(pluginDataFolder) },
+            dataPool,
         )
         val storageFuture = MysqlPokemonStoreRepository.open(config.toMysqlConfig())
 
         storageFuture
-            .thenCombine(dataFuture) { repo, loadedData -> repo to loadedData }
-            .thenApply { (repo, loadedData) ->
+            .thenCombine(dataFuture) { repo, loaded -> repo to loaded }
+            .thenApply { (repo, loaded) ->
                 if (!isAcceptingTasks) {
                     repo.close()
+                    loaded.showdown.closeConnection()
                     return@thenApply
                 }
                 if (pendingRepository != null) {
                     repo.close()
+                    loaded.showdown.closeConnection()
                     return@thenApply
                 }
-                val loadedCodec = PokemonJsonCodec(loadedData.species)
+                val loadedCodec = PokemonJsonCodec(loaded.data.species)
                 pendingRepository = repo
                 val scheduled = runMain {
-                    installEngine(repo, loadedData, loadedCodec)
+                    installEngine(repo, loaded, loadedCodec)
                 }
                 if (!scheduled && pendingRepository === repo) {
                     // onDisable has not closed this repository yet.
                     pendingRepository = null
                     repo.close()
+                    loaded.showdown.closeConnection()
                 }
                 Unit
             }
@@ -136,7 +133,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
                 if (error == null) {
                     return@whenComplete
                 }
-                // If storage opened but species loading failed, do not leak the pool.
+                // If storage opened but game data failed, do not leak the pool.
                 if (storageFuture.isDone && !storageFuture.isCompletedExceptionally) {
                     storageFuture.getNow(null)?.close()
                 }
@@ -157,12 +154,59 @@ class CobblemonPaperPlugin : JavaPlugin() {
             }
     }
 
+    private fun loadGameplayData(pluginDataFolder: File): LoadedRuntime {
+        val loader = javaClass.classLoader
+        val metadata = ShowdownArchive.readMetadata(
+            loader.getResourceAsStream("data/cobblemon/showdown.json")
+                ?: error("data/cobblemon/showdown.json is missing from the plugin JAR")
+        )
+        val zip = loader.getResourceAsStream("data/cobblemon/showdown.zip")
+            ?: error("data/cobblemon/showdown.zip is missing from the plugin JAR")
+        val showdownDir = File(pluginDataFolder, "showdown")
+        ShowdownArchive.install(zip, metadata, showdownDir)
+
+        val showdown = GraalShowdownService(showdownDir)
+        try {
+            showdown.openConnection()
+            showdown.indicateSpeciesInitialized()
+            val gameData = GameDataLoader.load(showdown)
+            val species = SpeciesRegistry.loadFromClasspath()
+            val pokedex = PokedexRegistry.loadFromClasspath()
+            val spawns = SpawnRegistry.loadFromClasspath()
+            val tags = TagRegistry.loadFromClasspath()
+            return LoadedRuntime(
+                showdown = showdown,
+                gameData = gameData,
+                data = RuntimeData(species, pokedex, spawns, tags),
+            )
+        } catch (e: Throwable) {
+            showdown.closeConnection()
+            throw e
+        }
+    }
+
     override fun onDisable() {
         acceptingTasks = false
         isEngineReady = false
 
         periodicSaveTask?.cancel()
         periodicSaveTask = null
+        battleTickTask?.cancel()
+        battleTickTask = null
+
+        try {
+            BattleManager.stopAll()
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to stop active battles during shutdown", e)
+        }
+        showdownService?.let { service ->
+            try {
+                service.closeConnection()
+            } catch (e: RuntimeException) {
+                logger.log(Level.WARNING, "Failed to close Showdown during shutdown", e)
+            }
+        }
+        showdownService = null
 
         // Waits (bounded) for the final saves before the pool is closed.
         try {
@@ -226,33 +270,55 @@ class CobblemonPaperPlugin : JavaPlugin() {
 
     private fun installEngine(
         repo: PokemonStoreRepository,
-        loadedData: RuntimeData,
+        loaded: LoadedRuntime,
         loadedCodec: PokemonJsonCodec,
     ) {
         if (pendingRepository !== repo) {
             // onDisable already closed this repository.
+            loaded.showdown.closeConnection()
             return
         }
         pendingRepository = null
         if (!isAcceptingTasks) {
             repo.close()
+            loaded.showdown.closeConnection()
             return
         }
 
         val service = PlayerSessionService(this, repo, loadedCodec)
-        runtimeData = loadedData
-        gameplayService = GameplayService(loadedData)
+        showdownService = loaded.showdown
+        runtimeData = loaded.data
+        gameplayService = GameplayService(loaded.data)
         repository = repo
         sessionService = service
         isEngineReady = true
+        BattleManager.install(
+            showdownService = loaded.showdown,
+            battleListener = PaperBattleListener(this),
+            resolver = null,
+            rng = Random.Default,
+        )
         schedulePeriodicSave()
+        battleTickTask = server.scheduler.runTaskTimer(
+            this,
+            Runnable { BattleManager.tick() },
+            1L,
+            1L,
+        )
 
         logger.info(
-            "Cobblemon engine ready: ${loadedData.species.size} species, " +
-                "${loadedData.moves.size} moves, ${loadedData.abilities.size} abilities, " +
-                "${loadedData.items.size} items, ${loadedData.pokedex.size} dexes, " +
-                "${loadedData.spawns.size} spawn details loaded, MySQL storage connected."
+            "Cobblemon engine ready: ${loaded.data.species.size} species, " +
+                "${loaded.gameData.moves} moves, ${loaded.gameData.abilities} abilities, " +
+                "${loaded.gameData.heldItems} held items, ${loaded.data.pokedex.dexCount} dexes, " +
+                "${loaded.data.spawns.entries.size} spawn details, ${loaded.data.tags.size} tags, " +
+                "Showdown ${loaded.gameData.typeChart.size} types, MySQL storage connected."
         )
+        if (loaded.gameData.errors.isNotEmpty()) {
+            logger.warning(
+                "Showdown game data reported ${loaded.gameData.errors.size} move parse errors: " +
+                    loaded.gameData.errors.joinToString("; ")
+            )
+        }
         for (player in server.onlinePlayers) {
             service.onJoin(player)
         }

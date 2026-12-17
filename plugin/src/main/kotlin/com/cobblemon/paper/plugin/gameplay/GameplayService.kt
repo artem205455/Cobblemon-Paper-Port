@@ -1,20 +1,23 @@
 package com.cobblemon.paper.plugin.gameplay
 
-import com.cobblemon.paper.engine.battle.Battle
-import com.cobblemon.paper.engine.battle.BattleAction
-import com.cobblemon.paper.engine.battle.BattleEvent
-import com.cobblemon.paper.engine.capture.CaptureContext
-import com.cobblemon.paper.engine.capture.CaptureResult
+import com.cobblemon.paper.engine.battles.BattleManager
+import com.cobblemon.paper.engine.battles.BattlePlayer
+import com.cobblemon.paper.engine.battles.PokemonBattle
+import com.cobblemon.paper.engine.catching.CaptureAttempt
+import com.cobblemon.paper.engine.catching.CaptureCalculator
+import com.cobblemon.paper.engine.catching.CaptureResult
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.evolution.EvolutionContext
-import com.cobblemon.paper.engine.evolution.EvolutionResult
-import com.cobblemon.paper.engine.moves.DamageCategory
+import com.cobblemon.paper.engine.evolution.EvolutionService
+import com.cobblemon.paper.engine.evolution.PartyMemberSnapshot
+import com.cobblemon.paper.engine.pokedex.PokedexDefinition
+import com.cobblemon.paper.engine.pokedex.PokedexKey
 import com.cobblemon.paper.engine.pokemon.Pokemon
 import com.cobblemon.paper.engine.pokemon.PokemonFactory
 import com.cobblemon.paper.engine.pokemon.Species
 import com.cobblemon.paper.engine.spawning.SpawnContext
-import com.cobblemon.paper.engine.spawning.SpawnResult
-import com.cobblemon.paper.engine.storage.PokemonStoreSnapshot
+import com.cobblemon.paper.engine.spawning.SpawnPick
+import com.cobblemon.paper.engine.spawning.SpawnSelector
 import com.cobblemon.paper.engine.storage.StoreType
 import com.cobblemon.paper.plugin.session.PlayerSession
 import com.cobblemon.paper.plugin.session.Placement
@@ -26,19 +29,41 @@ data class CaptureOutcome(
     val placement: Placement?,
 )
 
+data class DexProgressView(
+    val dex: PokedexDefinition,
+    val seen: Int,
+    val caught: Int,
+) {
+    val total: Int get() = dex.entries.size
+}
+
+/** Optional world/action facts supplied when rolling a capture. */
+data class CaptureSettings(
+    val turn: Int = 1,
+    val inBattle: Boolean = false,
+    val isFishing: Boolean = false,
+    val isSubmerged: Boolean = false,
+    val isNight: Boolean = false,
+    val lightLevel: Int = 15,
+    val isRaining: Boolean = false,
+    val isThundering: Boolean = false,
+    val previouslyCaught: Boolean = false,
+    val throwerLevel: Int? = null,
+)
+
 /**
  * Gameplay actions on a player's loaded session. All methods run on the main
  * thread and mark the session dirty so the normal storage service persists the
- * mutated Pokémon and Pokédex payload.
+ * mutated Pokémon payload. Battle operations delegate to the Showdown engine;
+ * its output is delivered through [PaperBattleListener].
  */
 class GameplayService(private val data: RuntimeData) {
 
     fun heal(session: PlayerSession, type: StoreType, slot: Int): Pokemon? {
         val pokemon = pokemonAt(session, type, slot) ?: return null
         pokemon.heal()
-        pokemon.restorePp()
+        pokemon.moves.forEach { it.restore() }
         pokemon.status = null
-        pokemon.statusTimer = 0
         session.markDirty()
         return pokemon
     }
@@ -48,54 +73,54 @@ class GameplayService(private val data: RuntimeData) {
         type: StoreType,
         slot: Int,
         context: EvolutionContext,
-        evolutionId: String? = null,
-    ): EvolutionResult? {
+    ): EvolutionService.Applied? {
         val pokemon = pokemonAt(session, type, slot) ?: return null
-        val evolution = if (evolutionId == null) {
-            data.evolutions.eligible(pokemon, context).firstOrNull()
+        val candidates = EvolutionService.candidates(pokemon, data.species, context)
+        val selected = if (context.usedItem != null) {
+            candidates.firstOrNull { it.evolution.isItemInteract } ?: candidates.firstOrNull()
         } else {
-            data.evolutions.find(pokemon, evolutionId, context)
+            candidates.firstOrNull { it.evolution.isLevelUp } ?: candidates.firstOrNull()
         } ?: return null
-        val result = data.evolutions.evolve(pokemon, evolution, data.moves, context) ?: return null
+        val applied = EvolutionService.apply(pokemon, selected) ?: return null
         session.markDirty()
-        return result
+        return applied
     }
 
-    /** Builds the evolution context from the Pokémon and the supplied action. */
-    fun evolveWithContext(
+    fun evolutionContext(
         session: PlayerSession,
-        type: StoreType,
-        slot: Int,
-        evolutionId: String? = null,
+        pokemon: Pokemon,
         usedItem: Identifier? = null,
-        trade: Boolean = false,
-        time: com.cobblemon.paper.engine.evolution.EvolutionTime =
-            com.cobblemon.paper.engine.evolution.EvolutionTime.DAY,
-    ): EvolutionResult? {
-        val pokemon = pokemonAt(session, type, slot) ?: return null
-        val context = data.evolutions.contextFor(
-            pokemon = pokemon,
-            moveRegistry = data.moves,
+        timeOfDay: Int? = null,
+        isRaining: Boolean? = null,
+        isThundering: Boolean? = null,
+    ): EvolutionContext {
+        val party = session.stores?.party?.pokemon()
+            ?.filter { it.uuid != pokemon.uuid }
+            ?.map { PartyMemberSnapshot.of(it) }
+            ?: emptyList()
+        return EvolutionContext(
             usedItem = usedItem,
-            trade = trade,
-            time = time,
+            timeOfDay = timeOfDay,
+            isRaining = isRaining,
+            isThundering = isThundering,
+            party = party,
         )
-        return evolve(session, type, slot, context, evolutionId)
     }
 
-    fun markSeen(session: PlayerSession, species: Identifier): Boolean {
-        val pokedex = session.pokedex ?: return false
-        val changed = data.pokedexService.markSeen(pokedex, species)
+    fun recordSeen(session: PlayerSession, pokemon: Pokemon): Boolean {
+        val changed = session.pokedex.recordSeen(pokemon)
         if (changed) session.markDirty()
         return changed
     }
 
-    fun markCaught(session: PlayerSession, species: Identifier): Boolean {
-        val pokedex = session.pokedex ?: return false
-        val changed = data.pokedexService.markCaught(pokedex, species)
+    fun recordCaught(session: PlayerSession, pokemon: Pokemon): Boolean {
+        val changed = session.pokedex.recordCaught(pokemon)
         if (changed) session.markDirty()
         return changed
     }
+
+    fun isCaught(session: PlayerSession, key: PokedexKey): Boolean =
+        session.pokedex.isCaught(key)
 
     /**
      * Rolls a capture for a freshly generated wild Pokémon. The Pokédex records
@@ -107,8 +132,8 @@ class GameplayService(private val data: RuntimeData) {
         session: PlayerSession,
         species: Species,
         level: Int,
-        ball: com.cobblemon.paper.engine.items.PokeBall,
-        context: CaptureContext,
+        ball: CaptureBall,
+        settings: CaptureSettings = CaptureSettings(),
         random: Random = Random.Default,
     ): CaptureOutcome? {
         val stores = session.stores ?: return null
@@ -123,22 +148,54 @@ class GameplayService(private val data: RuntimeData) {
             random = random,
         )
         pokemon.caughtBall = ball.id
-        val capture = data.captureCalculator.calculate(pokemon, ball, context, random)
-        val pokedex = stores.pokedex
-        data.pokedexService.markSeen(pokedex, species.id)
+        val highestPartyLevel = settings.throwerLevel
+            ?: stores.party.pokemon().maxOfOrNull { it.level }
+            ?: 1
+        val ballContext = BallContext(
+            target = pokemon,
+            highestPartyLevel = highestPartyLevel,
+            caughtCount = session.pokedex.caughtCount(),
+            alreadyOwned = session.pokedex.records().any { record ->
+                record.key.species == species.id && record.caught
+            },
+            previouslyCaught = settings.previouslyCaught,
+            turn = settings.turn,
+            inBattle = settings.inBattle,
+            isFishing = settings.isFishing,
+            isSubmerged = settings.isSubmerged,
+            isNight = settings.isNight,
+            lightLevel = settings.lightLevel,
+            isRaining = settings.isRaining,
+            isThundering = settings.isThundering,
+        )
+        val attempt = CaptureAttempt(
+            catchRate = pokemon.form.catchRate,
+            maxHealth = pokemon.maxHealth,
+            currentHealth = pokemon.currentHealth,
+            level = pokemon.level,
+            status = pokemon.status,
+            ballBonus = ball.bonus(ballContext),
+            guaranteed = ball.guaranteed,
+            inBattle = settings.inBattle,
+            highestPartyLevel = highestPartyLevel,
+            caughtCount = session.pokedex.caughtCount(),
+            alreadyOwned = ballContext.alreadyOwned,
+        )
+        val capture = CaptureCalculator.calculate(attempt, random)
+        session.pokedex.recordSeen(pokemon)
         var placement: Placement? = null
-        if (capture.isSuccessfulCapture) {
+        if (capture.success) {
             placement = session.place(pokemon)
             if (placement != null) {
-                data.pokedexService.markCaught(pokedex, species.id)
+                session.pokedex.recordCaught(pokemon)
             }
         }
         session.markDirty()
         return CaptureOutcome(pokemon, capture, placement)
     }
 
-    fun selectSpawn(context: SpawnContext, random: Random = Random.Default): SpawnResult? =
-        data.spawnSelector.select(context, random)
+    fun chooseSpawn(context: SpawnContext, random: Random = Random.Default): SpawnPick? =
+        SpawnSelector.choose(data.spawns, context, random)
 
     fun startWildBattle(
         session: PlayerSession,
@@ -146,58 +203,47 @@ class GameplayService(private val data: RuntimeData) {
         wildSpecies: Species,
         wildLevel: Int,
         random: Random = Random.Default,
-    ): Battle? {
+    ): PokemonBattle? {
         val stores = session.stores ?: return null
-        val playerPokemon = stores.party.get(partySlot) ?: return null
-        if (playerPokemon.isFainted) return null
+        val party = stores.party.pokemon()
+        if (party.isEmpty() || stores.party.get(partySlot) == null) return null
+        if (party.none { !it.isFainted }) return null
         val wild = PokemonFactory.create(
             species = wildSpecies,
             level = wildLevel,
             random = random,
         )
-        return data.battleEngine.startBattle(
-            owner0 = session.uuid,
-            party0 = listOf(playerPokemon),
-            owner1 = null,
-            party1 = listOf(wild),
-        )
-    }
-
-    /** Runs one auto-selected turn: each side uses its strongest available move. */
-    fun autoBattleTurn(battle: Battle, random: Random = Random.Default): List<BattleEvent> {
-        if (battle.ended) return emptyList()
-        return data.battleEngine.turn(
-            battle,
-            autoAction(battle, 0),
-            autoAction(battle, 1),
-            random,
-        )
-    }
-
-    private fun autoAction(battle: Battle, side: Int): BattleAction {
-        val active = battle.sides[side].active()
-        val moves = active.pokemon.moves
-        if (moves.isNotEmpty()) {
-            val bestIndex = moves.indices
-                .filter { moves[it].pp > 0 }
-                .maxByOrNull { index ->
-                    val template = data.moves.get(moves[index].move)
-                    when {
-                        template == null -> 0
-                        template.category == DamageCategory.STATUS -> 1
-                        else -> 1 + template.power * (if (template.accuracy == 0) 2 else template.accuracy) / 100
-                    }
-                }
-            if (bestIndex != null) {
-                return BattleAction.Move(side, bestIndex)
-            }
+        return try {
+            BattleManager.startWild(BattlePlayer(session.uuid, session.name, party), wild)
+        } catch (_: RuntimeException) {
+            null
         }
-        return BattleAction.Move(side, 0)
+    }
+
+    fun dexProgress(session: PlayerSession, dex: PokedexDefinition): DexProgressView {
+        val progress = session.pokedex
+        var seen = 0
+        var caught = 0
+        for (speciesId in dex.entries) {
+            val entry = data.pokedex.entryFor(speciesId)
+            val seenMatch = if (entry != null) {
+                entry.isUnlocked(progress, 0, caught = false)
+            } else {
+                progress.records().any { it.key.species == speciesId && it.seen }
+            }
+            val caughtMatch = if (entry != null) {
+                entry.isUnlocked(progress, 0, caught = true)
+            } else {
+                progress.records().any { it.key.species == speciesId && it.caught }
+            }
+            if (seenMatch) seen++
+            if (caughtMatch) caught++
+        }
+        return DexProgressView(dex, seen, caught)
     }
 
     private fun pokemonAt(session: PlayerSession, type: StoreType, slot: Int): Pokemon? {
         val stores = session.stores ?: return null
-        val store: PokemonStoreSnapshot = stores.store(type)
-        return store.get(slot)
+        return stores.store(type).get(slot)
     }
 }

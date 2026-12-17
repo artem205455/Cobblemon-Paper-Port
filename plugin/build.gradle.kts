@@ -13,6 +13,7 @@ repositories {
 
 dependencies {
     compileOnly(libs.paper.api)
+    compileOnly(libs.graal.polyglot)
 
     implementation(project(":engine"))
     implementation(project(":storage-mysql"))

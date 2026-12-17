@@ -1,5 +1,6 @@
 package com.cobblemon.paper.plugin.session
 
+import com.cobblemon.paper.engine.pokedex.PokedexProgress
 import com.cobblemon.paper.engine.pokemon.Pokemon
 import com.cobblemon.paper.engine.storage.PlayerStores
 import com.cobblemon.paper.engine.storage.StoreType
@@ -21,6 +22,9 @@ class PlayerSession(val uuid: UUID, val name: String) {
     var mutationVersion: Long = 0L
         private set
     var inFlight: CompletableFuture<StoredPlayerStores>? = null
+
+    /** Per-player Pokédex progress; persisted through the player store payload. */
+    val pokedex: PokedexProgress = PokedexProgress(uuid)
 
     fun place(pokemon: Pokemon): Placement? {
         val current = stores ?: return null

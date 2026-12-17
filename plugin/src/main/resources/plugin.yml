@@ -7,6 +7,15 @@ authors: [Cobblemon Contributors]
 website: https://cobblemon.com
 softdepend: [ViaVersion, ViaBackwards, LuckPerms]
 
+# Showdown runs on GraalJS. Paper downloads these libraries at startup and
+# loads them into the plugin class loader; the Shadow JAR does not bundle them.
+libraries:
+  - org.graalvm.polyglot:polyglot:23.1.2
+  - org.graalvm.js:js-language:23.1.2
+  - org.graalvm.truffle:truffle-runtime:23.1.2
+  - org.graalvm.regex:regex:23.1.2
+  - org.graalvm.shadowed:icu4j:23.1.2
+
 permissions:
   cobblemon.command.pokemon:
     description: Allows using /pokemon to view your party and Pokémon

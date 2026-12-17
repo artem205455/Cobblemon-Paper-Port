@@ -1,9 +1,10 @@
 package com.cobblemon.paper.plugin.command
 
-import com.cobblemon.paper.engine.battle.BattleEvent
-import com.cobblemon.paper.engine.capture.CaptureContext
+import com.cobblemon.paper.engine.battles.BattleAction
+import com.cobblemon.paper.engine.battles.BattleManager
+import com.cobblemon.paper.engine.battles.BattleMoveSetPreparer
 import com.cobblemon.paper.engine.core.Identifier
-import com.cobblemon.paper.engine.evolution.EvolutionTime
+import com.cobblemon.paper.engine.evolution.EvolutionService
 import com.cobblemon.paper.engine.pokemon.Pokemon
 import com.cobblemon.paper.engine.pokemon.PokemonFactory
 import com.cobblemon.paper.engine.pokemon.Species
@@ -12,9 +13,10 @@ import com.cobblemon.paper.engine.storage.PokemonStoreSnapshot
 import com.cobblemon.paper.engine.storage.StorageSizes
 import com.cobblemon.paper.engine.storage.StoreType
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
-import com.cobblemon.paper.plugin.gameplay.GameplayService
-import com.cobblemon.paper.plugin.gui.PokemonGui
 import com.cobblemon.paper.plugin.config.ReloadResult
+import com.cobblemon.paper.plugin.gameplay.CaptureSettings
+import com.cobblemon.paper.plugin.gameplay.PokeBallCatalog
+import com.cobblemon.paper.plugin.gui.PokemonGui
 import com.cobblemon.paper.plugin.session.PlayerSession
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.arguments.IntegerArgumentType
@@ -123,7 +125,7 @@ object PokemonCommands {
                                 val runtime = plugin.runtime
                                 if (runtime != null) {
                                     val prefix = builder.remaining.lowercase()
-                                    runtime.pokedex.all()
+                                    runtime.pokedex.allDexes
                                         .map { it.id.path }
                                         .filter { it.startsWith(prefix) }
                                         .sorted()
@@ -157,16 +159,7 @@ object PokemonCommands {
                             .then(
                                 Commands.argument("species", StringArgumentType.word())
                                     .suggests { _, builder ->
-                                        val registry = plugin.species
-                                        if (registry != null) {
-                                            val prefix = builder.remaining.lowercase()
-                                            registry.all().asSequence()
-                                                .map { it.id.path }
-                                                .filter { it.startsWith(prefix) }
-                                                .sorted()
-                                                .take(50)
-                                                .forEach { builder.suggest(it) }
-                                        }
+                                        suggestSpecies(plugin, builder)
                                         CompletableFuture.completedFuture(builder.build())
                                     }
                                     .executes { context -> catchWild(plugin, context, 10, "poke_ball") }
@@ -183,15 +176,12 @@ object PokemonCommands {
                                             .then(
                                                 Commands.argument("ball", StringArgumentType.word())
                                                     .suggests { _, builder ->
-                                                        val runtime = plugin.runtime
-                                                        if (runtime != null) {
-                                                            val prefix = builder.remaining.lowercase()
-                                                            runtime.pokeBalls.all()
-                                                                .map { it.id.path }
-                                                                .filter { it.startsWith(prefix) }
-                                                                .sorted()
-                                                                .forEach { builder.suggest(it) }
-                                                        }
+                                                        val prefix = builder.remaining.lowercase()
+                                                        PokeBallCatalog.all()
+                                                            .map { it.id.path }
+                                                            .filter { it.startsWith(prefix) }
+                                                            .sorted()
+                                                            .forEach { builder.suggest(it) }
                                                         CompletableFuture.completedFuture(builder.build())
                                                     }
                                                     .executes { context ->
@@ -215,16 +205,7 @@ object PokemonCommands {
                             .then(
                                 Commands.argument("species", StringArgumentType.word())
                                     .suggests { _, builder ->
-                                        val registry = plugin.species
-                                        if (registry != null) {
-                                            val prefix = builder.remaining.lowercase()
-                                            registry.all().asSequence()
-                                                .map { it.id.path }
-                                                .filter { it.startsWith(prefix) }
-                                                .sorted()
-                                                .take(50)
-                                                .forEach { builder.suggest(it) }
-                                        }
+                                        suggestSpecies(plugin, builder)
                                         CompletableFuture.completedFuture(builder.build())
                                     }
                                     .executes { context -> battleWild(plugin, context, 5) }
@@ -240,6 +221,16 @@ object PokemonCommands {
                                     )
                             )
                     )
+            )
+            .then(
+                Commands.literal("flee")
+                    .requires { source -> source.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+                    .executes { context -> fleeOrForfeit(plugin, context.source.sender, forfeit = false) }
+            )
+            .then(
+                Commands.literal("forfeit")
+                    .requires { source -> source.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+                    .executes { context -> fleeOrForfeit(plugin, context.source.sender, forfeit = true) }
             )
             .then(
                 Commands.literal("give")
@@ -258,16 +249,7 @@ object PokemonCommands {
                             .then(
                                 Commands.argument("species", StringArgumentType.word())
                                     .suggests { _, builder ->
-                                        val registry = plugin.species
-                                        if (registry != null) {
-                                            val prefix = builder.remaining.lowercase()
-                                            registry.all().asSequence()
-                                                .map { it.id.path }
-                                                .filter { it.startsWith(prefix) }
-                                                .sorted()
-                                                .take(50)
-                                                .forEach { builder.suggest(it) }
-                                        }
+                                        suggestSpecies(plugin, builder)
                                         CompletableFuture.completedFuture(builder.build())
                                     }
                                     .executes { context -> give(plugin, context, 1) }
@@ -305,6 +287,17 @@ object PokemonCommands {
                         )
                     }
             )
+
+    private fun suggestSpecies(plugin: CobblemonPaperPlugin, builder: com.mojang.brigadier.suggestion.SuggestionsBuilder) {
+        val registry = plugin.species ?: return
+        val prefix = builder.remaining.lowercase()
+        registry.all().asSequence()
+            .map { it.id.path }
+            .filter { it.startsWith(prefix) }
+            .sorted()
+            .take(50)
+            .forEach { builder.suggest(it) }
+    }
 
     private fun openPartyGui(plugin: CobblemonPaperPlugin, sender: CommandSender): Int {
         val player = sender as? Player ?: return showParty(plugin, sender)
@@ -394,8 +387,11 @@ object PokemonCommands {
             add("nature: ${pokemon.effectiveNature.identifier.path}")
             add("gender: ${pokemon.gender.name.lowercase()}")
             add("friendship: ${pokemon.friendship}")
+            pokemon.ability?.let { add("ability: ${it.path}") }
+            pokemon.teraType?.let { add("tera: ${it.path}") }
             if (pokemon.shiny) add("shiny")
             if (pokemon.isAlpha) add("alpha")
+            if (pokemon.gmaxFactor) add("gmax")
         }
         sender.sendMessage(Component.text("  ${flags.joinToString(", ")}", NamedTextColor.GRAY))
         val ivs = Stats.PERMANENT.joinToString("/") { pokemon.ivs.getOrDefault(it).toString() }
@@ -406,11 +402,22 @@ object PokemonCommands {
             val moves = pokemon.moves.joinToString(", ") { "${it.move.path} (${it.pp}/${it.maxPp})" }
             sender.sendMessage(Component.text("  Moves: $moves", NamedTextColor.GRAY))
         }
+        if (pokemon.benchedMoves.isNotEmpty()) {
+            sender.sendMessage(
+                Component.text(
+                    "  Benched moves: ${pokemon.benchedMoves.joinToString(", ") { it.path }}",
+                    NamedTextColor.GRAY,
+                )
+            )
+        }
         pokemon.nickname?.let {
             sender.sendMessage(Component.text("  Nickname: $it", NamedTextColor.GRAY))
         }
         pokemon.heldItem?.let {
             sender.sendMessage(Component.text("  Held item: ${it.path}", NamedTextColor.GRAY))
+        }
+        pokemon.status?.let {
+            sender.sendMessage(Component.text("  Status: $it", NamedTextColor.GRAY))
         }
     }
 
@@ -456,62 +463,69 @@ object PokemonCommands {
         val session = requireLoadedSession(plugin, sender) ?: return 0
         val game = plugin.game ?: return unavailable(sender)
         val player = sender as? Player ?: return 0
+        val pokemon = session.stores?.party?.get(slotNumber - 1)
+        if (pokemon == null) {
+            sender.sendMessage(Component.text("Party slot $slotNumber is empty.", NamedTextColor.GRAY))
+            return Command.SINGLE_SUCCESS
+        }
         val usedItem = itemName?.let { Identifier.tryParse(it) }
         if (itemName != null && usedItem == null) {
             sender.sendMessage(Component.text("Invalid item identifier '$itemName'.", NamedTextColor.RED))
             return 0
         }
-        val result = game.evolveWithContext(
+        val timeOfDay = (player.world.time % 24000L).toInt()
+        val context = game.evolutionContext(
             session = session,
-            type = StoreType.PARTY,
-            slot = slotNumber - 1,
+            pokemon = pokemon,
             usedItem = usedItem,
-            time = currentTime(player),
+            timeOfDay = timeOfDay,
         )
-        if (result == null) {
+        val applied = game.evolve(session, StoreType.PARTY, slotNumber - 1, context)
+        if (applied == null) {
             sender.sendMessage(
                 Component.text(
                     "No evolution is ready for party slot $slotNumber. " +
-                        "Check level, friendship, time of day and the optional held/used item.",
+                        "Check level, friendship, time of day, held/used item and other requirements.",
                     NamedTextColor.YELLOW,
                 )
             )
             return Command.SINGLE_SUCCESS
         }
-        val formSuffix = if (result.form.name != "Normal") " (${result.form.name})" else ""
+        val candidate = applied.candidate
+        val formSuffix = if (candidate.form.name != "Normal") " (${candidate.form.name})" else ""
         sender.sendMessage(
             Component.text(
-                "${result.previousSpecies.name} evolved into ${result.species.name}$formSuffix!",
+                "${candidate.evolution.result.species.path} evolution: " +
+                    "${pokemon.species.name}$formSuffix is now ready!",
                 NamedTextColor.GREEN,
             )
         )
-        if (result.learnedMoves.isNotEmpty()) {
+        if (applied.learnedMoves.isNotEmpty()) {
             sender.sendMessage(
                 Component.text(
-                    "Learned: ${result.learnedMoves.joinToString(", ") { it.path }}",
+                    "Learned: ${applied.learnedMoves.joinToString(", ") { it.path }}",
                     NamedTextColor.GRAY,
                 )
             )
+        }
+        applied.consumedHeldItem?.let {
+            sender.sendMessage(Component.text("Consumed held item: ${it.path}", NamedTextColor.GRAY))
         }
         plugin.sessions?.saveNow(session)
         return Command.SINGLE_SUCCESS
     }
 
-    private fun currentTime(player: Player): EvolutionTime {
-        val time = player.world.time % 24000L
-        return if (time in 13000L..23000L) EvolutionTime.NIGHT else EvolutionTime.DAY
-    }
-
     private fun showDex(plugin: CobblemonPaperPlugin, sender: CommandSender, dexName: String?): Int {
         val session = requireLoadedSession(plugin, sender) ?: return 0
         val runtime = plugin.runtime ?: return unavailable(sender)
-        val pokedex = session.pokedex ?: return 0
+        val game = plugin.game ?: return unavailable(sender)
         if (dexName == null) {
             sender.sendMessage(Component.text("Pokédex progress:", NamedTextColor.GOLD))
-            for (progress in runtime.pokedexService.allProgress(pokedex)) {
+            for (dex in runtime.pokedex.allDexes) {
+                val progress = game.dexProgress(session, dex)
                 sender.sendMessage(
                     Component.text(
-                        "  ${progress.dex.id.path}: ${progress.seen}/${progress.total} seen, " +
+                        "  ${dex.id.path}: ${progress.seen}/${progress.total} seen, " +
                             "${progress.caught}/${progress.total} caught",
                         NamedTextColor.GRAY,
                     )
@@ -519,12 +533,12 @@ object PokemonCommands {
             }
             return Command.SINGLE_SUCCESS
         }
-        val dex = runtime.pokedex.get(dexName)
+        val dex = runtime.pokedex.getDex(dexName)
         if (dex == null) {
             sender.sendMessage(Component.text("Unknown dex '$dexName'.", NamedTextColor.RED))
             return 0
         }
-        val progress = runtime.pokedexService.progress(pokedex, dex)
+        val progress = game.dexProgress(session, dex)
         sender.sendMessage(
             Component.text(
                 "${dex.id.path}: ${progress.seen}/${progress.total} seen, " +
@@ -532,7 +546,9 @@ object PokemonCommands {
                 NamedTextColor.GOLD,
             )
         )
-        val caught = dex.entries.filter { pokedex.isCaught(it) }.map { it.path }
+        val caught = dex.entries.filter { speciesId ->
+            session.pokedex.records().any { it.key.species == speciesId && it.caught }
+        }.map { it.path }
         if (caught.isNotEmpty()) {
             val shown = caught.take(30).joinToString(", ") + if (caught.size > 30) ", ..." else ""
             sender.sendMessage(Component.text("  Caught: $shown", NamedTextColor.GRAY))
@@ -561,24 +577,28 @@ object PokemonCommands {
             sender.sendMessage(Component.text("Unknown species '$speciesName'.", NamedTextColor.RED))
             return 0
         }
-        val ball = runtime.pokeBalls.get(ballName)
+        val ball = PokeBallCatalog.get(ballName)
         if (ball == null) {
-            sender.sendMessage(Component.text("Unknown Poké Ball '$ballName'.", NamedTextColor.RED))
+            sender.sendMessage(Component.text("Unknown Poke Ball '$ballName'.", NamedTextColor.RED))
             return 0
         }
         val session = loadedSessionFor(plugin, target, sender) ?: return 0
-        val stores = session.stores ?: return 0
-        val pokedex = session.pokedex
-        val captureContext = CaptureContext(
-            throwerLevel = stores.party.pokemon().maxOfOrNull { it.level } ?: 1,
-            inBattle = false,
-            turn = 1,
-            alreadyCaught = pokedex?.isCaught(species.id) ?: false,
-            targetWeightKg = species.weight / 10F,
-            caughtCount = pokedex?.caughtCount() ?: 0,
-            targetHasUltraBeastLabel = species.labels.any { it.equals("ultra_beast", ignoreCase = true) },
+        val time = (target.world.time % 24000L).toInt()
+        val previouslyCaught = session.pokedex.records().any { record ->
+            record.key.species == species.id && record.caught
+        }
+        val outcome = game.capture(
+            session = session,
+            species = species,
+            level = level,
+            ball = ball,
+            settings = CaptureSettings(
+                turn = 1,
+                inBattle = false,
+                isNight = time in 13000..23000,
+                previouslyCaught = previouslyCaught,
+            ),
         )
-        val outcome = game.capture(session, species, level, ball, captureContext)
         if (outcome == null) {
             sender.sendMessage(
                 Component.text(
@@ -590,17 +610,17 @@ object PokemonCommands {
         }
         val capture = outcome.capture
         val summary = when {
-            capture.isSuccessfulCapture && capture.isCriticalCapture -> "critical capture"
-            capture.isSuccessfulCapture -> "caught"
-            else -> "escaped after ${capture.numberOfShakes} shake(s)"
+            capture.success && capture.critical -> "critical capture"
+            capture.success -> "caught"
+            else -> "escaped after ${capture.shakes} shake(s)"
         }
         sender.sendMessage(
             Component.text(
                 "${species.name} Lv.$level with ${ball.name}: $summary.",
-                if (capture.isSuccessfulCapture) NamedTextColor.GREEN else NamedTextColor.YELLOW,
+                if (capture.success) NamedTextColor.GREEN else NamedTextColor.YELLOW,
             )
         )
-        if (capture.isSuccessfulCapture) {
+        if (capture.success) {
             val placement = outcome.placement
             if (placement != null) {
                 val where = "${label(placement.type)} slot ${placement.slot + 1}"
@@ -635,102 +655,51 @@ object PokemonCommands {
         val battle = game.startWildBattle(session, slotNumber - 1, species, level)
         if (battle == null) {
             sender.sendMessage(
-                Component.text("Party slot $slotNumber is empty or fainted.", NamedTextColor.RED)
+                Component.text(
+                    "Could not start the battle. Choose a non-fainted party slot, " +
+                        "make sure you are not already in a battle, and check the server log.",
+                    NamedTextColor.RED,
+                )
             )
             return 0
         }
         sender.sendMessage(
-            Component.text("A wild ${species.name} Lv.$level appeared!", NamedTextColor.GOLD)
-        )
-        var turns = 0
-        while (!battle.ended && turns < 60) {
-            val events = game.autoBattleTurn(battle)
-            turns++
-            for (event in events) {
-                when (event) {
-                    is BattleEvent.MoveUsed -> if (event.hit && event.damage > 0) {
-                        sender.sendMessage(
-                            Component.text(
-                                "${if (event.side == 0) "Your" else "The wild"} move " +
-                                    "${event.move.path} dealt ${event.damage} damage.",
-                                NamedTextColor.GRAY,
-                            )
-                        )
-                    }
-                    is BattleEvent.Message -> sender.sendMessage(
-                        Component.text(event.text, NamedTextColor.GRAY)
-                    )
-                    is BattleEvent.Fainted -> sender.sendMessage(
-                        Component.text(
-                            if (event.side == 1) "The wild Pokémon fainted!" else "Your Pokémon fainted!",
-                            NamedTextColor.YELLOW,
-                        )
-                    )
-                    is BattleEvent.BattleEnded -> sender.sendMessage(
-                        Component.text(
-                            when (event.winner) {
-                                0 -> "You won the battle!"
-                                1 -> "You lost the battle."
-                                else -> "The battle ended in a draw."
-                            },
-                            NamedTextColor.GOLD,
-                        )
-                    )
-                    else -> Unit
-                }
-            }
-        }
-        if (!battle.ended) {
-            sender.sendMessage(
-                Component.text("The battle is still going after 60 turns.", NamedTextColor.YELLOW)
+            Component.text(
+                "A wild ${species.name} Lv.$level appeared! The battle uses Showdown; " +
+                    "use /pokemon flee or /pokemon forfeit to leave it.",
+                NamedTextColor.GOLD,
             )
-        }
-        plugin.sessions?.saveNow(session)
+        )
         return Command.SINGLE_SUCCESS
     }
 
-    private fun loadedSessionFor(
-        plugin: CobblemonPaperPlugin,
-        target: Player,
-        sender: CommandSender,
-    ): PlayerSession? {
-        val service = plugin.sessions
-        if (service == null) {
-            sender.sendMessage(Component.text(UNAVAILABLE_MESSAGE, NamedTextColor.RED))
-            return null
+    private fun fleeOrForfeit(plugin: CobblemonPaperPlugin, sender: CommandSender, forfeit: Boolean): Int {
+        val session = requireLoadedSession(plugin, sender) ?: return 0
+        val player = sender as? Player ?: return 0
+        val battle = BattleManager.battleByPlayer(player.uniqueId)
+        if (battle == null) {
+            sender.sendMessage(Component.text("You are not in a battle.", NamedTextColor.YELLOW))
+            return Command.SINGLE_SUCCESS
         }
-        val session = service.session(target.uniqueId)
-        if (session == null) {
-            sender.sendMessage(
-                Component.text("${target.name}'s Pokémon data is not loaded yet.", NamedTextColor.YELLOW)
-            )
-            return null
+        val actor = battle.participantOfPlayer(player.uniqueId)
+        if (actor == null) {
+            sender.sendMessage(Component.text("You are not a participant in this battle.", NamedTextColor.RED))
+            return 0
         }
-        session.loadError?.let { error ->
-            sender.sendMessage(
-                Component.text(
-                    "${target.name}'s Pokémon data could not be loaded: " +
-                        (error.message ?: error.javaClass.simpleName),
-                    NamedTextColor.RED,
-                )
-            )
-            return null
+        if (battle.ended) {
+            sender.sendMessage(Component.text("The battle is already over.", NamedTextColor.GRAY))
+            return Command.SINGLE_SUCCESS
         }
-        if (session.stores == null) {
-            sender.sendMessage(
-                Component.text("${target.name}'s Pokémon data is still loading.", NamedTextColor.YELLOW)
-            )
-            return null
+        if (forfeit) {
+            battle.forfeit(actor)
+            sender.sendMessage(Component.text("You forfeited the battle.", NamedTextColor.YELLOW))
+        } else {
+            battle.flee(actor)
+            sender.sendMessage(Component.text("You tried to flee the battle.", NamedTextColor.YELLOW))
         }
-        return session
-    }
-
-    private fun resolveSpecies(registry: com.cobblemon.paper.engine.data.SpeciesRegistry, name: String): Species? =
-        registry.get(name) ?: registry.getByShowdownName(name)
-
-    private fun unavailable(sender: CommandSender): Int {
-        sender.sendMessage(Component.text(UNAVAILABLE_MESSAGE, NamedTextColor.RED))
-        return 0
+        session.markDirty()
+        plugin.sessions?.saveNow(session)
+        return Command.SINGLE_SUCCESS
     }
 
     private fun give(
@@ -759,42 +728,13 @@ object PokemonCommands {
             sender.sendMessage(Component.text("Species data is not loaded yet.", NamedTextColor.YELLOW))
             return 0
         }
-        val species = registry.get(speciesName) ?: registry.getByShowdownName(speciesName)
+        val species = resolveSpecies(registry, speciesName)
         if (species == null) {
             sender.sendMessage(Component.text("Unknown species '$speciesName'.", NamedTextColor.RED))
             return 0
         }
 
-        val service = plugin.sessions
-        if (service == null) {
-            sender.sendMessage(Component.text(UNAVAILABLE_MESSAGE, NamedTextColor.RED))
-            return 0
-        }
-        val session = service.session(target.uniqueId)
-        if (session == null) {
-            sender.sendMessage(
-                Component.text("${target.name}'s Pokémon data is not loaded yet.", NamedTextColor.YELLOW)
-            )
-            return 0
-        }
-        session.loadError?.let { error ->
-            sender.sendMessage(
-                Component.text(
-                    "${target.name}'s Pokémon data could not be loaded: ${error.message ?: error.javaClass.simpleName}",
-                    NamedTextColor.RED,
-                )
-            )
-            return 0
-        }
-        if (session.stores == null) {
-            sender.sendMessage(
-                Component.text(
-                    "${target.name}'s Pokémon data is still loading. Try again in a moment.",
-                    NamedTextColor.YELLOW,
-                )
-            )
-            return 0
-        }
+        val session = loadedSessionFor(plugin, target, sender) ?: return 0
 
         val pokemon = PokemonFactory.create(
             species = species,
@@ -802,6 +742,7 @@ object PokemonCommands {
             originalTrainer = target.uniqueId.toString(),
             originalTrainerName = target.name,
         )
+        BattleMoveSetPreparer.ensureMoves(pokemon)
         val placement = try {
             session.place(pokemon)
         } catch (e: IllegalStateException) {
@@ -822,7 +763,7 @@ object PokemonCommands {
         target.sendMessage(
             Component.text("You received ${pokemon.describe()} ($where).", NamedTextColor.GREEN)
         )
-        service.saveNow(session)
+        plugin.sessions?.saveNow(session)
         return Command.SINGLE_SUCCESS
     }
 
@@ -888,6 +829,50 @@ object PokemonCommands {
             return null
         }
         return session
+    }
+
+    private fun loadedSessionFor(
+        plugin: CobblemonPaperPlugin,
+        target: Player,
+        sender: CommandSender,
+    ): PlayerSession? {
+        val service = plugin.sessions
+        if (service == null) {
+            sender.sendMessage(Component.text(UNAVAILABLE_MESSAGE, NamedTextColor.RED))
+            return null
+        }
+        val session = service.session(target.uniqueId)
+        if (session == null) {
+            sender.sendMessage(
+                Component.text("${target.name}'s Pokémon data is not loaded yet.", NamedTextColor.YELLOW)
+            )
+            return null
+        }
+        session.loadError?.let { error ->
+            sender.sendMessage(
+                Component.text(
+                    "${target.name}'s Pokémon data could not be loaded: " +
+                        (error.message ?: error.javaClass.simpleName),
+                    NamedTextColor.RED,
+                )
+            )
+            return null
+        }
+        if (session.stores == null) {
+            sender.sendMessage(
+                Component.text("${target.name}'s Pokémon data is still loading.", NamedTextColor.YELLOW)
+            )
+            return null
+        }
+        return session
+    }
+
+    private fun resolveSpecies(registry: com.cobblemon.paper.engine.data.SpeciesRegistry, name: String): Species? =
+        registry.get(name) ?: registry.getByShowdownName(name)
+
+    private fun unavailable(sender: CommandSender): Int {
+        sender.sendMessage(Component.text(UNAVAILABLE_MESSAGE, NamedTextColor.RED))
+        return 0
     }
 
     private fun label(type: StoreType): String = when (type) {

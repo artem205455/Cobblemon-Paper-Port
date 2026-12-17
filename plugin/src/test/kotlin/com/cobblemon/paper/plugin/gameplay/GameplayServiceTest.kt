@@ -1,25 +1,18 @@
 package com.cobblemon.paper.plugin.gameplay
 
-import com.cobblemon.paper.engine.abilities.AbilityRegistry
-import com.cobblemon.paper.engine.battle.Battle
-import com.cobblemon.paper.engine.capture.CaptureContext
-import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.battles.BattleMoveSetPreparer
 import com.cobblemon.paper.engine.data.SpeciesRegistry
-import com.cobblemon.paper.engine.evolution.EvolutionService
-import com.cobblemon.paper.engine.evolution.EvolutionTime
-import com.cobblemon.paper.engine.items.ItemRegistry
-import com.cobblemon.paper.engine.items.PokeBallRegistry
-import com.cobblemon.paper.engine.moves.MoveRegistry
+import com.cobblemon.paper.engine.pokedex.PokedexKey
 import com.cobblemon.paper.engine.pokedex.PokedexRegistry
-import com.cobblemon.paper.engine.pokedex.PokedexService
 import com.cobblemon.paper.engine.pokemon.PokemonFactory
 import com.cobblemon.paper.engine.spawning.SpawnRegistry
-import com.cobblemon.paper.engine.spawning.SpawnSelector
 import com.cobblemon.paper.engine.storage.PlayerStores
 import com.cobblemon.paper.engine.storage.StoreType
+import com.cobblemon.paper.engine.tags.TagRegistry
 import com.cobblemon.paper.plugin.session.Placement
 import com.cobblemon.paper.plugin.session.PlayerSession
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -37,22 +30,14 @@ class GameplayServiceTest {
         @BeforeAll
         fun load() {
             val species = SpeciesRegistry.loadFromClasspath()
-            val moves = MoveRegistry.loadFromSpecies(species)
-            val abilities = AbilityRegistry.fromSpecies(species)
-            val items = ItemRegistry.fromSpecies(species)
             val pokedex = PokedexRegistry.loadFromClasspath()
             val spawns = SpawnRegistry.loadFromClasspath()
+            val tags = TagRegistry.loadFromClasspath()
             data = RuntimeData(
                 species = species,
-                moves = moves,
-                abilities = abilities,
-                items = items,
-                evolutions = EvolutionService(species),
                 pokedex = pokedex,
-                pokedexService = PokedexService(pokedex),
                 spawns = spawns,
-                spawnSelector = SpawnSelector(spawns),
-                pokeBalls = PokeBallRegistry.builtin(),
+                tags = tags,
             )
             game = GameplayService(data)
         }
@@ -67,11 +52,11 @@ class GameplayServiceTest {
     @Test
     fun `heal restores health pp and status and marks the session dirty`() {
         val session = freshSession()
-        val pikachu = PokemonFactory.create(data.species.require("pikachu"), level = 20)
+        val pikachu = PokemonFactory.create(data.species.require("pikachu"), level = 20, random = Random(1))
+        BattleMoveSetPreparer.ensureMoves(pikachu)
         assertNotNull(session.place(pikachu))
         pikachu.currentHealth = 1
-        pikachu.status = "burn"
-        pikachu.statusTimer = 3
+        pikachu.status = "brn"
         pikachu.moves.firstOrNull()?.pp = 0
         session.dirty = false
 
@@ -80,7 +65,6 @@ class GameplayServiceTest {
         assertNotNull(healed)
         assertEquals(pikachu.maxHealth, pikachu.currentHealth)
         assertNull(pikachu.status)
-        assertEquals(0, pikachu.statusTimer)
         assertTrue(pikachu.moves.all { it.pp == it.maxPp && it.maxPp > 0 })
         assertTrue(session.dirty)
     }
@@ -88,23 +72,18 @@ class GameplayServiceTest {
     @Test
     fun `daytime friendship evolution changes species and keeps the session dirty`() {
         val session = freshSession()
-        val eevee = PokemonFactory.create(data.species.require("eevee"), level = 20)
+        val eevee = PokemonFactory.create(data.species.require("eevee"), level = 20, random = Random(2))
         eevee.friendship = 200
-        eevee.moves.clear()
-        assertTrue(eevee.learnMove(Identifier.cobblemon("swift"), 20))
+        BattleMoveSetPreparer.ensureMoves(eevee)
         assertNotNull(session.place(eevee))
         session.dirty = false
 
-        val result = game.evolveWithContext(
-            session = session,
-            type = StoreType.PARTY,
-            slot = 0,
-            time = EvolutionTime.DAY,
-        )
+        val context = game.evolutionContext(session, eevee, timeOfDay = 6000)
+        val applied = game.evolve(session, StoreType.PARTY, 0, context)
 
-        assertNotNull(result)
-        assertEquals(Identifier.cobblemon("espeon"), eevee.species.id)
-        assertTrue(eevee.moves.any { it.move == Identifier.cobblemon("confusion") })
+        assertNotNull(applied)
+        assertEquals("espeon", applied!!.candidate.species.id.path)
+        assertEquals("espeon", eevee.species.id.path)
         assertTrue(session.dirty)
     }
 
@@ -112,52 +91,40 @@ class GameplayServiceTest {
     fun `master ball capture stores the pokemon and marks pokedex seen and caught`() {
         val session = freshSession()
         val pikachuSpecies = data.species.require("pikachu")
-        val ball = data.pokeBalls.require("master_ball")
+        val ball = PokeBallCatalog.require("master_ball")
 
         val outcome = game.capture(
             session = session,
             species = pikachuSpecies,
             level = 10,
             ball = ball,
-            context = CaptureContext(),
+            settings = CaptureSettings(),
             random = Random(1),
         )
 
         assertNotNull(outcome)
-        assertTrue(outcome!!.capture.isSuccessfulCapture)
+        assertTrue(outcome!!.capture.success)
         assertEquals(Placement(StoreType.PARTY, 0), outcome.placement)
         assertEquals(1, session.stores?.party?.slots?.size)
-        assertEquals(Identifier.cobblemon("master_ball"), outcome.pokemon.caughtBall)
-        assertTrue(session.pokedex!!.isSeen(pikachuSpecies.id))
-        assertTrue(session.pokedex!!.isCaught(pikachuSpecies.id))
+        assertEquals(ball.id, outcome.pokemon.caughtBall)
+        val key = PokedexKey.of(outcome.pokemon)
+        assertTrue(session.pokedex.isSeen(key))
+        assertTrue(session.pokedex.isCaught(key))
         assertTrue(session.dirty)
     }
 
     @Test
-    fun `auto battle ends with a winner and mutates the party pokemon`() {
+    fun `recording seen updates pokedex and marks session dirty`() {
         val session = freshSession()
-        val pikachu = PokemonFactory.create(data.species.require("pikachu"), level = 50)
-        pikachu.moves.clear()
-        assertTrue(pikachu.learnMove(Identifier.cobblemon("thunderbolt"), 15))
-        assertNotNull(session.place(pikachu))
+        val pokemon = PokemonFactory.create(data.species.require("bulbasaur"), level = 10, random = Random(3))
+        val key = PokedexKey.of(pokemon)
+        assertFalse(session.pokedex.isSeen(key))
+        session.dirty = false
 
-        val battle: Battle = game.startWildBattle(
-            session = session,
-            partySlot = 0,
-            wildSpecies = data.species.require("magikarp"),
-            wildLevel = 2,
-            random = Random(1),
-        ) ?: error("battle did not start")
-
-        var turns = 0
-        while (!battle.ended && turns < 30) {
-            game.autoBattleTurn(battle, Random(1 + turns))
-            turns++
-        }
-
-        assertTrue(battle.ended)
-        assertEquals(0, battle.winner)
-        assertTrue(turns in 1..30)
-        assertTrue(pikachu.experience >= data.species.require("pikachu").experienceGroup.getExperience(50))
+        assertTrue(game.recordSeen(session, pokemon))
+        assertTrue(session.pokedex.isSeen(key))
+        assertFalse(session.pokedex.isCaught(key))
+        assertFalse(game.recordSeen(session, pokemon))
+        assertTrue(session.dirty)
     }
 }
