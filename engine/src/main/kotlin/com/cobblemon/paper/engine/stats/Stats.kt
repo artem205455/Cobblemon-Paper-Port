@@ -35,10 +35,10 @@ enum class Stats(
         private val byIdentifier = entries.associateBy { it.identifier }
         private val byKey = buildMap {
             // Showdown IDs: hp, atk, def, spa, spd, spe.
-            entries.forEach { put(it.showdownId.lowercase(Locale.ROOT), it) }
+            Stats.entries.forEach { put(it.showdownId.lowercase(Locale.ROOT), it) }
             // Identifier paths used by the species JSON and our canonical payloads:
             // hp, attack, defence, special_attack, special_defence, speed.
-            entries.forEach { put(it.identifier.path.lowercase(Locale.ROOT), it) }
+            Stats.entries.forEach { put(it.identifier.path.lowercase(Locale.ROOT), it) }
             put("special_defense", SPECIAL_DEFENCE)
             put("defense", DEFENCE)
         }
