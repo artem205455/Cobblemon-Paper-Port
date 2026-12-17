@@ -25,6 +25,7 @@ import com.cobblemon.paper.engine.evolution.EvolutionService
 import com.cobblemon.paper.engine.evolution.MoonPhase
 import com.cobblemon.paper.engine.evolution.PartyMemberSnapshot
 import com.cobblemon.paper.engine.evolution.Requirement
+import com.cobblemon.paper.engine.items.GameItems
 import com.cobblemon.paper.engine.moves.toShowdownId
 import com.cobblemon.paper.engine.pokedex.PokedexRegistry
 import com.cobblemon.paper.engine.pokemon.MoveSlot
@@ -1055,6 +1056,7 @@ class GameService private constructor(
                 showdown.openConnection()
                 showdown.indicateSpeciesInitialized()
                 val data = GameDataLoader.load(showdown)
+                GameItems.preload()
                 val game = GameService(
                     plugin = plugin,
                     showdown = showdown,
@@ -1073,7 +1075,9 @@ class GameService private constructor(
                 )
                 plugin.logger.info(
                     "Showdown ready: ${data.moves} moves, ${data.abilities} abilities, ${data.heldItems} held items, " +
-                        "type chart ${data.typeChart.size} types" +
+                        "type chart ${data.typeChart.size} types, " +
+                        "${GameItems.tms.size} TMs, ${GameItems.berries.size} berries, " +
+                        "${GameItems.fossils.size} fossils" +
                         (if (data.errors.isNotEmpty()) " (${data.errors.size} skipped: ${data.errors.first()})" else "")
                 )
                 return game

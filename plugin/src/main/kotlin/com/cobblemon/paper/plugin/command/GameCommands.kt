@@ -2,10 +2,12 @@ package com.cobblemon.paper.plugin.command
 
 import com.cobblemon.paper.engine.battles.BattleManager
 import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.items.GameItems
 import com.cobblemon.paper.engine.moves.toShowdownId
 import com.cobblemon.paper.engine.pokemon.Pokemon
 import com.cobblemon.paper.engine.storage.StoreType
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
+import com.cobblemon.paper.plugin.game.GameItemStacks
 import com.cobblemon.paper.plugin.game.PokeballItems
 import com.cobblemon.paper.plugin.game.PokemonEggItems
 import com.cobblemon.paper.plugin.gui.GameGuis
@@ -19,6 +21,7 @@ import io.papermc.paper.command.brigadier.Commands
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Bukkit
+import org.bukkit.GameMode
 import org.bukkit.Material
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
@@ -361,7 +364,7 @@ object GameCommands {
                                     .executes { context ->
                                         val player = context.source.sender as? Player ?: return@executes 0
                                         val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
-                                        val game = plugin.games ?: return@executes unavailable(player)
+                                        val game = plugin.game ?: return@executes unavailable(player)
                                         val slotA = IntegerArgumentType.getInteger(context, "slotA") - 1
                                         val slotB = IntegerArgumentType.getInteger(context, "slotB") - 1
                                         if (slotA == slotB) {
@@ -395,6 +398,166 @@ object GameCommands {
                                         ))
                                         Command.SINGLE_SUCCESS
                                     }
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("tm")
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .then(
+                                Commands.argument("move", StringArgumentType.word())
+                                    .executes { context ->
+                                        val player = context.source.sender as? Player ?: return@executes 0
+                                        val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
+                                        val pokemon = session.stores?.party?.get(slot(context)) ?: return@executes emptySlot(player)
+                                        val move = toShowdownId(StringArgumentType.getString(context, "move"))
+                                        val expected = "tm:$move"
+                                        if (GameItemStacks.identify(plugin, player.inventory.itemInMainHand) != expected) {
+                                            player.sendMessage(Component.text(
+                                                "Hold the ${GameItemStacks.displayName(expected)} in your main hand.",
+                                                NamedTextColor.RED,
+                                            ))
+                                            return@executes 0
+                                        }
+                                        val outcome = GameItems.useTechnicalMachine(pokemon, move)
+                                        if (!outcome.applied) {
+                                            player.sendMessage(Component.text(outcome.message, NamedTextColor.RED))
+                                            return@executes 0
+                                        }
+                                        if (player.gameMode != GameMode.CREATIVE) consumeMainHand(player, 1)
+                                        save(plugin, session)
+                                        player.sendMessage(Component.text(outcome.message, NamedTextColor.GREEN))
+                                        Command.SINGLE_SUCCESS
+                                    }
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("usegameitem")
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .then(
+                                Commands.argument("item", StringArgumentType.word())
+                                    .executes { context -> useGameItemCommand(plugin, context, null) }
+                                    .then(
+                                        Commands.argument("move", StringArgumentType.word())
+                                            .executes { context ->
+                                                useGameItemCommand(
+                                                    plugin,
+                                                    context,
+                                                    StringArgumentType.getString(context, "move"),
+                                                )
+                                            }
+                                    )
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("useberry")
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .then(
+                                Commands.argument("berry", StringArgumentType.word())
+                                    .executes { context ->
+                                        val player = context.source.sender as? Player ?: return@executes 0
+                                        val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
+                                        val pokemon = session.stores?.party?.get(slot(context)) ?: return@executes emptySlot(player)
+                                        val raw = StringArgumentType.getString(context, "berry")
+                                        val normalized = GameItemStacks.normalize(raw)
+                                        if (GameItems.berries.get(normalized) == null) {
+                                            player.sendMessage(Component.text("Unknown berry '$raw'.", NamedTextColor.RED))
+                                            return@executes 0
+                                        }
+                                        if (GameItemStacks.identify(plugin, player.inventory.itemInMainHand) != normalized) {
+                                            player.sendMessage(Component.text(
+                                                "Hold ${GameItemStacks.displayName(normalized)} in your main hand.",
+                                                NamedTextColor.RED,
+                                            ))
+                                            return@executes 0
+                                        }
+                                        val outcome = GameItems.useBerry(pokemon, normalized)
+                                        if (!outcome.applied) {
+                                            player.sendMessage(Component.text(outcome.message, NamedTextColor.RED))
+                                            return@executes 0
+                                        }
+                                        if (player.gameMode != GameMode.CREATIVE) consumeMainHand(player, 1)
+                                        save(plugin, session)
+                                        player.sendMessage(Component.text(outcome.message, NamedTextColor.GREEN))
+                                        Command.SINGLE_SUCCESS
+                                    }
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("fossil")
+                    .executes { context ->
+                        val player = context.source.sender as? Player ?: return@executes 0
+                        val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
+                        val species = plugin.species ?: return@executes unavailable(player)
+                        val main = GameItemStacks.identify(plugin, player.inventory.itemInMainHand)
+                        val off = GameItemStacks.identify(plugin, player.inventory.itemInOffHand)
+                        val usedMain = main != null && GameItems.fossils.forItem(main).isNotEmpty()
+                        val usedOff = off != null && GameItems.fossils.forItem(off).isNotEmpty()
+                        val items = buildList {
+                            if (usedMain) add(main!!)
+                            if (usedOff) add(off!!)
+                        }
+                        if (items.isEmpty()) {
+                            player.sendMessage(Component.text(
+                                "Hold fossil items in your main hand and off hand.",
+                                NamedTextColor.RED,
+                            ))
+                            return@executes 0
+                        }
+                        val revived = GameItems.reviveFossil(items, species) ?: run {
+                            player.sendMessage(Component.text(
+                                "Those fossils do not form a known fossil Pokémon.",
+                                NamedTextColor.RED,
+                            ))
+                            return@executes 0
+                        }
+                        revived.pokemon.originalTrainer = player.uniqueId.toString()
+                        revived.pokemon.originalTrainerName = player.name
+                        if (session.place(revived.pokemon) == null) {
+                            player.sendMessage(Component.text(
+                                "Your party and PC are full.",
+                                NamedTextColor.RED,
+                            ))
+                            return@executes 0
+                        }
+                        session.markSeen(revived.pokemon)
+                        session.markCaught(revived.pokemon)
+                        if (player.gameMode != GameMode.CREATIVE) {
+                            if (usedMain) consumeMainHand(player, 1)
+                            if (usedOff) consumeOffHand(player, 1)
+                        }
+                        save(plugin, session)
+                        player.sendMessage(Component.text(
+                            "Revived ${revived.pokemon.describe()} from ${revived.fossil.id.path}!",
+                            NamedTextColor.GREEN,
+                        ))
+                        Command.SINGLE_SUCCESS
+                    }
+            )
+            .then(
+                Commands.literal("givegameitem")
+                    .requires { it.sender.hasPermission(Permissions.COMMAND_ADMIN) }
+                    .then(
+                        Commands.argument("player", StringArgumentType.word())
+                            .then(
+                                Commands.argument("item", StringArgumentType.word())
+                                    .executes { context -> giveGameItem(plugin, context, 1) }
+                                    .then(
+                                        Commands.argument("count", IntegerArgumentType.integer(1, 64))
+                                            .executes { context ->
+                                                giveGameItem(
+                                                    plugin,
+                                                    context,
+                                                    IntegerArgumentType.getInteger(context, "count"),
+                                                )
+                                            }
+                                    )
                             )
                     )
             )
@@ -603,6 +766,99 @@ object GameCommands {
                             )
                     )
             )
+
+    private fun useGameItemCommand(
+        plugin: CobblemonPaperPlugin,
+        context: com.mojang.brigadier.context.CommandContext<CommandSourceStack>,
+        move: String?,
+    ): Int {
+        val player = context.source.sender as? Player ?: return 0
+        val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return 0
+        val pokemon = session.stores?.party?.get(slot(context)) ?: return emptySlot(player)
+        val raw = StringArgumentType.getString(context, "item")
+        val normalized = GameItemStacks.normalize(raw)
+        if (GameItemStacks.identify(plugin, player.inventory.itemInMainHand) != normalized) {
+            player.sendMessage(Component.text(
+                "Hold ${GameItemStacks.displayName(normalized)} in your main hand.",
+                NamedTextColor.RED,
+            ))
+            return 0
+        }
+        val outcome = when {
+            normalized.startsWith("tm:") ->
+                GameItems.useTechnicalMachine(pokemon, normalized.substringAfter(':'))
+            GameItems.berries.get(normalized) != null ->
+                GameItems.useBerry(pokemon, normalized)
+            else ->
+                GameItems.useItem(normalized, pokemon, move?.let(::toShowdownId))
+        }
+        if (!outcome.applied) {
+            player.sendMessage(Component.text(outcome.message, NamedTextColor.RED))
+            return 0
+        }
+        if (player.gameMode != GameMode.CREATIVE) {
+            consumeMainHand(player, 1)
+            outcome.replacement?.let { replacement ->
+                val item = if (replacement.path == "glass_bottle") {
+                    ItemStack(Material.GLASS_BOTTLE)
+                } else {
+                    GameItemStacks.create(plugin, replacement.path)
+                }
+                if (item != null) give(player, item)
+            }
+        }
+        save(plugin, session)
+        player.sendMessage(Component.text(outcome.message, NamedTextColor.GREEN))
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun giveGameItem(
+        plugin: CobblemonPaperPlugin,
+        context: com.mojang.brigadier.context.CommandContext<CommandSourceStack>,
+        count: Int,
+    ): Int {
+        val sender = context.source.sender
+        val target = online(sender, StringArgumentType.getString(context, "player")) ?: return 0
+        val raw = StringArgumentType.getString(context, "item")
+        if (!GameItems.isKnownItem(raw)) {
+            sender.sendMessage(Component.text("Unknown Cobblemon item '$raw'.", NamedTextColor.RED))
+            return 0
+        }
+        val normalized = GameItemStacks.normalize(raw)
+        val item = GameItemStacks.create(plugin, normalized, count)
+        if (item == null) {
+            sender.sendMessage(Component.text("Unknown Cobblemon item '$raw'.", NamedTextColor.RED))
+            return 0
+        }
+        give(target, item)
+        sender.sendMessage(Component.text(
+            "Gave $count ${GameItemStacks.displayName(normalized)} to ${target.name}.",
+            NamedTextColor.GREEN,
+        ))
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun consumeMainHand(player: Player, count: Int) {
+        val inventory = player.inventory
+        val stack = inventory.itemInMainHand
+        if (stack.amount <= count) {
+            inventory.setItemInMainHand(ItemStack(Material.AIR))
+        } else {
+            stack.amount = stack.amount - count
+            inventory.setItemInMainHand(stack)
+        }
+    }
+
+    private fun consumeOffHand(player: Player, count: Int) {
+        val inventory = player.inventory
+        val stack = inventory.itemInOffHand
+        if (stack.amount <= count) {
+            inventory.setItemInOffHand(ItemStack(Material.AIR))
+        } else {
+            stack.amount = stack.amount - count
+            inventory.setItemInOffHand(stack)
+        }
+    }
 
     private fun evolveCommand(
         plugin: CobblemonPaperPlugin,

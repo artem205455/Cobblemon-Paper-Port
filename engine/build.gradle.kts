@@ -44,6 +44,10 @@ val copiedDataDirectories = listOf(
     "spawn_pool_world" to "data/cobblemon/spawn_pool_world",
     "spawn_detail_presets" to "data/cobblemon/spawn_detail_presets",
     "spawning" to "data/cobblemon/spawning",
+    "tms" to "data/cobblemon/tms",
+    "berries" to "data/cobblemon/berries",
+    "fossils" to "data/cobblemon/fossils",
+    "mechanics" to "data/cobblemon/mechanics",
     "tags" to "data/cobblemon/tags",
 )
 val copiedDataFiles = listOf("showdown.zip", "showdown.json")
@@ -136,6 +140,10 @@ val generateGameDataIndexes = registerIndexTask(
         "dex_entries" to "dex-entry-files.txt",
         "spawn_pool_world" to "spawn-pool-files.txt",
         "spawn_detail_presets" to "spawn-preset-files.txt",
+        "tms" to "tm-files.txt",
+        "berries" to "berry-files.txt",
+        "fossils" to "fossil-files.txt",
+        "mechanics" to "mechanics-files.txt",
         "tags" to "tag-files.txt",
     ),
     files = listOf(

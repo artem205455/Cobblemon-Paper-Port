@@ -40,6 +40,10 @@ require_entry "META-INF/cobblemon/paper/dex-files.txt"
 require_entry "META-INF/cobblemon/paper/dex-entry-files.txt"
 require_entry "META-INF/cobblemon/paper/spawn-pool-files.txt"
 require_entry "META-INF/cobblemon/paper/spawn-preset-files.txt"
+require_entry "META-INF/cobblemon/paper/tm-files.txt"
+require_entry "META-INF/cobblemon/paper/berry-files.txt"
+require_entry "META-INF/cobblemon/paper/fossil-files.txt"
+require_entry "META-INF/cobblemon/paper/mechanics-files.txt"
 require_entry "META-INF/cobblemon/paper/tag-files.txt"
 require_entry "data/cobblemon/species/generation1/pikachu.json"
 require_entry "data/cobblemon/dexes/kanto.json"
@@ -47,6 +51,10 @@ require_entry "data/cobblemon/dex_entries/pokemon/kanto/pikachu.json"
 require_entry "data/cobblemon/spawn_pool_world/0025_pikachu.json"
 require_entry "data/cobblemon/spawn_detail_presets/natural.json"
 require_entry "data/cobblemon/spawning/best-spawner-config.json"
+require_entry "data/cobblemon/tms/thunderbolt.json"
+require_entry "data/cobblemon/berries/cheri_berry.json"
+require_entry "data/cobblemon/fossils/omanyte.json"
+require_entry "data/cobblemon/mechanics/potions.json"
 require_entry "data/cobblemon/tags/worldgen/biome/is_jungle.json"
 require_entry "data/cobblemon/showdown.zip"
 require_entry "data/cobblemon/showdown.json"
@@ -78,6 +86,10 @@ dex_entry_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/dex-entry-files.txt 
 spawn_pool_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/spawn-pool-files.txt | grep -c '\.json$' || true)"
 spawn_preset_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/spawn-preset-files.txt | grep -c '\.json$' || true)"
 tag_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/tag-files.txt | grep -c '\.json$' || true)"
+tm_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/tm-files.txt | grep -c '\.json$' || true)"
+berry_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/berry-files.txt | grep -c '\.json$' || true)"
+fossil_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/fossil-files.txt | grep -c '\.json$' || true)"
+mechanics_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/mechanics-files.txt | grep -c '\.json$' || true)"
 if [ "$dex_count" -lt 10 ]; then
   echo "ERROR: expected at least 10 dex files, found $dex_count" >&2
   exit 1
@@ -98,6 +110,22 @@ if [ "$tag_count" -lt 450 ]; then
   echo "ERROR: expected at least 450 tag files, found $tag_count" >&2
   exit 1
 fi
+if [ "$tm_count" -lt 330 ]; then
+  echo "ERROR: expected at least 330 TM files, found $tm_count" >&2
+  exit 1
+fi
+if [ "$berry_count" -lt 70 ]; then
+  echo "ERROR: expected at least 70 berry files, found $berry_count" >&2
+  exit 1
+fi
+if [ "$fossil_count" -lt 15 ]; then
+  echo "ERROR: expected at least 15 fossil files, found $fossil_count" >&2
+  exit 1
+fi
+if [ "$mechanics_count" -lt 5 ]; then
+  echo "ERROR: expected at least 5 mechanics files, found $mechanics_count" >&2
+  exit 1
+fi
 showdown_bytes="$(unzip -p "$JAR" data/cobblemon/showdown.zip | wc -c)"
 if [ "$showdown_bytes" -lt 100000 ]; then
   echo "ERROR: data/cobblemon/showdown.zip is too small ($showdown_bytes bytes)" >&2
@@ -114,4 +142,4 @@ if ! unzip -p "$JAR" META-INF/services/java.sql.Driver | grep -qx "com.cobblemon
   exit 1
 fi
 
-echo "Shadow JAR verification passed: $JAR ($species_count species JSON files, $dex_count dexes, $dex_entry_count dex entries, $spawn_pool_count spawn pools, $tag_count tags, $showdown_bytes-byte showdown.zip)"
+echo "Shadow JAR verification passed: $JAR ($species_count species JSON files, $dex_count dexes, $dex_entry_count dex entries, $spawn_pool_count spawn pools, $tag_count tags, $tm_count TMs, $berry_count berries, $fossil_count fossils, $showdown_bytes-byte showdown.zip)"
