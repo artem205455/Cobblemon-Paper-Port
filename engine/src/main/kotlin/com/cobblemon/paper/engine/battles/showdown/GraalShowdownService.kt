@@ -52,13 +52,15 @@ class GraalShowdownService(
         private set
     @Volatile var lastJsLog: String? = null
         private set
+    @Volatile var firstJsLog: String? = null
+        private set
 
     override val isOpen: Boolean get() = context != null
 
     /** Human-readable diagnostics for tests and debugging the GraalJS bridge. */
     fun debugState(): String =
         "received=$receivedFromShowdown payload=${lastShowdownPayload?.take(160)} " +
-            "error=$lastShowdownError jsLog=${lastJsLog?.take(600)}"
+            "error=$lastShowdownError firstLog=${firstJsLog?.take(900)} jsLog=${lastJsLog?.take(300)}"
 
     override fun openConnection() {
         if (context != null) {
@@ -241,6 +243,7 @@ class GraalShowdownService(
 
     @HostAccess.Export
     fun log(message: String) {
+        if (firstJsLog == null) firstJsLog = message
         lastJsLog = message
         LOGGER.info(message)
     }
