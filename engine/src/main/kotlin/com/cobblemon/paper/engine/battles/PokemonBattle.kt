@@ -398,7 +398,7 @@ class PokemonBattle internal constructor(
         notifyListener { listener.onRequest(this, actor, request) }
 
         if (request.needsChoice) {
-            if (actor.type == ActorType.WILD) {
+            if (actor.type != ActorType.PLAYER) {
                 actor.mustChoose = true
                 val actions = try {
                     BattleAi.choose(this, actor, request, random)

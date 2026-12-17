@@ -69,11 +69,11 @@ object BattleRewards {
                             facedFainted -> 1.0
                             else -> continue
                         }
-                        if (opponent.type == ActorType.PLAYER && facedFainted) {
+                        if (opponent.type != ActorType.WILD && facedFainted) {
                             winner.pokemon.recordDefeated(PartyMemberSnapshot.of(fainted.pokemon))
                         }
                         val enemyTeamWiped = actor.pokemonList.all { it.health <= 0 || it.gone }
-                        if (opponent.type != ActorType.PLAYER) {
+                        if (opponent.type == ActorType.WILD) {
                             continue
                         }
                         val experience = experienceFor(winner, fainted, multiplier, opponent, config)

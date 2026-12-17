@@ -29,6 +29,7 @@ import org.bukkit.Material
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
+import kotlin.random.Random
 
 object GameCommands {
     fun battleCommand(plugin: CobblemonPaperPlugin): LiteralArgumentBuilder<CommandSourceStack> =
@@ -603,6 +604,44 @@ object GameCommands {
                                             }
                                     )
                             )
+                    )
+            )
+            .then(
+                Commands.literal("trainer")
+                    .then(
+                        Commands.argument("npc", StringArgumentType.word())
+                            .executes { context ->
+                                val player = context.source.sender as? Player ?: return@executes 0
+                                val game = plugin.games ?: return@executes unavailable(player)
+                                val npcId = StringArgumentType.getString(context, "npc")
+                                val npc = game.npcs.get(npcId)
+                                if (npc == null) {
+                                    player.sendMessage(Component.text("Unknown trainer '$npcId'.", NamedTextColor.RED))
+                                    return@executes 0
+                                }
+                                if (!npc.canChallenge) {
+                                    player.sendMessage(Component.text(
+                                        "${npc.displayName} cannot be challenged.",
+                                        NamedTextColor.YELLOW,
+                                    ))
+                                    return@executes 0
+                                }
+                                val party = npc.buildParty(game.species, Random.Default)
+                                if (party.isEmpty()) {
+                                    player.sendMessage(Component.text(
+                                        "${npc.displayName} has no Pokémon to battle with.",
+                                        NamedTextColor.RED,
+                                    ))
+                                    return@executes 0
+                                }
+                                val name = npc.names.firstOrNull() ?: npc.displayName
+                                if (game.startTrainerBattle(player, name, party) == null) return@executes 0
+                                player.sendMessage(Component.text(
+                                    "Trainer $name challenged you with ${party.size} Pokémon!",
+                                    NamedTextColor.GOLD,
+                                ))
+                                Command.SINGLE_SUCCESS
+                            }
                     )
             )
             .then(

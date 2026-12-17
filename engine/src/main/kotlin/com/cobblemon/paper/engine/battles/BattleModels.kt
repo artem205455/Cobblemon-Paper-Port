@@ -45,7 +45,7 @@ data class BattleFormat(
     }
 }
 
-enum class ActorType { PLAYER, WILD }
+enum class ActorType { PLAYER, WILD, TRAINER }
 
 class BattlePokemon(val pokemon: Pokemon) {
     var health: Int

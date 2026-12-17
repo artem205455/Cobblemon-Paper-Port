@@ -27,6 +27,7 @@ import com.cobblemon.paper.engine.evolution.PartyMemberSnapshot
 import com.cobblemon.paper.engine.evolution.Requirement
 import com.cobblemon.paper.engine.items.GameItems
 import com.cobblemon.paper.engine.moves.toShowdownId
+import com.cobblemon.paper.engine.npc.NpcRegistry
 import com.cobblemon.paper.engine.pokedex.PokedexRegistry
 import com.cobblemon.paper.engine.pokemon.MoveSlot
 import com.cobblemon.paper.engine.pokemon.Pokemon
@@ -70,6 +71,7 @@ class GameService private constructor(
     val pokedex: PokedexRegistry,
     val spawnRegistry: SpawnRegistry,
     val tags: TagRegistry,
+    val npcs: NpcRegistry = NpcRegistry.loadFromClasspath(),
 ) : BattleListener {
     @Volatile private var tasksStarted = false
     @Volatile private var shuttingDown = false
@@ -174,6 +176,31 @@ class GameService private constructor(
         location: Location,
         random: Random = Random.Default,
     ): Boolean = spawner.spawnAt(species, level, location, random)
+
+    fun startTrainerBattle(player: Player, trainerName: String, party: List<Pokemon>): PokemonBattle? {
+        if (!isBattleReady) return null
+        val session = requireSession(player) ?: return null
+        if (BattleManager.battleByPlayer(player.uniqueId) != null) {
+            player.sendMessage(Component.text("You are already in a battle.", NamedTextColor.RED))
+            return null
+        }
+        val playerParty = session.partyPokemon()
+        if (playerParty.none { !it.isFainted }) {
+            player.sendMessage(Component.text("You have no Pokémon that can battle.", NamedTextColor.RED))
+            return null
+        }
+        return try {
+            BattleManager.startTrainer(
+                BattlePlayer(player.uniqueId, player.name, playerParty),
+                trainerName,
+                party,
+            )
+        } catch (e: RuntimeException) {
+            plugin.logger.log(Level.WARNING, "Could not start trainer battle for ${player.name}", e)
+            player.sendMessage(Component.text("The trainer battle could not be started.", NamedTextColor.RED))
+            null
+        }
+    }
 
     fun startWildBattle(player: Player, wild: Pokemon, entity: Entity?): PokemonBattle? {
         if (!isBattleReady) return null
@@ -1085,7 +1112,7 @@ class GameService private constructor(
                     "Showdown ready: ${data.moves} moves, ${data.abilities} abilities, ${data.heldItems} held items, " +
                         "type chart ${data.typeChart.size} types, " +
                         "${GameItems.tms.size} TMs, ${GameItems.berries.size} berries, " +
-                        "${GameItems.fossils.size} fossils" +
+                        "${GameItems.fossils.size} fossils, ${game.npcs.size} NPC trainers" +
                         (if (data.errors.isNotEmpty()) " (${data.errors.size} skipped: ${data.errors.first()})" else "")
                 )
                 return game

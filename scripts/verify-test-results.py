@@ -17,6 +17,7 @@ EXPECTED = {
         "com.cobblemon.paper.engine.evolution.EvolutionTest": 7,
         "com.cobblemon.paper.engine.breeding.BreedingTest": 5,
         "com.cobblemon.paper.engine.items.GameItemsTest": 7,
+        "com.cobblemon.paper.engine.npc.NpcTest": 2,
         "com.cobblemon.paper.engine.pokedex.PokedexTest": 3,
         "com.cobblemon.paper.engine.spawning.SpawnerTest": 5,
         "com.cobblemon.paper.engine.tags.TagRegistryTest": 2,

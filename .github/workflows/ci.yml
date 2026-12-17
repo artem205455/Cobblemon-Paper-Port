@@ -66,6 +66,8 @@ jobs:
           common/src/main/resources/data/cobblemon/fossils/
           common/src/main/resources/data/cobblemon/pokerods/
           common/src/main/resources/data/cobblemon/mechanics/
+          common/src/main/resources/data/cobblemon/npcs/
+          common/src/main/resources/data/cobblemon/npc_presets/
           common/src/main/resources/data/cobblemon/tags/
           common/src/main/resources/data/cobblemon/showdown.zip
           common/src/main/resources/data/cobblemon/showdown.json
@@ -84,7 +86,9 @@ jobs:
           fossil_count="$(find "$data/fossils" -name '*.json' | wc -l)"
           rod_count="$(find "$data/pokerods" -name '*.json' | wc -l)"
           mechanics_count="$(find "$data/mechanics" -name '*.json' | wc -l)"
-          echo "Fetched game data at $COBBLEMON_COMMIT: $species_count species, $dex_count dexes, $dex_entry_count dex entries, $spawn_count spawn pools, $preset_count presets, $tag_count tags, $tm_count TMs, $berry_count berries, $fossil_count fossils, $rod_count poké rods, $mechanics_count mechanics"
+          npc_count="$(find "$data/npcs" -name '*.json' | wc -l)"
+          npc_preset_count="$(find "$data/npc_presets" -name '*.json' | wc -l)"
+          echo "Fetched game data at $COBBLEMON_COMMIT: $species_count species, $dex_count dexes, $dex_entry_count dex entries, $spawn_count spawn pools, $preset_count presets, $tag_count tags, $tm_count TMs, $berry_count berries, $fossil_count fossils, $rod_count poké rods, $mechanics_count mechanics, $npc_count NPCs, $npc_preset_count NPC presets"
           test "$species_count" -eq 1025
           test "$dex_count" -ge 10
           test "$dex_entry_count" -ge 1000
@@ -96,6 +100,8 @@ jobs:
           test "$fossil_count" -eq 15
           test "$rod_count" -eq 48
           test "$mechanics_count" -ge 5
+          test "$npc_count" -eq 4
+          test "$npc_preset_count" -eq 1
           test -s "$data/showdown.zip"
           test -s "$data/showdown.json"
 

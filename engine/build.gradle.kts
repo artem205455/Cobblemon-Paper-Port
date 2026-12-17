@@ -49,6 +49,8 @@ val copiedDataDirectories = listOf(
     "fossils" to "data/cobblemon/fossils",
     "pokerods" to "data/cobblemon/pokerods",
     "mechanics" to "data/cobblemon/mechanics",
+    "npcs" to "data/cobblemon/npcs",
+    "npc_presets" to "data/cobblemon/npc_presets",
     "tags" to "data/cobblemon/tags",
 )
 val copiedDataFiles = listOf("showdown.zip", "showdown.json")
@@ -146,6 +148,8 @@ val generateGameDataIndexes = registerIndexTask(
         "fossils" to "fossil-files.txt",
         "pokerods" to "poke-rod-files.txt",
         "mechanics" to "mechanics-files.txt",
+        "npcs" to "npc-files.txt",
+        "npc_presets" to "npc-preset-files.txt",
         "tags" to "tag-files.txt",
     ),
     files = listOf(

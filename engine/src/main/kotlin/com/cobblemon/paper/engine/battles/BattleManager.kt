@@ -94,6 +94,41 @@ object BattleManager {
         )
     }
 
+    /** Starts a singles battle against an AI-controlled trainer party. */
+    fun startTrainer(
+        player: BattlePlayer,
+        trainerName: String,
+        trainerParty: List<com.cobblemon.paper.engine.pokemon.Pokemon>,
+        format: BattleFormat = BattleFormat.GEN_9_SINGLES,
+    ): PokemonBattle {
+        requireInstalled()
+        if (battleByPlayer(player.uuid) != null) {
+            throw IllegalStateException("You are already in a battle.")
+        }
+        require(trainerParty.isNotEmpty()) { "Trainer $trainerName has no Pokémon." }
+        val party = orderedParty(player.party)
+        val playerActor = BattleActor(
+            uuid = UUID.randomUUID(),
+            type = ActorType.PLAYER,
+            pokemonList = party.map { BattlePokemon(it) },
+            playerId = player.uuid,
+            displayName = player.name,
+        )
+        val trainerActor = BattleActor(
+            uuid = UUID.randomUUID(),
+            type = ActorType.TRAINER,
+            pokemonList = trainerParty.map { BattlePokemon(it) },
+            displayName = trainerName,
+        )
+        return launch(
+            format = format,
+            side1 = listOf(playerActor),
+            side2 = listOf(trainerActor),
+            isPvW = false,
+            isPvP = false,
+        )
+    }
+
     fun startPvp(
         player1: BattlePlayer,
         player2: BattlePlayer,
