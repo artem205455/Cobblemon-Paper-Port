@@ -34,7 +34,8 @@ object CampfirePotService {
     private fun key(plugin: CobblemonPaperPlugin, name: String): NamespacedKey =
         NamespacedKey(plugin, name)
 
-    private fun isLit(block: Block): Boolean = (block.state as? Campfire)?.isLit == true
+    private fun isLit(block: Block): Boolean =
+        (block.blockData as? org.bukkit.block.data.type.Campfire)?.isLit() == true
 
     fun interact(
         plugin: CobblemonPaperPlugin,

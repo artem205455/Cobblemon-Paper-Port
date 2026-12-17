@@ -456,16 +456,19 @@ fun parseRidingProperties(json: JsonObject?): RideProperties {
         behaviours[style] = parseBehaviour(style, value.asJsonObject)
     }
 
+    val legacyStats = parseLegacyStats(json.get("stats"))
     if (behaviours.isEmpty()) {
         json.get("behaviour")?.takeIf { it.isJsonObject }?.asJsonObject?.let { behaviour ->
-            val key = behaviour.string("key")
-            val style = key?.let(RidingStyle::byKey) ?: RidingStyle.LAND
-            behaviours[style] = parseBehaviour(style, behaviour, defaultKey = key)
+            val keyText = behaviour.string("key")
+            val style = keyText?.let(RidingStyle::byKey) ?: RidingStyle.LAND
+            val parsed = parseBehaviour(style, behaviour, defaultKey = keyText)
+            val mergedStats = if (parsed.stats.isEmpty()) legacyStats[style] ?: emptyMap() else parsed.stats
+            behaviours[style] = parsed.copy(stats = mergedStats)
         }
     }
 
     if (behaviours.isEmpty()) {
-        parseLegacyStats(json.get("stats")).forEach { (style, stats) ->
+        legacyStats.forEach { (style, stats) ->
             behaviours[style] = RidingBehaviourSettings(styleDefaultKey(style), stats)
         }
     }

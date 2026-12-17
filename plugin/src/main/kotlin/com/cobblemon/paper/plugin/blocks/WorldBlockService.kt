@@ -142,10 +142,10 @@ object WorldBlockService {
                 // TM Machine stores nothing in the block itself.
             }
             Kind.CAMPFIRE_POT -> {
-                val campfire = event.blockPlaced.state as? Campfire
-                if (campfire != null) {
-                    campfire.setLit(true)
-                    campfire.update()
+                val campfireData = event.blockPlaced.blockData as? org.bukkit.block.data.type.Campfire
+                if (campfireData != null) {
+                    campfireData.setLit(true)
+                    event.blockPlaced.setBlockData(campfireData)
                 }
             }
         }

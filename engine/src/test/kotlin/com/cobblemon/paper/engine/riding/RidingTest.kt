@@ -42,9 +42,10 @@ class RidingTest {
         assertEquals(80F, air.calculate(RidingStat.SPEED, 20F))
 
         val beedrill = species.require("beedrill")
-        val legacy = beedrill.standardForm.riding.behaviour(RidingStyle.LAND)
-        assertNotNull(legacy, "Legacy species riding stats must be converted to LAND behaviour")
-        assertEquals(10..20, legacy!!.stats[RidingStat.SPEED])
+        val legacy = beedrill.standardForm.riding.behaviour(RidingStyle.AIR)
+        assertNotNull(legacy, "Legacy species riding stats must be merged into the AIR glider behaviour")
+        assertEquals("air/glider", legacy!!.key.path)
+        assertEquals(10..20, legacy.stats[RidingStat.SPEED])
         assertEquals(75..100, legacy.stats[RidingStat.ACCELERATION])
     }
 
