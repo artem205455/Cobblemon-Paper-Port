@@ -377,7 +377,7 @@ class GameService private constructor(
             val moveset = request.active?.getOrNull(index)
             val move = moveset?.moves?.firstOrNull { it.canUse() }
             if (move != null) {
-                actions.add(BattleAction.Move(move.id, if (doubles) defaultTarget(move.id) else null))
+                actions.add(BattleAction.Move(move.id, if (doubles) defaultTarget(move.id, index) else null))
             } else {
                 actions.add(BattleAction.Default)
             }
@@ -385,16 +385,23 @@ class GameService private constructor(
         return actions.ifEmpty { listOf(BattleAction.Default) }
     }
 
-    private fun defaultTarget(moveId: String): String? {
+    private fun defaultTarget(moveId: String, activeIndex: Int = 0): String? {
         val template = com.cobblemon.paper.engine.moves.Moves.getByName(moveId) ?: return null
         return when (template.target) {
             com.cobblemon.paper.engine.moves.MoveTarget.self,
+            com.cobblemon.paper.engine.moves.MoveTarget.allies,
             com.cobblemon.paper.engine.moves.MoveTarget.allySide,
             com.cobblemon.paper.engine.moves.MoveTarget.allyTeam,
             com.cobblemon.paper.engine.moves.MoveTarget.all,
             com.cobblemon.paper.engine.moves.MoveTarget.allAdjacent,
             com.cobblemon.paper.engine.moves.MoveTarget.allAdjacentFoes,
             com.cobblemon.paper.engine.moves.MoveTarget.foeSide -> null
+            // Showdown target locators: positive for foes, negative for the
+            // user's own side (slot a is the user, slot b the ally in doubles).
+            com.cobblemon.paper.engine.moves.MoveTarget.adjacentAlly ->
+                if (activeIndex == 0) "-2" else "-1"
+            com.cobblemon.paper.engine.moves.MoveTarget.adjacentAllyOrSelf ->
+                if (activeIndex == 0) "-1" else "-2"
             else -> "+1"
         }
     }
@@ -561,7 +568,7 @@ class GameService private constructor(
             player.sendMessage(Component.text("There is no move in slot $slotIndex.", NamedTextColor.RED))
             return
         }
-        val effectiveTarget = target ?: if (battle.format.battleType.slotsPerActor > 1) defaultTarget(option.id) else null
+        val effectiveTarget = target ?: if (battle.format.battleType.slotsPerActor > 1) defaultTarget(option.id, activeIndex) else null
         submitAction(player, actor, activeIndex, BattleAction.Move(option.id, effectiveTarget))
     }
 

@@ -186,7 +186,7 @@ class PokemonBattle internal constructor(
                     if (!option.canUse()) throw BattleChoiceException("${option.name} cannot be used (no PP or disabled).")
                     action.target?.let { target ->
                         if (!TARGET_PATTERN.matches(target)) {
-                            throw BattleChoiceException("Invalid target '$target'; use a signed slot such as +1 or -1.")
+                            throw BattleChoiceException("Invalid target '$target'; use +1 or +2 for foes, -1 or -2 for allies.")
                         }
                     }
                     validated.add(BattleAction.Move(option.id, action.target))
@@ -960,7 +960,7 @@ class PokemonBattle internal constructor(
 
     companion object {
         private val LOGGER: Logger = Logger.getLogger("CobblemonPaper-Battle")
-        private val TARGET_PATTERN = Regex("[+-]?[1-3]|[a-c]")
+        private val TARGET_PATTERN = Regex("[+-]?[1-3]")
     }
 }
 
@@ -1016,8 +1016,12 @@ object BattleAi {
         if (battle.format.battleType.slotsPerActor <= 1) return null
         val template = Moves.getByName(option.id) ?: return null
         return when (template.target) {
-            MoveTarget.self, MoveTarget.allySide, MoveTarget.allyTeam, MoveTarget.all,
+            MoveTarget.self, MoveTarget.allies, MoveTarget.allySide, MoveTarget.allyTeam, MoveTarget.all,
             MoveTarget.allAdjacent, MoveTarget.allAdjacentFoes, MoveTarget.foeSide -> null
+            // Showdown target locators: positive for foes, negative for the
+            // user's own side (slot a is the user, slot b the ally in doubles).
+            MoveTarget.adjacentAlly -> if (slotIndex == 0) "-2" else "-1"
+            MoveTarget.adjacentAllyOrSelf -> if (slotIndex == 0) "-1" else "-2"
             else -> "+1"
         }
     }

@@ -1426,7 +1426,7 @@ async function main() {
     for (const slot of [0, 9]) {
       if (!slots[slot]) throw new Error(`Doubles battle GUI move slot ${slot} is empty`)
     }
-    for (const slot of [8, 17, 18, 19, 20, 21, 22, 23, 27, 28, 29, 30, 31, 32]) {
+    for (const slot of [8, 17, 18, 19, 20, 21, 22, 23, 27, 28, 29, 30]) {
       if (!slots[slot]) throw new Error(`Doubles battle GUI slot ${slot} is empty`)
     }
     if (!compact(itemText(slots[8])).includes('active1') ||
@@ -1434,9 +1434,9 @@ async function main() {
       throw new Error(`Doubles active info icons are missing: ${describeWindow(window)}`)
     }
 
-    // Change the move target to foe 2; the battle GUI re-renders with it.
+    // Change the move target to foe 2 (+2); the battle GUI re-renders with it.
     let reopened = await clickSlotNewWindow(window, 28, 0)
-    if (!itemText(slotsOf(reopened)[0]).includes('-1')) {
+    if (!itemText(slotsOf(reopened)[0]).includes('+2')) {
       throw new Error(`Target selection is missing from move names: ${describeWindow(reopened)}`)
     }
     const targetTitle = windowTitle(reopened)
@@ -1450,7 +1450,23 @@ async function main() {
     await waitForChat('Choose a move for active Pokémon 2.', 6000)
     clearChat()
     await bot.clickWindow(9, 0, 0)
-    await sleep(500)
+    const outcomeDeadline = Date.now() + 12000
+    let resolved = false
+    while (Date.now() < outcomeDeadline) {
+      const invalid = messages.find((message) => message.includes('[Invalid choice]'))
+      if (invalid) throw new Error(`Showdown rejected the doubles choice: ${invalid}`)
+      if (messages.some((message) =>
+        message.includes('Turn 2') || message.includes('Your turn!'))) {
+        resolved = true
+        break
+      }
+      await sleep(100)
+    }
+    if (!resolved) {
+      throw new Error(
+        `The doubles turn did not resolve. Recent: ${messages.slice(-6).join(' | ') || '<none>'}`,
+      )
+    }
     await forfeitBattle()
     await waitUntil(() => bot.currentWindow == null, 6000, 'the doubles battle GUI to close')
   })

@@ -43,7 +43,15 @@ object GameGuis {
     const val KIND_TM_MACHINE = "tm_machine"
     const val KIND_PASTURE = "pasture"
     private const val PAGE_SIZE = 45
-    private val TARGET_LABELS = listOf("+1" to "Foe 1", "-1" to "Foe 2", "1" to "Slot 1", "2" to "Slot 2", "a" to "Ally a", "b" to "Ally b")
+    // Showdown target locators: positive slots are foes, negative slots are
+    // the player's own side (in doubles -1 is slot a, the user, and -2 is the
+    // ally in slot b).
+    private val TARGET_LABELS = listOf(
+        "+1" to "Foe 1",
+        "+2" to "Foe 2",
+        "-1" to "Ally a",
+        "-2" to "Ally b",
+    )
     private val targets = ConcurrentHashMap<UUID, String>()
     private val switchActive = ConcurrentHashMap<UUID, Int>()
 
@@ -142,7 +150,7 @@ object GameGuis {
                 Material.FEATHER, "Move target", NamedTextColor.GRAY,
                 listOf(
                     "In doubles use /battle move <slot> [target].",
-                    "Targets: +1, -1, 1, 2 or a, b.",
+                    "Targets: +1 or +2 for foes, -1 or -2 for allies.",
                 ),
             ))
         }
