@@ -1421,10 +1421,12 @@ async function main() {
       throw new Error(`Doubles battle GUI has unexpected title: ${title}`)
     }
     const slots = slotsOf(window)
-    for (const slot of [0, 1, 2, 3, 9, 10, 11, 12]) {
+    // Both active rows must offer at least their first move: the Pokémon on the
+    // field can know fewer than four moves.
+    for (const slot of [0, 9]) {
       if (!slots[slot]) throw new Error(`Doubles battle GUI move slot ${slot} is empty`)
     }
-    for (const slot of [8, 17, 18, 19, 27, 28, 29, 30, 31, 32]) {
+    for (const slot of [8, 17, 18, 19, 20, 21, 22, 23, 27, 28, 29, 30, 31, 32]) {
       if (!slots[slot]) throw new Error(`Doubles battle GUI slot ${slot} is empty`)
     }
     if (!compact(itemText(slots[8])).includes('active1') ||
