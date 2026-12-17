@@ -220,6 +220,39 @@ class ShowdownBattleTest {
     }
 
     @Test
+    fun `doubles request seats both active Pokemon before switch lines`() {
+        val playerId = UUID.randomUUID()
+        val pikachu = PokemonFactory.create(species.require("pikachu"), level = 50, random = Random(7))
+        pikachu.originalTrainer = playerId.toString()
+        val garchomp = PokemonFactory.create(species.require("garchomp"), level = 50, random = Random(8))
+        garchomp.originalTrainer = playerId.toString()
+        val trainerParty = listOf(
+            PokemonFactory.create(species.require("spiritomb"), level = 100, random = Random(9)),
+            PokemonFactory.create(species.require("porygonz"), level = 100, random = Random(10)),
+        )
+        val battle = BattleManager.startTrainer(
+            BattlePlayer(playerId, "Ash", listOf(pikachu, garchomp)),
+            "Red",
+            trainerParty,
+            BattleFormat.GEN_9_DOUBLES,
+        )
+        val playerActor = battle.participantOfPlayer(playerId) ?: error("Missing player actor")
+
+        assertTrue(
+            await { playerActor.mustChoose || battle.ended },
+            "Timed out waiting for the doubles request; log=$chat bridge=${service.debugState()}",
+        )
+        if (!battle.ended) {
+            assertEquals(2, playerActor.request?.active?.size, "Doubles request must have two active movesets")
+            assertNotNull(playerActor.activePokemon.getOrNull(0)?.battlePokemon, "Active 1 must be seated on the request")
+            assertNotNull(playerActor.activePokemon.getOrNull(1)?.battlePokemon, "Active 2 must be seated on the request")
+            battle.forfeit(playerActor)
+        }
+        assertTrue(await { battle.ended }, "Forfeit did not end the doubles battle; log=$chat")
+        assertEquals(BattleOutcome.FORFEIT, results[battle.battleId]?.outcome)
+    }
+
+    @Test
     fun `fleeing a wild battle keeps the wild Pokemon and heals it`() {
         val playerId = UUID.randomUUID()
         val pikachu = PokemonFactory.create(species.require("pikachu"), level = 20, random = Random(5))

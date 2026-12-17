@@ -23,7 +23,7 @@ EXPECTED = {
         "com.cobblemon.paper.engine.tags.TagRegistryTest": 2,
         "com.cobblemon.paper.engine.catching.CaptureCalculatorTest": 4,
         "com.cobblemon.paper.engine.battles.BattleRequestTest": 3,
-        "com.cobblemon.paper.engine.battles.ShowdownBattleTest": 4,
+        "com.cobblemon.paper.engine.battles.ShowdownBattleTest": 5,
         "com.cobblemon.paper.engine.riding.RidingTest": 2,
         "com.cobblemon.paper.engine.cooking.CookingTest": 3,
         "com.cobblemon.paper.engine.data.LegacyPokemonImportTest": 4,

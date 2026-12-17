@@ -387,6 +387,8 @@ class PokemonBattle internal constructor(
             }
         }
 
+        seatActivesFromRequest(actor, request)
+
         request.active?.forEachIndexed { index, moveset ->
             val battlePokemon = actor.activePokemon.getOrNull(index)?.battlePokemon ?: return@forEachIndexed
             for (option in moveset.moves) {
@@ -419,6 +421,26 @@ class PokemonBattle internal constructor(
             } else {
                 actor.mustChoose = true
             }
+        }
+    }
+
+    /**
+     * Showdown can deliver the first turn's request before the switch lines of
+     * the same batch. Seat the active Pokémon from the request's side data so
+     * listeners (the battle GUI) already see them; later requests are left to
+     * the switch lines, which know the exact active slot.
+     */
+    private fun seatActivesFromRequest(actor: BattleActor, request: BattleRequest) {
+        val entries = request.side?.pokemon?.filter { it.active } ?: return
+        if (entries.isEmpty()) return
+        if (actor.activePokemon.any { it.battlePokemon != null }) return
+        entries.forEachIndexed { index, entry ->
+            val slot = actor.activePokemon.getOrNull(index) ?: return@forEachIndexed
+            val target = resolveSwitchPokemon(actor, entry.details, slot) ?: return@forEachIndexed
+            slot.battlePokemon = target
+            target.willBeSwitchedIn = false
+            target.health = entry.condition.hp
+            target.pokemon.status = entry.condition.statusCode()
         }
     }
 

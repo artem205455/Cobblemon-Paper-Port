@@ -72,6 +72,27 @@ bot._client.on('set_slot', (packet) => {
 bot._client.on('window_items', (packet) => {
   if (packet && typeof packet.stateId === 'number') serverStateId = packet.stateId
 })
+// Mineflayer only clears bot.vehicle when a set_passengers packet still lists
+// the bot, and its entity-removal listener is on the wrong emitter. A vanilla
+// client also leaves the vehicle when the vehicle's passenger list no longer
+// contains the player or when the vehicle entity is removed.
+bot._client.on('set_passengers', (packet) => {
+  if (!packet || !bot.vehicle) return
+  const passengers = packet.passengers || []
+  if (packet.entityId === bot.vehicle.id && !passengers.includes(bot.entity.id)) {
+    const vehicle = bot.vehicle
+    bot.vehicle = null
+    bot.emit('dismount', vehicle)
+  }
+})
+bot._client.on('entity_destroy', (packet) => {
+  if (!packet || !bot.vehicle) return
+  const vehicle = bot.vehicle
+  if ((packet.entityIds || []).includes(vehicle.id)) {
+    bot.vehicle = null
+    bot.emit('dismount', vehicle)
+  }
+})
 bot._client.on('packet', (data, meta) => {
   const name = String(meta?.name || '')
   if (name.includes('sound')) {
