@@ -46,6 +46,59 @@ class PlayerSession(val uuid: UUID, val name: String) {
     }
 
     /**
+     * Moves a Pokémon to [toSlot] in [toType]. If the destination contains a
+     * different Pokémon, the two are swapped, including across party and PC.
+     * Returns false when the source slot is empty or either slot is out of range.
+     */
+    fun move(fromType: StoreType, fromSlot: Int, toType: StoreType, toSlot: Int): Boolean {
+        val current = stores ?: return false
+        val fromStore = current.store(fromType)
+        val toStore = current.store(toType)
+        if (fromSlot !in 0 until fromStore.capacity || toSlot !in 0 until toStore.capacity) {
+            return false
+        }
+        val moving = fromStore.get(fromSlot) ?: return false
+        if (fromType == toType && fromSlot == toSlot) {
+            return true
+        }
+        val displaced = toStore.get(toSlot)
+
+        if (fromType == toType) {
+            var updated = fromStore.withSlot(fromSlot, null).withSlot(toSlot, moving)
+            if (displaced != null) {
+                updated = updated.withSlot(fromSlot, displaced)
+            }
+            stores = current.withStore(updated)
+        } else {
+            val newFrom = fromStore.withSlot(fromSlot, displaced)
+            val newTo = toStore.withSlot(toSlot, null).withSlot(toSlot, moving)
+            val newParty = if (toType == StoreType.PARTY) newTo else newFrom
+            val newPc = if (toType == StoreType.PC) newTo else newFrom
+            stores = PlayerStores(owner = current.owner, party = newParty, pc = newPc)
+        }
+        markDirty()
+        return true
+    }
+
+    /**
+     * Moves the Pokémon at [fromSlot] to the first free slot of [targetType].
+     * Returns null when the source slot is empty or the target store is full.
+     */
+    fun moveToFirstFree(fromType: StoreType, fromSlot: Int, targetType: StoreType): Placement? {
+        val current = stores ?: return null
+        current.store(fromType).get(fromSlot) ?: return null
+        val targetSlot = current.store(targetType).firstFreeSlot() ?: return null
+        if (targetType == fromType && targetSlot == fromSlot) {
+            return Placement(targetType, targetSlot)
+        }
+        return if (move(fromType, fromSlot, targetType, targetSlot)) {
+            Placement(targetType, targetSlot)
+        } else {
+            null
+        }
+    }
+
+    /**
      * Moves the local revision tokens to the ones a completed save produced.
      * Content changed while that save was in flight stays in place.
      */

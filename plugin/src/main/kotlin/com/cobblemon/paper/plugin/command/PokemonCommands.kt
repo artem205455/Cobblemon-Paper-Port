@@ -7,6 +7,7 @@ import com.cobblemon.paper.engine.storage.PokemonStoreSnapshot
 import com.cobblemon.paper.engine.storage.StorageSizes
 import com.cobblemon.paper.engine.storage.StoreType
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
+import com.cobblemon.paper.plugin.gui.PokemonGui
 import com.cobblemon.paper.plugin.config.ReloadResult
 import com.cobblemon.paper.plugin.session.PlayerSession
 import com.mojang.brigadier.Command
@@ -27,7 +28,7 @@ object PokemonCommands {
     fun pokemonCommand(plugin: CobblemonPaperPlugin): LiteralArgumentBuilder<CommandSourceStack> =
         Commands.literal("pokemon")
             .requires { source -> source.sender.hasPermission(Permissions.COMMAND_POKEMON) }
-            .executes { context -> showParty(plugin, context.source.sender) }
+            .executes { context -> openPartyGui(plugin, context.source.sender) }
             .then(
                 Commands.literal("list")
                     .requires { source -> source.sender.hasPermission(Permissions.COMMAND_POKEMON) }
@@ -117,7 +118,7 @@ object PokemonCommands {
     fun pcCommand(plugin: CobblemonPaperPlugin): LiteralArgumentBuilder<CommandSourceStack> =
         Commands.literal("pc")
             .requires { source -> source.sender.hasPermission(Permissions.COMMAND_PC) }
-            .executes { context -> showPc(plugin, context.source.sender) }
+            .executes { context -> openPcGui(plugin, context.source.sender) }
             .then(
                 Commands.argument("slot", IntegerArgumentType.integer(1, StorageSizes.PC_SLOTS))
                     .executes { context ->
@@ -129,6 +130,24 @@ object PokemonCommands {
                         )
                     }
             )
+
+    private fun openPartyGui(plugin: CobblemonPaperPlugin, sender: CommandSender): Int {
+        val player = sender as? Player ?: return showParty(plugin, sender)
+        if (requireLoadedSession(plugin, sender) == null) {
+            return 0
+        }
+        PokemonGui.open(plugin, player, StoreType.PARTY)
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun openPcGui(plugin: CobblemonPaperPlugin, sender: CommandSender): Int {
+        val player = sender as? Player ?: return showPc(plugin, sender)
+        if (requireLoadedSession(plugin, sender) == null) {
+            return 0
+        }
+        PokemonGui.open(plugin, player, StoreType.PC)
+        return Command.SINGLE_SUCCESS
+    }
 
     private fun showParty(plugin: CobblemonPaperPlugin, sender: CommandSender): Int {
         val session = requireLoadedSession(plugin, sender) ?: return 0
@@ -334,7 +353,7 @@ object PokemonCommands {
         }
     }
 
-    private fun requireLoadedSession(
+    internal fun requireLoadedSession(
         plugin: CobblemonPaperPlugin,
         sender: CommandSender,
     ): PlayerSession? {

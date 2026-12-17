@@ -14,6 +14,9 @@ EXPECTED = {
     "storage-mysql": {
         "com.cobblemon.paper.storage.mysql.MysqlPokemonStoreRepositoryTest": 9,
     },
+    "plugin": {
+        "com.cobblemon.paper.plugin.session.PlayerSessionTest": 4,
+    },
 }
 
 def fail(message: str) -> None:

@@ -42,7 +42,7 @@
 | MySQL Connector/J | 9.2.0 | `gradle/libs.versions.toml` |
 | JUnit | 5.11.4 | `gradle/libs.versions.toml` |
 | JUnit Platform Launcher | 1.11.4 | `gradle/libs.versions.toml` (закреплён явно) |
-| Testcontainers | 1.21.3 | `gradle/libs.versions.toml` |
+| Testcontainers | 1.21.4 | `gradle/libs.versions.toml` |
 | Тестовый MySQL | `mysql:8.4` | `MysqlPokemonStoreRepositoryTest` |
 
 ## Результаты сборки и тестов
