@@ -53,12 +53,6 @@ interface ShowdownService {
     fun indicateSpeciesInitialized()
 
     /**
-     * Pumps pending JS promise/microtask work (Showdown BattleStreams are
-     * async generators). Implementations without async JS can leave this empty.
-     */
-    fun pump() {}
-
-    /**
      * Receives every output block produced by Showdown. The callback is called
      * from Showdown's JS threads, so the battle engine only enqueues the
      * message and processes it on the server thread.

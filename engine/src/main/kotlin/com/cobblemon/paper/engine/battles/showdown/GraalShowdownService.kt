@@ -140,9 +140,9 @@ class GraalShowdownService(
             };
             """.trimIndent(),
         )
-        created.eval("js", index.readText(Charsets.UTF_8))
-        sendBattleMessageFunction = created.getBindings("js").getMember("sendBattleMessage")
-            ?: error("Showdown index.js did not define sendBattleMessage")
+        created.eval("js", index.readText(Charsets.UTF_8) + SYNC_BRIDGE)
+        sendBattleMessageFunction = created.getBindings("js").getMember("__cobbleSendBattleMessage")
+            ?: error("Showdown bridge did not define __cobbleSendBattleMessage")
         context = created
     }
 
@@ -159,7 +159,8 @@ class GraalShowdownService(
 
     override fun startBattle(battleId: UUID, messages: Array<String>) {
         val bindings = bindings()
-        val start = bindings.getMember("startBattle") ?: error("Showdown index.js did not define startBattle")
+        val start = bindings.getMember("__cobbleStartBattle")
+            ?: error("Showdown bridge did not define __cobbleStartBattle")
         try {
             start.execute(this, battleId.toString(), messages)
         } catch (e: RuntimeException) {
@@ -168,13 +169,14 @@ class GraalShowdownService(
     }
 
     override fun endBattle(battleId: UUID) {
-        val end = bindings().getMember("endBattle") ?: error("Showdown index.js did not define endBattle")
+        val end = bindings().getMember("__cobbleEndBattle")
+            ?: error("Showdown bridge did not define __cobbleEndBattle")
         end.execute(battleId.toString())
     }
 
     override fun send(battleId: UUID, messages: Array<String>) {
         val send = sendBattleMessageFunction ?: error("Showdown is not connected")
-        send.execute(battleId.toString(), messages)
+        send.execute(this, battleId.toString(), messages)
     }
 
     override fun getRegistryData(type: String): JsonArray {
@@ -209,17 +211,6 @@ class GraalShowdownService(
 
     override fun indicateSpeciesInitialized() {
         bindings().getMember("afterSpeciesInit")?.execute()
-    }
-
-    override fun pump() {
-        val current = context ?: return
-        try {
-            // Entering GraalJS to evaluate a no-op drains queued promise jobs,
-            // which is what advances the Showdown BattleStream async iterators.
-            current.eval("js", "0")
-        } catch (e: RuntimeException) {
-            lastShowdownError = "pump: ${e::class.simpleName}: ${e.message}"
-        }
     }
 
     private fun bindings(): Value = context?.getBindings("js") ?: error("Showdown is not connected")
@@ -259,5 +250,59 @@ class GraalShowdownService(
 
     companion object {
         private val LOGGER: Logger = Logger.getLogger("CobblemonPaper-Showdown")
+
+        /**
+         * Synchronous replacement for the async BattleStream reader in the
+         * stock `index.js`. GraalJS does not run a Node-style event loop, so
+         * the original `for await (const output of battleStream)` loop never
+         * advances when embedded in a host application. BattleStream fills its
+         * `buf` array synchronously inside `write`, so draining it right after
+         * every write delivers every Showdown output deterministically.
+         */
+        private val SYNC_BRIDGE = """
+
+;
+(function() {
+    const __cobbleStreams = new Map();
+    function __cobbleDrain(host, battleId, stream) {
+        if (!stream || !stream.buf) return;
+        while (stream.buf.length > 0) {
+            const output = stream.buf.shift();
+            try {
+                host.sendFromShowdown(battleId, String(output));
+            } catch (e) {
+                try { host.log('Cobblemon bridge callback error: ' + (e && e.stack ? e.stack : e)); } catch (_) {}
+            }
+        }
+    }
+    function __cobbleWrite(host, battleId, stream, messages) {
+        try {
+            for (const element of messages) {
+                stream.write(element);
+                __cobbleDrain(host, battleId, stream);
+            }
+        } catch (err) {
+            try { host.log(err && err.stack ? err.stack : String(err)); } catch (_) {}
+        }
+    }
+    globalThis.__cobbleStartBattle = function(host, battleId, requestMessages) {
+        const battleStream = new BS.BattleStream();
+        __cobbleStreams.set(battleId, battleStream);
+        __cobbleWrite(host, battleId, battleStream, requestMessages);
+    };
+    globalThis.__cobbleSendBattleMessage = function(host, battleId, messages) {
+        const battleStream = __cobbleStreams.get(battleId);
+        if (battleStream == null) return;
+        __cobbleWrite(host, battleId, battleStream, messages);
+    };
+    globalThis.__cobbleEndBattle = function(battleId) {
+        const battleStream = __cobbleStreams.get(battleId);
+        if (battleStream != null) {
+            try { battleStream._writeEnd(); } catch (_) {}
+            __cobbleStreams.delete(battleId);
+        }
+    };
+})();
+""".trimIndent()
     }
 }
