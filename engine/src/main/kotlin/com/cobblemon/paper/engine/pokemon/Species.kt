@@ -1,0 +1,80 @@
+/*
+ * Copyright (C) 2023 Cobblemon Contributors
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * Data model extracted from common/pokemon/Species.kt.
+ */
+package com.cobblemon.paper.engine.pokemon
+
+import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.experience.ExperienceGroup
+import com.cobblemon.paper.engine.stats.Stat
+
+class Species(
+    val id: Identifier,
+    val name: String,
+    val nationalPokedexNumber: Int,
+    val implemented: Boolean,
+    val primaryType: Identifier,
+    val secondaryType: Identifier?,
+    val maleRatio: Float,
+    val baseStats: Map<Stat, Int>,
+    val evYield: Map<Stat, Int>,
+    val baseExperienceYield: Int,
+    val experienceGroup: ExperienceGroup,
+    val catchRate: Int,
+    val eggCycles: Int,
+    val baseFriendship: Int,
+    val baseScale: Float,
+    val height: Float,
+    val weight: Float,
+    val hitbox: Hitbox,
+    val abilities: List<String>,
+    val moves: Learnset,
+    val eggGroups: Set<String>,
+    val labels: Set<String>,
+    val pokedex: List<String>,
+    val aspects: Set<String>,
+    forms: List<FormData> = emptyList(),
+) {
+    /**
+     * Mirrors the original Species.initialize: when a species declares forms,
+     * the standard form is placed first so aspect lookups can fall back to it.
+     * An explicit form named "Normal" counts as the standard form, matching
+     * the original FormData showdown-ID equality.
+     */
+    val standardForm: FormData by lazy {
+        FormData("Normal", this, FormData.Overrides(aspects = aspects))
+    }
+
+    var forms: List<FormData> = withStandardForm(forms)
+        internal set(value) {
+            field = withStandardForm(value)
+        }
+
+    private fun withStandardForm(value: List<FormData>): List<FormData> =
+        if (value.isEmpty() || value.any { it.name.equals(standardForm.name, ignoreCase = true) }) {
+            value
+        } else {
+            listOf(standardForm) + value
+        }
+
+    val types: List<Identifier>
+        get() = secondaryType?.let { listOf(primaryType, it) } ?: listOf(primaryType)
+
+    fun getFormByName(name: String): FormData? =
+        forms.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    fun getForm(aspects: Set<String>): FormData =
+        forms.lastOrNull { aspects.containsAll(it.aspects) } ?: standardForm
+
+    fun getFormOrThrow(name: String): FormData =
+        getFormByName(name) ?: error("No form '$name' for species ${id}")
+
+    companion object {
+        val SHEDINJA: Identifier = Identifier.cobblemon("shedinja")
+    }
+}

@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build, test and verify JAR
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          path: cobblemon-paper
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Check for committed secrets
+        working-directory: cobblemon-paper
+        run: |
+          set -euo pipefail
+          if grep -RInE '(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----)' --exclude-dir=.git .; then
+            echo "ERROR: potential secret found in repository" >&2
+            exit 1
+          fi
+          echo "No obvious secrets found."
+
+      - name: Fetch Cobblemon species JSON for verification
+        env:
+          COBBLEMON_COMMIT: 5aba9a9c58f657037e336151589ef5fed2e11421
+        run: |
+          set -euo pipefail
+          git init cobblemon-main
+          cd cobblemon-main
+          git remote add origin https://gitlab.com/cable-mc/cobblemon.git
+          git config core.sparseCheckout true
+          mkdir -p .git/info
+          printf '%s\n' 'common/src/main/resources/data/cobblemon/species/' > .git/info/sparse-checkout
+          git fetch --depth 1 --filter=blob:none origin "$COBBLEMON_COMMIT"
+          git checkout --detach FETCH_HEAD
+          species_count="$(find common/src/main/resources/data/cobblemon/species -name '*.json' | wc -l)"
+          echo "Fetched $species_count species JSON files at $COBBLEMON_COMMIT"
+          test "$species_count" -eq 1025
+
+      - name: Build all modules and run unit/integration tests
+        working-directory: cobblemon-paper
+        run: bash ./gradlew clean build --console=plain --stacktrace
+
+      - name: Verify mandatory tests actually executed
+        working-directory: cobblemon-paper
+        run: python3 scripts/verify-test-results.py
+
+      - name: Verify final Shadow JAR
+        working-directory: cobblemon-paper
+        run: bash scripts/verify-jar.sh
+
+      - name: Upload-free summary
+        run: |
+          echo "Build, tests and JAR verification succeeded."
+          echo "Artifacts are intentionally not uploaded or published by this workflow."

@@ -1,0 +1,22 @@
+name: Cobblemon
+version: '${version}'
+main: com.cobblemon.paper.plugin.CobblemonPaperPlugin
+api-version: '1.21'
+description: Standalone Cobblemon Pokémon engine for Paper using original species data and formulas.
+authors: [Cobblemon Contributors]
+website: https://cobblemon.com
+softdepend: [ViaVersion, ViaBackwards, LuckPerms]
+
+permissions:
+  cobblemon.command.pokemon:
+    description: Allows using /pokemon to view your party and Pokémon
+    default: true
+  cobblemon.command.pc:
+    description: Allows using /pc to view your PC storage
+    default: true
+  cobblemon.command.admin:
+    description: Allows using /pokemon give to give Pokémon to players
+    default: op
+  cobblemon.admin.reload:
+    description: Allows using /pokemon reload to reload the plugin configuration
+    default: op

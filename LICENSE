@@ -1,0 +1,28 @@
+Copyright (c) 2026 artem205455. All Rights Reserved.
+
+This repository uses a mixed licensing model:
+
+1. Proprietary components
+   Original components of the Cobblemon Paper Port that do not carry the
+   Mozilla Public License header (including the plugin module, tests, build
+   scripts, CI configuration, scripts and documentation written for this
+   project) are proprietary and All Rights Reserved. No permission is granted
+   to copy, modify, distribute, sublicense or use them except as expressly
+   permitted in writing by the copyright owner.
+
+2. Mozilla Public License 2.0 components
+   Files that contain the notice "This Source Code Form is subject to the terms
+   of the Mozilla Public License, v. 2.0" are licensed under the Mozilla Public
+   License, Version 2.0. A copy of that license is provided in
+   LICENSE-MPL-2.0.txt. Those files are ported or derived from Cobblemon and
+   retain their original copyright and license notices.
+
+3. Third-party components
+   This repository does not vendor third-party binary dependencies or
+   Cobblemon assets/game data. Dependencies and their licenses are listed in
+   THIRD_PARTY_NOTICES.md. CI fetches the Cobblemon species JSON files from the
+   upstream Cobblemon repository at a pinned commit for build verification only;
+   those files are not redistributed by this repository. Model, texture, sound,
+   language and other Cobblemon assets are not included.
+
+See THIRD_PARTY_NOTICES.md and LICENSE-MPL-2.0.txt for details.

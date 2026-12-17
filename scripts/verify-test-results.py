@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Verify that the mandatory JUnit test suites actually executed successfully."""
+
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+EXPECTED = {
+    "engine": {
+        "com.cobblemon.paper.engine.stats.StatsTest": 3,
+        "com.cobblemon.paper.engine.data.PokemonJsonCodecTest": 8,
+        "com.cobblemon.paper.engine.storage.PlayerStoresTest": 7,
+    },
+    "storage-mysql": {
+        "com.cobblemon.paper.storage.mysql.MysqlPokemonStoreRepositoryTest": 9,
+    },
+}
+
+def fail(message: str) -> None:
+    print(f"ERROR: {message}", file=sys.stderr)
+    sys.exit(1)
+
+def main() -> int:
+    total_tests = 0
+    for module, expected_classes in EXPECTED.items():
+        results_dir = Path(module) / "build" / "test-results" / "test"
+        if not results_dir.is_dir():
+            fail(f"missing test results directory: {results_dir}")
+        xml_files = sorted(results_dir.glob("TEST-*.xml"))
+        if not xml_files:
+            fail(f"no JUnit XML reports found in {results_dir}")
+
+        counts: dict[str, int] = {}
+        for xml_file in xml_files:
+            root = ET.parse(xml_file).getroot()
+            suites = list(root) if root.tag == "testsuites" else [root]
+            for suite in suites:
+                if suite.tag != "testsuite":
+                    continue
+                name = suite.attrib.get("name", "")
+                tests = int(suite.attrib.get("tests", "0"))
+                failures = int(suite.attrib.get("failures", "0"))
+                errors = int(suite.attrib.get("errors", "0"))
+                skipped = int(suite.attrib.get("skipped", "0"))
+                if failures or errors:
+                    fail(f"{name} reported failures={failures}, errors={errors}")
+                if skipped:
+                    fail(f"{name} reported skipped={skipped}; all mandatory tests must run")
+                if tests <= 0:
+                    fail(f"{name} reported zero tests")
+                counts[name] = counts.get(name, 0) + tests
+                total_tests += tests
+
+        for class_name, minimum in expected_classes.items():
+            actual = counts.get(class_name, 0)
+            if actual < minimum:
+                fail(f"{class_name}: expected at least {minimum} executed tests, found {actual}")
+
+        print(f"{module}: {sum(counts.values())} tests across {len(counts)} test classes")
+
+    if total_tests <= 0:
+        fail("no tests executed")
+    print(f"All mandatory tests executed successfully ({total_tests} total).")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

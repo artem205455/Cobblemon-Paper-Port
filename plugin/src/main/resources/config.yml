@@ -1,0 +1,42 @@
+# Cobblemon (Paper) configuration.
+#
+# Database settings can be overridden with environment variables:
+# COBBLEMON_DB_HOST, COBBLEMON_DB_PORT, COBBLEMON_DB_NAME,
+# COBBLEMON_DB_USER and COBBLEMON_DB_PASSWORD.
+# The password is never written to the log.
+database:
+  host: "127.0.0.1"
+  port: 3306
+  name: "cobblemon"
+  username: "cobblemon"
+  password: ""
+  pool:
+    maximumPoolSize: 10
+    minimumIdle: 2
+    # Milliseconds a caller waits for a pooled connection.
+    connectionTimeout: 10000
+
+storage:
+  # Seconds between periodic saves of online players. 0 disables periodic saves.
+  saveIntervalSeconds: 300
+  # Threads used for MySQL work and payload decoding.
+  ioThreads: 2
+
+# The sections below are reserved for later stages of the migration plan.
+# They are not used by the current build.
+spawner:
+  enabled: true
+battle:
+  showdown:
+    enabled: true
+visual:
+  tier: auto
+resourcePack:
+  modernUrl: ""
+  modernHash: ""
+  viaUrl: ""
+  viaHash: ""
+  legacyUrl: ""
+  legacyHash: ""
+compatibility:
+  recommendUpdate: true
