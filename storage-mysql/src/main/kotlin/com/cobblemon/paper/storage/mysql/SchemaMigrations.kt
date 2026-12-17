@@ -79,29 +79,6 @@ internal object SchemaMigrations {
                 "ALTER TABLE store_slots ADD UNIQUE KEY uq_store_slots_pokemon (pokemon_uuid)",
             ),
         ),
-        Migration(
-            version = 3,
-            statements = listOf(
-                """
-                CREATE TABLE IF NOT EXISTS player_pokedex (
-                    uuid            BINARY(16) PRIMARY KEY,
-                    payload         JSON NOT NULL,
-                    payload_version INT NOT NULL,
-                    revision        BIGINT NOT NULL DEFAULT 1,
-                    updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-                )
-                """.trimIndent(),
-                """
-                CREATE TABLE IF NOT EXISTS player_data (
-                    uuid            BINARY(16) PRIMARY KEY,
-                    payload         JSON NOT NULL,
-                    payload_version INT NOT NULL,
-                    revision        BIGINT NOT NULL DEFAULT 1,
-                    updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-                )
-                """.trimIndent(),
-            ),
-        ),
     )
 
     fun apply(connection: Connection) {

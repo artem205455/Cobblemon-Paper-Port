@@ -9,6 +9,7 @@ junit = "5.11.4"
 junit-platform = "1.11.4"
 testcontainers = "1.21.4"
 slf4j = "2.0.17"
+graal = "23.1.2"
 
 [libraries]
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper-api" }
@@ -21,6 +22,11 @@ testcontainers-junit = { module = "org.testcontainers:junit-jupiter", version.re
 testcontainers-mysql = { module = "org.testcontainers:mysql", version.ref = "testcontainers" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+graal-polyglot = { module = "org.graalvm.polyglot:polyglot", version.ref = "graal" }
+graal-js-language = { module = "org.graalvm.js:js-language", version.ref = "graal" }
+graal-truffle-runtime = { module = "org.graalvm.truffle:truffle-runtime", version.ref = "graal" }
+graal-regex = { module = "org.graalvm.regex:regex", version.ref = "graal" }
+graal-icu4j = { module = "org.graalvm.shadowed:icu4j", version.ref = "graal" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

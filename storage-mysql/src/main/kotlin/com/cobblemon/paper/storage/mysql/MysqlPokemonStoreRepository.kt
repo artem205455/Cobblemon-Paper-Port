@@ -14,7 +14,6 @@ import com.cobblemon.paper.engine.storage.StorageException
 import com.cobblemon.paper.engine.storage.StorageSizes
 import com.cobblemon.paper.engine.storage.StorageUnavailableException
 import com.cobblemon.paper.engine.storage.StoreType
-import com.cobblemon.paper.engine.storage.StoredPokedex
 import com.cobblemon.paper.engine.storage.StoredPlayerStores
 import com.cobblemon.paper.engine.storage.StoredPokemon
 import com.cobblemon.paper.engine.storage.StoredStore
@@ -200,26 +199,7 @@ class MysqlPokemonStoreRepository private constructor(
             owner = owner,
             party = buildStore(owner, StoreType.PARTY, rows[StoreType.PARTY], slotsByStore, positionsByStore),
             pc = buildStore(owner, StoreType.PC, rows[StoreType.PC], slotsByStore, positionsByStore),
-            pokedex = readPokedex(connection, owner),
         )
-    }
-
-    private fun readPokedex(connection: Connection, owner: UUID): StoredPokedex {
-        connection.prepareStatement(SELECT_POKEDEX_SQL).use { statement ->
-            statement.setBytes(1, Uuids.toBytes(owner))
-            statement.executeQuery().use { result ->
-                if (!result.next()) {
-                    return StoredPokedex(owner)
-                }
-                val payload = parsePokedexPayload(result.getString("payload"), owner)
-                return StoredPokedex(
-                    owner = owner,
-                    payload = payload,
-                    payloadVersion = result.getInt("payload_version"),
-                    revision = result.getLong("revision"),
-                )
-            }
-        }
     }
 
     private fun buildStore(
@@ -394,56 +374,11 @@ class MysqlPokemonStoreRepository private constructor(
             saved[store.type] = store.copy(revision = newRevision)
         }
 
-        val savedPokedex = writePokedex(connection, stores.owner, stores.pokedex)
         return StoredPlayerStores(
             owner = stores.owner,
             party = saved.getValue(StoreType.PARTY),
             pc = saved.getValue(StoreType.PC),
-            pokedex = savedPokedex,
         )
-    }
-
-    private fun writePokedex(connection: Connection, owner: UUID, pokedex: StoredPokedex): StoredPokedex {
-        val exists = connection.prepareStatement(SELECT_POKEDEX_FOR_UPDATE_SQL).use { statement ->
-            statement.setBytes(1, Uuids.toBytes(owner))
-            statement.executeQuery().use { result ->
-                if (!result.next()) {
-                    if (pokedex.revision != 0L) {
-                        throw StorageConflictException(owner, pokedex.revision, 0L)
-                    }
-                    false
-                } else {
-                    val actualRevision = result.getLong("revision")
-                    if (actualRevision != pokedex.revision) {
-                        throw StorageConflictException(owner, pokedex.revision, actualRevision)
-                    }
-                    true
-                }
-            }
-        }
-        val newRevision = pokedex.revision + 1
-        val payload = GSON.toJson(pokedex.payload)
-        if (exists) {
-            connection.prepareStatement(UPDATE_POKEDEX_SQL).use { statement ->
-                statement.setString(1, payload)
-                statement.setInt(2, pokedex.payloadVersion)
-                statement.setLong(3, newRevision)
-                statement.setBytes(4, Uuids.toBytes(owner))
-                val updated = statement.executeUpdate()
-                if (updated != 1) {
-                    throw StorageException("Failed to update player_pokedex for $owner: $updated rows changed")
-                }
-            }
-        } else {
-            connection.prepareStatement(INSERT_POKEDEX_SQL).use { statement ->
-                statement.setBytes(1, Uuids.toBytes(owner))
-                statement.setString(2, payload)
-                statement.setInt(3, pokedex.payloadVersion)
-                statement.setLong(4, newRevision)
-                statement.executeUpdate()
-            }
-        }
-        return pokedex.copy(revision = newRevision)
     }
 
     private fun ensurePlayer(connection: Connection, owner: UUID, playerName: String?) {
@@ -500,21 +435,6 @@ class MysqlPokemonStoreRepository private constructor(
             element.asJsonObject
         } catch (e: JsonParseException) {
             throw StorageException("Pokémon $pokemonUuid has a malformed JSON payload", e)
-        }
-    }
-
-    private fun parsePokedexPayload(text: String?, owner: UUID) = run {
-        if (text == null) {
-            throw StorageException("Player $owner has a NULL Pokédex payload")
-        }
-        try {
-            val element = JsonParser.parseString(text)
-            if (!element.isJsonObject) {
-                throw StorageException("Player $owner Pokédex payload is not a JSON object")
-            }
-            element.asJsonObject
-        } catch (e: JsonParseException) {
-            throw StorageException("Player $owner has a malformed Pokédex JSON payload", e)
         }
     }
 
@@ -606,20 +526,6 @@ class MysqlPokemonStoreRepository private constructor(
 
         private const val UPDATE_STORE_REVISION_SQL =
             "UPDATE stores SET revision = ?, updated_at = CURRENT_TIMESTAMP WHERE store_uuid = ?"
-
-        private const val SELECT_POKEDEX_SQL =
-            "SELECT payload, payload_version, revision FROM player_pokedex WHERE uuid = ?"
-
-        private const val SELECT_POKEDEX_FOR_UPDATE_SQL =
-            "SELECT revision FROM player_pokedex WHERE uuid = ? FOR UPDATE"
-
-        private const val INSERT_POKEDEX_SQL =
-            "INSERT INTO player_pokedex (uuid, payload, payload_version, revision, updated_at) " +
-                "VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)"
-
-        private const val UPDATE_POKEDEX_SQL =
-            "UPDATE player_pokedex SET payload = ?, payload_version = ?, revision = ?, " +
-                "updated_at = CURRENT_TIMESTAMP WHERE uuid = ?"
 
         /**
          * Opens the pool and applies the schema migrations on the repository's

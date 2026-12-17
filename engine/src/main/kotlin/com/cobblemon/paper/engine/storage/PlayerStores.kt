@@ -7,7 +7,6 @@
  */
 package com.cobblemon.paper.engine.storage
 
-import com.cobblemon.paper.engine.pokedex.PlayerPokedex
 import com.cobblemon.paper.engine.pokemon.Pokemon
 import java.util.UUID
 
@@ -78,7 +77,6 @@ data class PlayerStores(
     val owner: UUID,
     val party: PokemonStoreSnapshot,
     val pc: PokemonStoreSnapshot,
-    val pokedex: PlayerPokedex = PlayerPokedex(),
 ) {
     init {
         require(party.owner == owner) { "Party store belongs to ${party.owner}, not $owner" }
@@ -108,8 +106,6 @@ data class PlayerStores(
         StoreType.PARTY -> copy(party = store)
         StoreType.PC -> copy(pc = store)
     }
-
-    fun withPokedex(value: PlayerPokedex): PlayerStores = copy(pokedex = value)
 
     companion object {
         fun fresh(owner: UUID): PlayerStores = PlayerStores(

@@ -6,10 +6,8 @@ import com.cobblemon.paper.engine.storage.StorageException
 import com.cobblemon.paper.engine.storage.StorageSizes
 import com.cobblemon.paper.engine.storage.StoreType
 import com.cobblemon.paper.engine.storage.StoredPlayerStores
-import com.cobblemon.paper.engine.storage.StoredPokedex
 import com.cobblemon.paper.engine.storage.StoredPokemon
 import com.cobblemon.paper.engine.storage.StoredStore
-import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -332,67 +330,5 @@ class MysqlPokemonStoreRepositoryTest {
         assertEquals(1L, loaded.party.revision)
         assertEquals(1L, loaded.pc.revision)
         assertEquals(initial.party.slots, loaded.party.slots)
-    }
-
-    @Test
-    fun `player pokedex is saved and loaded atomically with stores`() {
-        val owner = UUID.randomUUID()
-        val payload = JsonObject().apply {
-            add("seen", JsonArray().apply { add("cobblemon:pikachu") })
-            add("caught", JsonArray().apply { add("cobblemon:pikachu") })
-        }
-        val initial = emptyStores(owner).copy(pokedex = StoredPokedex(owner, payload, revision = 0))
-
-        val saved = repository.save(initial).await()
-        assertEquals(1L, saved.pokedex.revision)
-        assertEquals(payload, saved.pokedex.payload)
-
-        val loaded = repository.load(owner).await()
-        assertEquals(1L, loaded.pokedex.revision)
-        assertEquals(payload, loaded.pokedex.payload)
-        assertEquals(StoredPokedex.CURRENT_PAYLOAD_VERSION, loaded.pokedex.payloadVersion)
-
-        val updatedPayload = payload.deepCopy().apply { addProperty("note", "updated") }
-        val next = loaded.copy(
-            party = loaded.party.copy(slots = mapOf(0 to storedPokemon("pikachu", 25))),
-            pokedex = loaded.pokedex.copy(payload = updatedPayload),
-        )
-        val nextSaved = repository.save(next).await()
-        assertEquals(2L, nextSaved.pokedex.revision)
-        val after = repository.load(owner).await()
-        assertEquals(updatedPayload, after.pokedex.payload)
-        assertEquals(25, after.party.get(0)?.level)
-    }
-
-    @Test
-    fun `stale pokedex revision is rejected and writes nothing`() {
-        val owner = UUID.randomUUID()
-        val payload = JsonObject().apply { addProperty("seen", "cobblemon:pikachu") }
-        val initial = emptyStores(owner).copy(pokedex = StoredPokedex(owner, payload))
-        val saved = repository.save(initial).await()
-        assertEquals(1L, saved.pokedex.revision)
-
-        val current = repository.load(owner).await()
-        val nextPayload = JsonObject().apply { addProperty("seen", "cobblemon:bulbasaur") }
-        val next = current.copy(pokedex = current.pokedex.copy(payload = nextPayload))
-        val nextSaved = repository.save(next).await()
-        assertEquals(2L, nextSaved.pokedex.revision)
-
-        val stale = nextSaved.copy(
-            party = nextSaved.party.copy(slots = mapOf(0 to storedPokemon("pikachu", 25))),
-            pokedex = nextSaved.pokedex.copy(
-                payload = JsonObject().apply { addProperty("seen", "stale") },
-                revision = 1L,
-            ),
-        )
-        val failure = assertThrows(ExecutionException::class.java) {
-            repository.save(stale).await()
-        }
-        assertTrue(failure.cause is StorageConflictException, "got ${failure.cause}")
-
-        val after = repository.load(owner).await()
-        assertEquals(2L, after.pokedex.revision)
-        assertEquals(nextPayload, after.pokedex.payload)
-        assertTrue(after.party.slots.isEmpty())
     }
 }

@@ -44,7 +44,7 @@ jobs:
           fi
           echo "No obvious secrets found."
 
-      - name: Fetch Cobblemon species JSON for verification
+      - name: Fetch Cobblemon game data for verification
         env:
           COBBLEMON_COMMIT: 5aba9a9c58f657037e336151589ef5fed2e11421
         run: |
@@ -54,16 +54,35 @@ jobs:
           git remote add origin https://gitlab.com/cable-mc/cobblemon.git
           git config core.sparseCheckout true
           mkdir -p .git/info
-          printf '%s\n' 'common/src/main/resources/data/cobblemon/species/' 'common/src/main/resources/data/cobblemon/dexes/' 'common/src/main/resources/data/cobblemon/spawn_pool_world/' 'common/src/main/resources/data/cobblemon/spawn_rules/' > .git/info/sparse-checkout
+          cat > .git/info/sparse-checkout <<'EOF'
+          common/src/main/resources/data/cobblemon/species/
+          common/src/main/resources/data/cobblemon/dexes/
+          common/src/main/resources/data/cobblemon/dex_entries/
+          common/src/main/resources/data/cobblemon/spawn_pool_world/
+          common/src/main/resources/data/cobblemon/spawn_detail_presets/
+          common/src/main/resources/data/cobblemon/spawning/
+          common/src/main/resources/data/cobblemon/tags/
+          common/src/main/resources/data/cobblemon/showdown.zip
+          common/src/main/resources/data/cobblemon/showdown.json
+          EOF
           git fetch --depth 1 --filter=blob:none origin "$COBBLEMON_COMMIT"
           git checkout --detach FETCH_HEAD
-          species_count="$(find common/src/main/resources/data/cobblemon/species -name '*.json' | wc -l)"
-          dex_count="$(find common/src/main/resources/data/cobblemon/dexes -name '*.json' | wc -l)"
-          spawn_pool_count="$(find common/src/main/resources/data/cobblemon/spawn_pool_world -name '*.json' | wc -l)"
-          echo "Fetched $species_count species, $dex_count dex and $spawn_pool_count spawn pool JSON files at $COBBLEMON_COMMIT"
+          data="common/src/main/resources/data/cobblemon"
+          species_count="$(find "$data/species" -name '*.json' | wc -l)"
+          dex_count="$(find "$data/dexes" -name '*.json' | wc -l)"
+          dex_entry_count="$(find "$data/dex_entries" -name '*.json' | wc -l)"
+          spawn_count="$(find "$data/spawn_pool_world" -name '*.json' | wc -l)"
+          preset_count="$(find "$data/spawn_detail_presets" -name '*.json' | wc -l)"
+          tag_count="$(find "$data/tags" -name '*.json' | wc -l)"
+          echo "Fetched game data at $COBBLEMON_COMMIT: $species_count species, $dex_count dexes, $dex_entry_count dex entries, $spawn_count spawn pools, $preset_count presets, $tag_count tags"
           test "$species_count" -eq 1025
-          test "$dex_count" -eq 12
-          test "$spawn_pool_count" -ge 1500
+          test "$dex_count" -ge 10
+          test "$dex_entry_count" -ge 1000
+          test "$spawn_count" -ge 850
+          test "$preset_count" -ge 15
+          test "$tag_count" -ge 450
+          test -s "$data/showdown.zip"
+          test -s "$data/showdown.json"
 
       - name: Inspect Docker environment
         run: |

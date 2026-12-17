@@ -1,4 +1,5 @@
 import org.gradle.api.tasks.Sync
+import org.gradle.api.tasks.TaskProvider
 import java.io.File
 
 plugins {
@@ -11,82 +12,145 @@ kotlin {
 
 dependencies {
     implementation(libs.gson)
+    // GraalJS provides Showdown at runtime: Paper downloads it through the
+    // plugin.yml libraries list, and the unit tests use the test runtime below.
+    compileOnly(libs.graal.polyglot)
 
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.graal.polyglot)
     testRuntimeOnly(libs.junit.platform.launcher)
+    testRuntimeOnly(libs.graal.js.language)
+    testRuntimeOnly(libs.graal.truffle.runtime)
+    testRuntimeOnly(libs.graal.regex)
+    testRuntimeOnly(libs.graal.icu4j)
 }
 
 val originalResources = rootProject.file("../cobblemon-main/common/src/main/resources")
-val originalSpecies = originalResources.resolve("data/cobblemon/species")
-val originalDexes = originalResources.resolve("data/cobblemon/dexes")
-val originalSpawnPools = originalResources.resolve("data/cobblemon/spawn_pool_world")
-val originalSpawnRules = originalResources.resolve("data/cobblemon/spawn_rules")
-val generatedSpeciesDir = layout.buildDirectory.dir("generated/original-species").get().asFile
-val generatedDexesDir = layout.buildDirectory.dir("generated/original-dexes").get().asFile
-val generatedSpawnPoolsDir = layout.buildDirectory.dir("generated/original-spawn-pools").get().asFile
-val generatedSpawnRulesDir = layout.buildDirectory.dir("generated/original-spawn-rules").get().asFile
-val generatedIndexDir = layout.buildDirectory.dir("generated/species-index").get().asFile
+val originalData = originalResources.resolve("data/cobblemon")
+val generatedGameDataDir = layout.buildDirectory.dir("generated/original-game-data").get().asFile
+val generatedIndexDir = layout.buildDirectory.dir("generated/game-data-index").get().asFile
+val originalSpecies = originalData.resolve("species")
+val generatedSpeciesIndexDir = layout.buildDirectory.dir("generated/species-index").get().asFile
 
 require(originalSpecies.isDirectory) {
     "Cobblemon source resources not found at ${originalSpecies.absolutePath}. " +
         "Run the build from a workspace that contains cobblemon-main as a sibling of cobblemon-paper."
 }
-require(originalDexes.isDirectory) {
-    "Cobblemon dex resources not found at ${originalDexes.absolutePath}."
+
+val copiedDataDirectories = listOf(
+    "species" to "data/cobblemon/species",
+    "dexes" to "data/cobblemon/dexes",
+    "dex_entries" to "data/cobblemon/dex_entries",
+    "spawn_pool_world" to "data/cobblemon/spawn_pool_world",
+    "spawn_detail_presets" to "data/cobblemon/spawn_detail_presets",
+    "spawning" to "data/cobblemon/spawning",
+    "tags" to "data/cobblemon/tags",
+)
+val copiedDataFiles = listOf("showdown.zip", "showdown.json")
+
+copiedDataDirectories.map { it.first }.forEach { directory ->
+    require(originalData.resolve(directory).isDirectory) {
+        "Original Cobblemon data directory '$directory' not found at " +
+            "${originalData.resolve(directory).absolutePath}. " +
+            "Fetch the game data at the pinned commit before building."
+    }
 }
-require(originalSpawnPools.isDirectory) {
-    "Cobblemon spawn pool resources not found at ${originalSpawnPools.absolutePath}."
-}
-require(originalSpawnRules.isDirectory) {
-    "Cobblemon spawn rule resources not found at ${originalSpawnRules.absolutePath}."
+copiedDataFiles.forEach { file ->
+    require(originalData.resolve(file).isFile) {
+        "Original Cobblemon data file '$file' not found at " +
+            "${originalData.resolve(file).absolutePath}. " +
+            "Fetch the game data at the pinned commit before building."
+    }
 }
 
-fun registerCopyAndIndex(
-    name: String,
-    source: File,
-    resourceRoot: String,
-    targetDir: File,
-    indexFileName: String,
-) {
-    val copy = tasks.register<Sync>("copy$name") {
-        from(source) {
-            into(resourceRoot)
+val copyOriginalGameData by tasks.registering(Sync::class) {
+    group = "cobblemon"
+    description = "Copies the original Cobblemon game data into the generated resources."
+    copiedDataDirectories.forEach { (source, destination) ->
+        from(originalData.resolve(source)) {
+            into(destination)
         }
-        into(targetDir)
     }
-    val indexFile = File(generatedIndexDir, "META-INF/cobblemon/paper/$indexFileName")
-    tasks.register("generate${name}Index") {
-        group = "cobblemon"
-        description = "Generates the classpath index for original Cobblemon $name JSON files."
-        inputs.dir(source)
-        outputs.file(indexFile)
-        doLast {
-            val root = source.toPath()
-            val entries = source.walkTopDown()
+    copiedDataFiles.forEach { file ->
+        from(originalData.resolve(file)) {
+            into("data/cobblemon")
+        }
+    }
+    into(generatedGameDataDir)
+}
+
+fun registerIndexTask(
+    taskName: String,
+    directories: List<Pair<String, String>>,
+    files: List<Pair<String, String>>,
+): TaskProvider<*> = tasks.register(taskName) {
+    group = "cobblemon"
+    description = "Generates classpath indexes for original Cobblemon game data."
+    directories.forEach { (source, _) -> inputs.dir(originalData.resolve(source)) }
+    files.forEach { (source, _) -> inputs.file(originalData.resolve(source)) }
+    outputs.dir(generatedIndexDir)
+
+    doLast {
+        directories.forEach { (source, indexName) ->
+            val root = originalData.resolve(source).toPath()
+            val entries = originalData.resolve(source).walkTopDown()
                 .filter { it.isFile && it.extension == "json" }
                 .map { root.relativize(it.toPath()).toString().replace(File.separatorChar, '/') }
                 .sorted()
                 .toList()
+            val indexFile = File(generatedIndexDir, "META-INF/cobblemon/paper/$indexName")
             indexFile.parentFile.mkdirs()
             indexFile.writeText(entries.joinToString("\n"))
         }
-    }
-    tasks.named("processResources") {
-        dependsOn(copy, "generate${name}Index")
+        files.forEach { (source, indexName) ->
+            val indexFile = File(generatedIndexDir, "META-INF/cobblemon/paper/$indexName")
+            indexFile.parentFile.mkdirs()
+            indexFile.writeText(source)
+        }
     }
 }
 
-registerCopyAndIndex("OriginalSpecies", originalSpecies, "data/cobblemon/species", generatedSpeciesDir, "species-files.txt")
-registerCopyAndIndex("OriginalDexes", originalDexes, "data/cobblemon/dexes", generatedDexesDir, "dex-files.txt")
-registerCopyAndIndex("OriginalSpawnPools", originalSpawnPools, "data/cobblemon/spawn_pool_world", generatedSpawnPoolsDir, "spawn-pool-files.txt")
-registerCopyAndIndex("OriginalSpawnRules", originalSpawnRules, "data/cobblemon/spawn_rules", generatedSpawnRulesDir, "spawn-rule-files.txt")
+val generateSpeciesIndex by tasks.registering {
+    group = "cobblemon"
+    description = "Generates the classpath index for original Cobblemon species JSON files."
+    inputs.dir(originalSpecies)
+    val indexFile = File(generatedSpeciesIndexDir, "META-INF/cobblemon/paper/species-files.txt")
+    outputs.file(indexFile)
+
+    doLast {
+        val root = originalSpecies.toPath()
+        val entries = originalSpecies.walkTopDown()
+            .filter { it.isFile && it.extension == "json" }
+            .map { root.relativize(it.toPath()).toString().replace(File.separatorChar, '/') }
+            .sorted()
+            .toList()
+        indexFile.parentFile.mkdirs()
+        indexFile.writeText(entries.joinToString("\n"))
+    }
+}
+
+val generateGameDataIndexes = registerIndexTask(
+    taskName = "generateGameDataIndexes",
+    directories = listOf(
+        "dexes" to "dex-files.txt",
+        "dex_entries" to "dex-entry-files.txt",
+        "spawn_pool_world" to "spawn-pool-files.txt",
+        "spawn_detail_presets" to "spawn-preset-files.txt",
+        "tags" to "tag-files.txt",
+    ),
+    files = listOf(
+        "showdown.zip" to "showdown-zip.txt",
+    ),
+)
 
 sourceSets {
     main {
-        resources.srcDir(generatedSpeciesDir)
-        resources.srcDir(generatedDexesDir)
-        resources.srcDir(generatedSpawnPoolsDir)
-        resources.srcDir(generatedSpawnRulesDir)
+        resources.srcDir(generatedGameDataDir)
+        resources.srcDir(generatedSpeciesIndexDir)
         resources.srcDir(generatedIndexDir)
     }
+}
+
+tasks.processResources {
+    dependsOn(copyOriginalGameData, generateSpeciesIndex, generateGameDataIndexes)
 }

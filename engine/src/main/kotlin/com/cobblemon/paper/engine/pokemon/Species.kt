@@ -12,8 +12,8 @@ package com.cobblemon.paper.engine.pokemon
 import com.cobblemon.paper.engine.abilities.AbilityPool
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.evolution.Evolution
+import com.cobblemon.paper.engine.evolution.PreEvolution
 import com.cobblemon.paper.engine.experience.ExperienceGroup
-import com.cobblemon.paper.engine.items.DropTable
 import com.cobblemon.paper.engine.stats.Stat
 
 class Species(
@@ -42,15 +42,9 @@ class Species(
     val pokedex: List<String>,
     val aspects: Set<String>,
     forms: List<FormData> = emptyList(),
+    /** Species-level evolutions inherited by forms that do not override them. */
     val evolutions: List<Evolution> = emptyList(),
-    val preEvolution: String? = null,
-    val drops: DropTable = DropTable.EMPTY,
-    val battleOnly: Boolean = false,
-    val dynamaxBlocked: Boolean = false,
-    val features: Set<String> = emptySet(),
-    val shoulderMountable: Boolean = false,
-    val requiredMove: Identifier? = null,
-    val requiredItem: Identifier? = null,
+    val preEvolution: PreEvolution? = null,
 ) {
     /**
      * Mirrors the original Species.initialize: when a species declares forms,
@@ -77,16 +71,7 @@ class Species(
     val types: List<Identifier>
         get() = secondaryType?.let { listOf(primaryType, it) } ?: listOf(primaryType)
 
-    val abilityPool: AbilityPool by lazy { AbilityPool.parse(abilities) }
-
-    fun getEvolution(id: String): Evolution? =
-        evolutions.firstOrNull { it.id.equals(id, ignoreCase = true) }
-
-    /** Registers an additional form after construction, preserving standard form first. */
-    fun addForm(form: FormData) {
-        require(form.species.id == id) { "Form ${form.name} belongs to ${form.species.id}, not $id" }
-        forms = forms + form
-    }
+    val abilityPool: AbilityPool get() = AbilityPool(abilities)
 
     fun getFormByName(name: String): FormData? =
         forms.firstOrNull { it.name.equals(name, ignoreCase = true) }
