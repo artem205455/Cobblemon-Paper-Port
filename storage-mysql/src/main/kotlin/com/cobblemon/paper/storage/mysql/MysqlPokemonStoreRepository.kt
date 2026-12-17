@@ -450,8 +450,11 @@ class MysqlPokemonStoreRepository private constructor(
     private fun isConstraintViolation(error: SQLException): Boolean {
         var current: SQLException? = error
         val seen = mutableSetOf<SQLException>()
-        while (current != null && seen.add(current)) {
-            val sqlError = current
+        while (true) {
+            val sqlError = current ?: break
+            if (!seen.add(sqlError)) {
+                break
+            }
             if (sqlError is SQLIntegrityConstraintViolationException) {
                 return true
             }

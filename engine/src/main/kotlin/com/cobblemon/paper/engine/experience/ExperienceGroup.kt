@@ -45,13 +45,13 @@ enum class ExperienceGroup(val id: String) {
         }
     };
 
-    private val thresholds by lazy { CachedLevelThresholds(experienceToLevel = ::getExperience) }
+    private val thresholds by lazy {
+        CachedLevelThresholds(experienceToLevel = { level -> getExperience(level) })
+    }
 
     abstract fun getExperience(level: Int): Int
 
     fun getLevel(experience: Int): Int = thresholds.getLevel(experience)
-
-    private fun Int.pow(power: Int): Int = toDouble().pow(power.toDouble()).toInt()
 
     companion object {
         private val byIdLookup = entries.associateBy { it.id }
@@ -62,3 +62,5 @@ enum class ExperienceGroup(val id: String) {
             byId(id) ?: error("No experience group with id $id")
     }
 }
+
+private fun Int.pow(power: Int): Int = toDouble().pow(power.toDouble()).toInt()
