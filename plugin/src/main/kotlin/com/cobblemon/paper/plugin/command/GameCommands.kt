@@ -13,6 +13,7 @@ import com.cobblemon.paper.plugin.game.GameItemStacks
 import com.cobblemon.paper.plugin.game.PokeballItems
 import com.cobblemon.paper.plugin.game.PokemonEggItems
 import com.cobblemon.paper.plugin.gui.GameGuis
+import com.cobblemon.paper.plugin.resource.GeneratedResourcePack
 import com.cobblemon.paper.plugin.session.PlayerSession
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.arguments.IntegerArgumentType
@@ -557,6 +558,33 @@ object GameCommands {
                     )
             )
             .then(
+                Commands.literal("resourcepack")
+                    .requires { it.sender.hasPermission(Permissions.COMMAND_ADMIN) }
+                    .executes { context ->
+                        val sender = context.source.sender
+                        val output = plugin.dataFolder.resolve("resourcepack/cobblemon-paper-generated.zip").toPath()
+                        val pack = try {
+                            GeneratedResourcePack.generate(output)
+                        } catch (e: RuntimeException) {
+                            sender.sendMessage(Component.text(
+                                "Could not generate the resource pack: ${e.message ?: e.javaClass.simpleName}",
+                                NamedTextColor.RED,
+                            ))
+                            return@executes 0
+                        }
+                        sender.sendMessage(Component.text(
+                            "Generated ${pack.path} with ${pack.fileCount} files for ${pack.items.size} items. " +
+                                "SHA1 ${pack.sha1}",
+                            NamedTextColor.GREEN,
+                        ))
+                        sender.sendMessage(Component.text(
+                            "Host the ZIP and set its URL and SHA1 in config.yml resourcePack settings.",
+                            NamedTextColor.GRAY,
+                        ))
+                        Command.SINGLE_SUCCESS
+                    }
+            )
+            .then(
                 Commands.literal("givegameitem")
                     .requires { it.sender.hasPermission(Permissions.COMMAND_ADMIN) }
                     .then(
@@ -875,6 +903,10 @@ object GameCommands {
                     else -> false
                 }
             },
+            moonPhase = ((world.fullTime / 24000L) % 8L).toInt(),
+            isSlimeChunk = origin.chunk.isSlimeChunk,
+            x = origin.blockX,
+            rodType = rod.id,
         )
         val pick = Fishing.choose(game.spawnRegistry, base, lureLevel)
         if (pick == null) {

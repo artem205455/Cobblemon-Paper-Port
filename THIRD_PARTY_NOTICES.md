@@ -17,10 +17,20 @@ workflow builds a Shadow JAR for verification and does not upload or publish it.
   language or other asset files. Cobblemon assets have separate license files
   in the upstream repository (for example, Creative Commons notices next to
   model files) and are not redistributed here.
-- Cobblemon species JSON data is not committed to this repository. The CI
-  workflow fetches `common/src/main/resources/data/cobblemon/species/` from the
-  upstream Cobblemon GitLab repository at a pinned commit for build and test
-  verification only; it is not uploaded as an artifact.
+- Cobblemon species, Pokédex, spawn pool, spawn preset, tag, TM, berry,
+  fossil, Poké Rod and mechanics JSON data is not committed to this
+  repository. The Gradle build and the CI workflow fetch the original data
+  directories from the upstream Cobblemon GitLab repository at pinned commit
+  `5aba9a9c58f657037e336151589ef5fed2e11421` for build and runtime use.
+  Those data files remain under Cobblemon's MPL-2.0 license and are not
+  uploaded or published as a separate artifact.
+- The random-battle and move/ability/item data used by the engine comes from
+  `showdown.zip`, also fetched at build time from the same pinned Cobblemon
+  commit. Pokémon Showdown itself is distributed under the MIT License:
+  Copyright (c) 2011-2026 Guangcong Luo and other contributors
+  (http://pokemonshowdown.com/). The MIT permission notice and warranty
+  disclaimer are reproduced in the upstream bundle and apply to that
+  component; the port does not relicense it.
 
 ## Build and runtime dependencies
 
@@ -57,6 +67,14 @@ workflow builds a Shadow JAR for verification and does not upload or publish it.
   outside the CI verification build. The port does not relicense the bundle.
 - `data/cobblemon/showdown.json` records `showdownVersion`, which controls
   extraction/update of the runtime bundle.
+
+## Generated resource pack
+
+The optional resource pack produced by `/cobblemon resourcepack` is generated
+entirely from code in this repository (`GeneratedResourcePack`: `BufferedImage`
+icons, JSON models and `pack.mcmeta`). It contains no Cobblemon textures,
+models, animations or sounds. Server owners host the generated ZIP themselves;
+the plugin only records its SHA1 for the `resourcePack` configuration.
 
 ## Notes
 

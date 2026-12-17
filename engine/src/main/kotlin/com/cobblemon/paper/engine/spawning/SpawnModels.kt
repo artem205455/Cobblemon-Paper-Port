@@ -33,6 +33,12 @@ data class SpawnCondition(
     val canSeeSky: Boolean? = null,
     val minLureLevel: Int? = null,
     val maxLureLevel: Int? = null,
+    val moonPhase: String? = null,
+    val isSlimeChunk: Boolean? = null,
+    val rodType: Identifier? = null,
+    val bait: Identifier? = null,
+    val minX: Int? = null,
+    val maxX: Int? = null,
     val neededBaseBlocks: List<String> = emptyList(),
     val neededNearbyBlocks: List<String> = emptyList(),
     val dimensions: List<String> = emptyList(),
@@ -45,6 +51,8 @@ data class SpawnCondition(
             isPokeSnack == null && minSkyLight == null && maxSkyLight == null && minLight == null &&
             maxLight == null && minY == null && maxY == null && minDepth == null && maxDepth == null &&
             fluid == null && canSeeSky == null && minLureLevel == null && maxLureLevel == null &&
+            moonPhase == null && isSlimeChunk == null && rodType == null && bait == null &&
+            minX == null && maxX == null &&
             neededBaseBlocks.isEmpty() && neededNearbyBlocks.isEmpty() && dimensions.isEmpty() &&
             structures.isEmpty()
 
@@ -66,6 +74,12 @@ data class SpawnCondition(
         if (canSeeSky != null && context.canSeeSky != canSeeSky) return false
         if (minLureLevel != null && context.lureLevel < minLureLevel) return false
         if (maxLureLevel != null && context.lureLevel > maxLureLevel) return false
+        if (moonPhase != null && !moonPhaseMatches(moonPhase, context.moonPhase)) return false
+        if (isSlimeChunk != null && context.isSlimeChunk != isSlimeChunk) return false
+        if (rodType != null && context.rodType != rodType) return false
+        if (bait != null && context.bait != bait) return false
+        if (minX != null && context.x < minX) return false
+        if (maxX != null && context.x > maxX) return false
         if (neededBaseBlocks.isNotEmpty() && neededBaseBlocks.none(context.baseBlockMatches)) return false
         if (neededNearbyBlocks.isNotEmpty() && neededNearbyBlocks.none(context.nearbyBlockMatches)) return false
         if (dimensions.isNotEmpty()) {
@@ -83,6 +97,7 @@ data class SpawnCondition(
             "biomes", "timeRange", "isRaining", "isThundering", "isPokeSnack",
             "minSkyLight", "maxSkyLight", "minLight", "maxLight", "minY", "maxY",
             "minDepth", "maxDepth", "fluid", "canSeeSky", "minLureLevel", "maxLureLevel",
+            "moonPhase", "isSlimeChunk", "rodType", "bait", "minX", "maxX",
             "neededBaseBlocks", "neededNearbyBlocks",
             "dimensions", "structures",
         )
@@ -107,6 +122,12 @@ data class SpawnCondition(
                 canSeeSky = json.bool("canSeeSky"),
                 minLureLevel = json.int("minLureLevel"),
                 maxLureLevel = json.int("maxLureLevel"),
+                moonPhase = json.stringOrNumber("moonPhase"),
+                isSlimeChunk = json.bool("isSlimeChunk"),
+                rodType = json.string("rodType")?.let { Identifier.tryParse(it) },
+                bait = json.string("bait")?.let { Identifier.tryParse(it) },
+                minX = json.int("minX"),
+                maxX = json.int("maxX"),
                 neededBaseBlocks = json.stringArray("neededBaseBlocks"),
                 neededNearbyBlocks = json.stringArray("neededNearbyBlocks"),
                 dimensions = json.stringArray("dimensions"),
@@ -177,6 +198,11 @@ data class SpawnContext(
     val canSeeSky: Boolean = true,
     val lureLevel: Int = 0,
     val fluidMatches: (String) -> Boolean = { false },
+    val moonPhase: Int = 0,
+    val isSlimeChunk: Boolean = false,
+    val x: Int = 0,
+    val rodType: Identifier? = null,
+    val bait: Identifier? = null,
 )
 
 /** A spawn chosen by [SpawnSelector]. The caller resolves the form on the species. */
@@ -193,6 +219,28 @@ private fun JsonObject.int(key: String): Int? =
 
 private fun JsonObject.bool(key: String): Boolean? =
     get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
+
+private fun JsonObject.stringOrNumber(key: String): String? =
+    get(key)?.takeIf {
+        it.isJsonPrimitive && (it.asJsonPrimitive.isString || it.asJsonPrimitive.isNumber)
+    }?.asString
+
+private fun moonPhaseMatches(spec: String, phase: Int): Boolean {
+    for (part in spec.split(',')) {
+        val trimmed = part.trim()
+        if (trimmed.isEmpty()) continue
+        val dash = trimmed.indexOf('-')
+        if (dash > 0) {
+            val min = trimmed.substring(0, dash).trim().toIntOrNull() ?: continue
+            val max = trimmed.substring(dash + 1).trim().toIntOrNull() ?: continue
+            if (phase in min..max) return true
+        } else {
+            val value = trimmed.toIntOrNull() ?: continue
+            if (phase == value) return true
+        }
+    }
+    return false
+}
 
 private fun JsonObject.stringArray(key: String): List<String> {
     val array = get(key)?.takeIf { it.isJsonArray }?.asJsonArray ?: return emptyList()

@@ -1,0 +1,193 @@
+package com.cobblemon.paper.plugin.resource
+
+import com.cobblemon.paper.plugin.game.GameItemStacks
+import java.awt.Color
+import java.awt.Graphics2D
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import javax.imageio.ImageIO
+
+data class GeneratedPack(
+    val path: Path,
+    val sha1: String,
+    val fileCount: Int,
+    val items: List<String>,
+)
+
+/**
+ * Builds a self-contained resource pack from code-generated item models and
+ * 16x16 PNG icons. No Cobblemon textures, models, animations or sounds are
+ * copied into it: every image is painted here with a deterministic palette
+ * derived from the item id.
+ */
+object GeneratedResourcePack {
+    private const val NAMESPACE = "cobblemonpaper"
+    private const val PACK_FORMAT = 34
+
+    private val MEDICINE_IDS = listOf(
+        "potion", "super_potion", "hyper_potion", "max_potion", "full_restore",
+        "antidote", "awakening", "burn_heal", "ice_heal", "paralyze_heal", "full_heal",
+        "heal_powder", "revive", "max_revive", "revival_herb", "energy_root",
+        "remedy", "fine_remedy", "superb_remedy", "ether", "max_ether", "elixir", "max_elixir",
+        "rare_candy", "exp_candy_xs", "exp_candy_s", "exp_candy_m", "exp_candy_l", "exp_candy_xl",
+        "hp_up", "protein", "iron", "calcium", "zinc", "carbos",
+        "health_feather", "muscle_feather", "resist_feather", "genius_feather", "clever_feather", "swift_feather",
+        "health_mochi", "muscle_mochi", "resist_mochi", "genius_mochi", "clever_mochi", "swift_mochi",
+    )
+
+    /**
+     * Generates the pack at [output] for all original TMs, berries, fossils,
+     * poke rods and medicines. Returns the file hash and entry count so a
+     * server owner can place it behind the URLs in [com.cobblemon.paper.plugin.config.ResourcePackSettings].
+     */
+    fun generate(output: Path, extraItems: Collection<String> = emptyList()): GeneratedPack {
+        val itemIds = linkedSetOf<String>()
+        com.cobblemon.paper.engine.items.GameItems.tms.all().forEach { tm ->
+            itemIds.add("tm_${tm.movePath}")
+        }
+        com.cobblemon.paper.engine.items.GameItems.berries.all().forEach { berry ->
+            itemIds.add(berry.id.path)
+        }
+        com.cobblemon.paper.engine.items.GameItems.fossils.all().forEach { fossil ->
+            itemIds.add(fossil.id.path)
+        }
+        com.cobblemon.paper.engine.items.GameItems.pokeRods.all().forEach { rod ->
+            itemIds.add(rod.id.path)
+        }
+        itemIds.addAll(MEDICINE_IDS)
+        itemIds.addAll(extraItems.map { GameItemStacks.normalize(it).replace(':', '_') })
+        return generateForItems(output, itemIds)
+    }
+
+    fun generateForItems(output: Path, itemIds: Collection<String>): GeneratedPack {
+        output.parent?.let { Files.createDirectories(it) }
+        val files = linkedMapOf<String, ByteArray>()
+        files["pack.mcmeta"] = (
+            """{"pack":{"pack_format":$PACK_FORMAT,"supported_formats":[$PACK_FORMAT,99],""" +
+                """"description":"Cobblemon Paper Port generated item pack"}}"""
+            ).toByteArray(Charsets.UTF_8)
+        val normalizedItems = itemIds.map { it.trim().lowercase(Locale.ROOT) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        for (item in normalizedItems) {
+            val safe = item.replace(Regex("[^a-z0-9/._-]"), "_")
+            val model = """{"parent":"minecraft:item/generated","textures":{"layer0":"$NAMESPACE:item/$safe"}}"""
+            files["assets/$NAMESPACE/models/item/$safe.json"] = model.toByteArray(Charsets.UTF_8)
+            files["assets/$NAMESPACE/textures/item/$safe.png"] = png(icon(safe))
+        }
+
+        val bytes = Files.newOutputStream(output).use { stream ->
+            ZipOutputStream(stream).use { zip ->
+                for ((name, content) in files) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(content)
+                    zip.closeEntry()
+                }
+            }
+            Files.readAllBytes(output)
+        }
+        val digest = MessageDigest.getInstance("SHA-1").digest(bytes)
+        val sha1 = digest.joinToString("") { "%02x".format(it) }
+        return GeneratedPack(output, sha1, files.size, normalizedItems)
+    }
+
+    private fun png(image: BufferedImage): ByteArray {
+        val buffer = ByteArrayOutputStream()
+        ImageIO.write(image, "png", buffer)
+        return buffer.toByteArray()
+    }
+
+    private enum class Category { BERRY, TM, FOSSIL, ROD, MEDICINE, OTHER }
+
+    private fun categoryOf(id: String): Category = when {
+        id.startsWith("tm_") -> Category.TM
+        id.contains("berry") -> Category.BERRY
+        id.contains("fossil") -> Category.FOSSIL
+        id.contains("rod") -> Category.ROD
+        id.contains("potion") || id.contains("heal") || id.contains("revive") ||
+            id.contains("ether") || id.contains("elixir") || id.contains("candy") ||
+            id.contains("mint") || id.contains("feather") || id.contains("mochi") ||
+            id in setOf("hp_up", "protein", "iron", "calcium", "zinc", "carbos") -> Category.MEDICINE
+        else -> Category.OTHER
+    }
+
+    private fun icon(id: String): BufferedImage {
+        val image = BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB)
+        val g: Graphics2D = image.createGraphics()
+        val hash = id.hashCode()
+        val hue = ((hash and 0x7FFFFFFF) % 360) / 360.0
+        val base = Color.getHSBColor(hue.toFloat(), 0.62F, 0.86F)
+        val dark = Color.getHSBColor(hue.toFloat(), 0.72F, 0.48F)
+        val light = Color.getHSBColor(hue.toFloat(), 0.25F, 0.96F)
+        g.color = Color(0, 0, 0, 0)
+        g.fillRect(0, 0, 16, 16)
+        when (categoryOf(id)) {
+            Category.BERRY -> {
+                g.color = dark
+                g.fillOval(2, 3, 12, 12)
+                g.color = base
+                g.fillOval(3, 4, 10, 10)
+                g.color = light
+                g.fillRect(5, 5, 2, 2)
+                g.color = Color(46, 120, 48)
+                g.fillRect(7, 1, 2, 3)
+            }
+            Category.TM -> {
+                g.color = Color(38, 46, 62)
+                g.fillRoundRect(1, 2, 14, 12, 4, 4)
+                g.color = base
+                g.fillOval(4, 4, 8, 8)
+                g.color = light
+                g.fillRect(7, 5, 2, 6)
+                g.fillRect(5, 7, 6, 2)
+            }
+            Category.FOSSIL -> {
+                g.color = Color(120, 96, 64)
+                g.fillRect(2, 4, 12, 9)
+                g.color = Color(226, 206, 160)
+                g.fillRect(3, 5, 10, 7)
+                g.color = dark
+                g.fillRect(5, 6, 6, 2)
+                g.fillRect(5, 9, 4, 2)
+                g.fillRect(10, 8, 2, 2)
+            }
+            Category.ROD -> {
+                g.color = Color(88, 58, 32)
+                g.fillRect(3, 10, 2, 4)
+                g.fillRect(5, 8, 2, 2)
+                g.fillRect(7, 6, 2, 2)
+                g.fillRect(9, 4, 2, 2)
+                g.fillRect(11, 2, 2, 2)
+                g.color = base
+                g.fillRect(12, 2, 2, 2)
+                g.fillRect(8, 8, 2, 2)
+            }
+            Category.MEDICINE -> {
+                g.color = Color(226, 232, 240)
+                g.fillRect(6, 1, 4, 3)
+                g.color = base
+                g.fillRoundRect(4, 4, 8, 10, 3, 3)
+                g.color = light
+                g.fillRect(5, 5, 2, 3)
+                g.color = dark
+                g.fillRect(4, 11, 8, 1)
+            }
+            Category.OTHER -> {
+                g.color = dark
+                g.fillRect(2, 2, 12, 12)
+                g.color = base
+                g.fillRect(3, 3, 10, 10)
+                g.color = light
+                g.fillRect(5, 5, 2, 2)
+            }
+        }
+        g.dispose()
+        return image
+    }
+}
