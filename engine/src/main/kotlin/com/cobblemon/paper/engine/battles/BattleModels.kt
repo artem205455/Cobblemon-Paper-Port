@@ -28,7 +28,7 @@ data class BattleFormat(
     val battleType: BattleType = BattleType.SINGLES,
     val mod: String = "cobblemon",
     val gen: Int = 9,
-    val ruleSet: Set<String> = setOf("obtainable", "past", "unobtainable"),
+    val ruleSet: Set<String> = setOf("Obtainable", "+Past", "+Unobtainable"),
 ) {
     fun toFormatJson(): String = buildString {
         append("{\"mod\":\"").append(mod).append("\",")
