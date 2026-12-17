@@ -17,7 +17,7 @@ jobs:
   build-and-test:
     name: Build, test and verify JAR
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
 
     steps:
       - name: Checkout repository
@@ -30,6 +30,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Set up Node.js for the real client bot
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install the real client verification bot
+        working-directory: cobblemon-paper
+        run: npm install --prefix scripts --no-audit --no-fund
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -158,7 +167,7 @@ jobs:
         working-directory: cobblemon-paper
         run: bash scripts/verify-jar.sh
 
-      - name: Paper 1.21.11 runtime smoke test
+      - name: Paper 1.21.11 runtime smoke test with real client bot
         working-directory: cobblemon-paper
         run: python3 scripts/paper-smoke.py
 

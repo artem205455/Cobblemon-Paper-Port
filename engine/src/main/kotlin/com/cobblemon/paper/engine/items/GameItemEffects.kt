@@ -384,7 +384,7 @@ object GameItems {
         }
         val id = toShowdownId(trimmed)
         if (id.isEmpty()) return false
-        if (id == "blanktm") return true
+        if (id == "blanktm" || id == "medicinalbrew" || id == "medicinalleek") return true
         if (tms.isRecipeIngredient(trimmed)) return true
         if (berries.get(id) != null) return true
         if (pokeRods.get(id) != null) return true

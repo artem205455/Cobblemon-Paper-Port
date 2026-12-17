@@ -69,37 +69,22 @@ object CampfirePotService {
         val itemId = canonicalItemId(rawId)
         val cooking = game.cooking
         val isSeasoning = cooking.seasoningFor(itemId) != null
-        if (isSeasoning) {
-            val seasonings = WorldBlockService.readJsonList(plugin, state, WorldBlockService.POT_SEASONINGS_KEY)
-            if (seasonings.size >= SEASONING_CAPACITY) {
-                player.sendMessage(Component.text("The Campfire Pot has no room for more seasonings.", NamedTextColor.RED))
-                return
-            }
-            seasonings.add(canonicalItemId(rawId))
-            WorldBlockService.writeJsonList(plugin, state, WorldBlockService.POT_SEASONINGS_KEY, seasonings)
-            consume(player, hand, stack)
-            player.sendMessage(Component.text(
-                "Added seasoning ${GameItemStacks.displayName(GameItemStacks.normalize(rawId))} " +
-                    "(${seasonings.size}/$SEASONING_CAPACITY).",
-                NamedTextColor.GREEN,
-            ))
-            return
-        }
         if (stack.type.isBlock && !stack.type.isItem) {
             player.sendMessage(Component.text("That block is not a cooking ingredient.", NamedTextColor.RED))
             return
         }
         val ingredients = WorldBlockService.readJsonList(plugin, state, WorldBlockService.POT_INGREDIENTS_KEY)
         if (ingredients.size >= POT_CAPACITY) {
-            player.sendMessage(Component.text("The Campfire Pot is full (9 ingredients).", NamedTextColor.RED))
+            player.sendMessage(Component.text("The Campfire Pot is full ($POT_CAPACITY items).", NamedTextColor.RED))
             return
         }
         ingredients.add(itemId)
         WorldBlockService.writeJsonList(plugin, state, WorldBlockService.POT_INGREDIENTS_KEY, ingredients)
         consume(player, hand, stack)
+        val label = if (isSeasoning) "seasoning ${GameItemStacks.displayName(GameItemStacks.normalize(rawId))}" else itemId
         player.sendMessage(Component.text(
-            "Added $itemId to the Campfire Pot ($POT_CAPACITY capacity, ${ingredients.size} in pot). " +
-                "Right-click with an empty hand to cook.",
+            "Added $label to the Campfire Pot (${ingredients.size}/$POT_CAPACITY). " +
+                "Right-click with an empty hand or sneak to cook.",
             NamedTextColor.GREEN,
         ))
     }
@@ -109,6 +94,50 @@ object CampfirePotService {
         if (trimmed.contains(':')) return trimmed.lowercase(Locale.ROOT)
         if (trimmed.startsWith("tm:")) return trimmed
         return "cobblemon:${trimmed.lowercase(Locale.ROOT)}"
+    }
+
+    /**
+     * Finds an assignment of stored items to the recipe's ingredient slots
+     * (shaped pattern cells or shapeless ingredients). The remaining stored
+     * items are returned as seasonings; null means the recipe cannot be made.
+     */
+    private fun matchStoredItems(
+        recipe: com.cobblemon.paper.engine.cooking.CookingRecipe,
+        stored: List<String>,
+    ): List<String>? {
+        val required = if (recipe.shaped) {
+            recipe.pattern.flatMap { row ->
+                row.mapNotNull { symbol ->
+                    if (symbol == ' ') null else recipe.key[symbol]
+                }
+            }
+        } else {
+            recipe.ingredients
+        }
+        if (required.isEmpty() || required.size > stored.size) return null
+        val used = BooleanArray(stored.size)
+        val leftovers = mutableListOf<String>()
+        fun assign(index: Int): Boolean {
+            if (index == required.size) {
+                leftovers.clear()
+                for (i in stored.indices) if (!used[i]) leftovers.add(stored[i])
+                return true
+            }
+            val spec = required[index]
+            var lastTried: String? = null
+            for (i in stored.indices) {
+                if (used[i]) continue
+                val item = stored[i]
+                if (item == lastTried) continue
+                if (!spec.matches(item)) continue
+                lastTried = item
+                used[i] = true
+                if (assign(index + 1)) return true
+                used[i] = false
+            }
+            return false
+        }
+        return if (assign(0)) leftovers.toList() else null
     }
 
     private fun consume(player: Player, hand: EquipmentSlot, stack: ItemStack) {
@@ -147,9 +176,18 @@ object CampfirePotService {
             ))
             return
         }
-        val seasonings = WorldBlockService.readJsonList(plugin, state, WorldBlockService.POT_SEASONINGS_KEY)
-        val grid = (ingredients.take(9) + List(9) { null }).take(9)
-        val recipe = cooking.recipeFor(grid) ?: cooking.recipeForShapeless(ingredients)
+        val storedSeasonings = WorldBlockService.readJsonList(plugin, state, WorldBlockService.POT_SEASONINGS_KEY)
+        var matchedRecipe: com.cobblemon.paper.engine.cooking.CookingRecipe? = null
+        var leftoverSeasonings: List<String> = emptyList()
+        for (recipe in cooking.recipes) {
+            if (recipe.count <= 0) continue
+            val leftovers = matchStoredItems(recipe, ingredients) ?: continue
+            if (leftovers.any { cooking.seasoningFor(it) == null }) continue
+            matchedRecipe = recipe
+            leftoverSeasonings = leftovers
+            break
+        }
+        val recipe = matchedRecipe
         if (recipe == null) {
             player.sendMessage(Component.text(
                 "No campfire pot recipe matches those ingredients.",
@@ -157,7 +195,7 @@ object CampfirePotService {
             ))
             return
         }
-        val cooked = cooking.cook(recipe, seasonings)
+        val cooked = cooking.cook(recipe, (leftoverSeasonings + storedSeasonings).distinct())
         WorldBlockService.writeJsonList(plugin, state, WorldBlockService.POT_INGREDIENTS_KEY, emptyList())
         WorldBlockService.writeJsonList(plugin, state, WorldBlockService.POT_SEASONINGS_KEY, emptyList())
         val item = createCookedItem(plugin, cooked)

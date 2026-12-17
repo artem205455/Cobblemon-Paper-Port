@@ -1,0 +1,13 @@
+{
+  "name": "cobblemon-paper-client-smoke",
+  "private": true,
+  "type": "module",
+  "description": "Real Minecraft client bot that verifies the Cobblemon Paper plugin in a live Paper server.",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "mineflayer": "4.39.1",
+    "minecraft-protocol": "1.68.0"
+  }
+}

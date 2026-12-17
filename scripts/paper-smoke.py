@@ -20,6 +20,8 @@ PAPER_URL = (
 PLUGIN_JAR = Path("plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar")
 WORK_DIR = Path("/tmp/cobblemon-paper-smoke")
 MYSQL_NAME = "cobblemon-smoke-mysql"
+CLIENT_USER = "CobbleBot"
+CLIENT_SCRIPT = Path("scripts/client-smoke.mjs")
 
 
 def log(message: str) -> None:
@@ -152,24 +154,65 @@ def run_server() -> int:
     reloaded = False
     sent_reload = False
     sent_stop = False
-    deadline = time.time() + 240
+    sent_op = False
+    started_client = False
+    client_process = None
+    client_lines: list[str] = []
+    client_returncode = None
+    client_deadline = None
+    deadline = time.time() + 360
+    engine_ready = False
     while time.time() < deadline:
         try:
             line = queue_lines.get(timeout=0.5)
         except queue.Empty:
             if process.poll() is not None and queue_lines.empty():
                 break
+            if client_process is not None and client_process.poll() is not None and not sent_stop:
+                if process.stdin is not None:
+                    try:
+                        process.stdin.write("stop\n")
+                        process.stdin.flush()
+                        sent_stop = True
+                        client_returncode = client_process.returncode
+                        log("Client bot finished; sent /stop to the live server")
+                    except Exception:
+                        pass
+            if (client_process is not None and client_process.poll() is None and
+                    client_deadline is not None and time.time() > client_deadline):
+                log("Client bot timed out; stopping it")
+                client_process.kill()
+                client_process.wait(timeout=10)
+                client_returncode = client_process.returncode
+                if process.stdin is not None and not sent_stop:
+                    try:
+                        process.stdin.write("stop\n")
+                        process.stdin.flush()
+                        sent_stop = True
+                    except Exception:
+                        pass
             continue
         if line is None:
             break
         lines.append(line)
         print(line, flush=True)
+        if "Cobblemon engine ready:" in line:
+            engine_ready = True
         if "Done (" in line:
             done = True
         if "Showdown ready:" in line:
             showdown_ready = True
         if "Configuration reloaded." in line:
             reloaded = True
+        if f"{CLIENT_USER} joined the game" in line and not sent_op:
+            if process.stdin is not None:
+                try:
+                    process.stdin.write(f"op {CLIENT_USER}\n")
+                    process.stdin.flush()
+                    sent_op = True
+                    log(f"Op'ed the client bot {CLIENT_USER}")
+                except Exception:
+                    pass
         if done and not sent_reload and process.stdin is not None:
             try:
                 process.stdin.write("pokemon reload\n")
@@ -178,16 +221,55 @@ def run_server() -> int:
                 log("Sent /pokemon reload to the live server")
             except Exception:
                 pass
-        if sent_reload and showdown_ready and reloaded and not sent_stop and process.stdin is not None:
+        if (done and engine_ready and showdown_ready and reloaded and
+                not started_client and client_process is None):
+            client_env = env.copy()
+            client_env.update(
+                {
+                    "MC_HOST": "127.0.0.1",
+                    "MC_PORT": "25565",
+                    "MC_USER": CLIENT_USER,
+                }
+            )
+            log(f"Starting real client verification bot: node {CLIENT_SCRIPT}")
+            client_process = subprocess.Popen(
+                ["node", str(CLIENT_SCRIPT)],
+                env=client_env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+            started_client = True
+            client_deadline = time.time() + 240
+
+            def client_reader(proc=client_process, collected=client_lines) -> None:
+                assert proc.stdout is not None
+                for client_line in proc.stdout:
+                    clean = client_line.rstrip("\n")
+                    collected.append(clean)
+                    print(f"[client] {clean}", flush=True)
+                proc.wait()
+                collected.append(f"__CLIENT_EXIT__:{proc.returncode}")
+
+            threading.Thread(target=client_reader, daemon=True).start()
+        if client_process is not None and client_process.poll() is not None and not sent_stop and process.stdin is not None:
             try:
                 process.stdin.write("stop\n")
                 process.stdin.flush()
                 sent_stop = True
-                log("Sent /stop to the live server")
+                client_returncode = client_process.returncode
+                log("Client bot finished; sent /stop to the live server")
             except Exception:
                 pass
         if sent_stop and process.poll() is not None:
             break
+    if client_process is not None and client_process.poll() is None:
+        client_process.kill()
+        client_process.wait(timeout=10)
+    if client_process is not None:
+        client_returncode = client_process.returncode
     if process.poll() is None:
         try:
             if process.stdin is not None and not sent_stop:
@@ -215,8 +297,27 @@ def run_server() -> int:
     if "Configuration reloaded." not in output:
         print("ERROR: /pokemon reload did not execute on Paper", file=sys.stderr)
         failed = True
+    if not started_client:
+        print("ERROR: the real client verification bot never started", file=sys.stderr)
+        failed = True
+    client_output = "\n".join(client_lines)
+    if client_returncode != 0:
+        print(
+            f"ERROR: the real client verification bot failed with exit code {client_returncode}",
+            file=sys.stderr,
+        )
+        print("===== Client bot output =====", file=sys.stderr)
+        print(client_output, file=sys.stderr)
+        print("===== End client bot output =====", file=sys.stderr)
+        failed = True
+    if "CLIENT_SMOKE_RESULT PASSED" not in client_output:
+        print("ERROR: client bot did not report CLIENT_SMOKE_RESULT PASSED", file=sys.stderr)
+        if "CLIENT_SMOKE_RESULT" not in client_output:
+            print(client_output, file=sys.stderr)
+        failed = True
     if not failed:
         log("Paper 1.21.11 runtime smoke test passed")
+        log("Real client verification passed (GUI, world blocks, NPCs, riding, cooking, capture, spawns)")
     return 1 if failed else 0
 
 

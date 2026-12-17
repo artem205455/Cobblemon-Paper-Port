@@ -382,8 +382,14 @@ class CookingRegistry(
                 "ride_boosts" -> {
                     val apricorn = apricornColour(recipe.result)
                     if (apricorn != null) {
+                        val rideFlavours = linkedMapOf<Flavour, Int>()
+                        definitions.forEach { definition ->
+                            definition.flavours.forEach { (flavour, value) ->
+                                rideFlavours[flavour] = (rideFlavours[flavour] ?: 0) + value
+                            }
+                        }
                         val merged = linkedMapOf<String, Int>()
-                        flavours.forEach { (flavour, value) ->
+                        rideFlavours.forEach { (flavour, value) ->
                             val stat = RidingStat.getByFlavour(flavour.name) ?: return@forEach
                             val points = statPointFlavourThresholds.filterKeys { value >= it }
                                 .maxByOrNull { it.key }?.value ?: 0

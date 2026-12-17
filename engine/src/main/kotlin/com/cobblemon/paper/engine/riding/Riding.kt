@@ -95,7 +95,7 @@ data class RidingBehaviourSettings(
     }
 }
 
-data class RidingProperties(
+data class RideProperties(
     val behaviours: Map<RidingStyle, RidingBehaviourSettings> = emptyMap(),
     val seats: List<String> = emptyList(),
 ) {
@@ -104,7 +104,7 @@ data class RidingProperties(
     val isEmpty: Boolean get() = behaviours.isEmpty()
 
     companion object {
-        val EMPTY = RidingProperties()
+        val EMPTY = RideProperties()
     }
 }
 
@@ -439,8 +439,8 @@ object RideService {
     }
 }
 
-fun parseRidingProperties(json: JsonObject?): RidingProperties {
-    if (json == null) return RidingProperties.EMPTY
+fun parseRidingProperties(json: JsonObject?): RideProperties {
+    if (json == null) return RideProperties.EMPTY
     val seats = json.get("seats")?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull { element ->
         when {
             element.isJsonPrimitive -> element.asString
@@ -469,7 +469,7 @@ fun parseRidingProperties(json: JsonObject?): RidingProperties {
             behaviours[style] = RidingBehaviourSettings(styleDefaultKey(style), stats)
         }
     }
-    return RidingProperties(behaviours, seats)
+    return RideProperties(behaviours, seats)
 }
 
 private fun parseBehaviour(
