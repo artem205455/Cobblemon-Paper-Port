@@ -24,7 +24,6 @@ import java.nio.file.OpenOption
 import java.nio.file.Path
 import java.nio.file.attribute.FileAttribute
 import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.logging.Level
 import java.util.logging.Logger
 
@@ -45,10 +44,23 @@ class GraalShowdownService(
     private var context: Context? = null
     private var sendBattleMessageFunction: Value? = null
 
-    /** Errors and messages reported by the JS side; useful for diagnostics. */
-    val diagnostics: MutableList<String> = CopyOnWriteArrayList()
+    @Volatile var receivedFromShowdown: Int = 0
+        private set
+    @Volatile var lastShowdownPayload: String? = null
+        private set
+    @Volatile var lastShowdownError: String? = null
+        private set
+    @Volatile var lastJsLog: String? = null
+        private set
+    @Volatile var firstJsLog: String? = null
+        private set
 
     override val isOpen: Boolean get() = context != null
+
+    /** Human-readable diagnostics for tests and debugging the GraalJS bridge. */
+    fun debugState(): String =
+        "received=$receivedFromShowdown payload=${lastShowdownPayload?.take(160)} " +
+            "error=$lastShowdownError firstLog=${firstJsLog?.take(900)} jsLog=${lastJsLog?.take(300)}"
 
     override fun openConnection() {
         if (context != null) {
@@ -130,34 +142,9 @@ class GraalShowdownService(
             };
             """.trimIndent(),
         )
-        created.eval("js", index.readText(Charsets.UTF_8))
-        // The Showdown index expects JavaScript arrays of messages. GraalJS
-        // exposes Java arrays as indexed objects; convert them to native JS
-        // arrays before calling the bundle functions.
-        created.eval(
-            "js",
-            """
-            (function() {
-                function toMessageArray(messages) {
-                    const result = [];
-                    const length = messages.length || 0;
-                    for (let i = 0; i < length; i++) {
-                        result.push(String(messages[i]));
-                    }
-                    return result;
-                }
-                globalThis.__cobblemonStartBattle = function(host, battleId, messages) {
-                    return globalThis.startBattle(host, battleId, toMessageArray(messages));
-                };
-                globalThis.__cobblemonSendBattleMessage = function(battleId, messages) {
-                    return globalThis.sendBattleMessage(battleId, toMessageArray(messages));
-                };
-            })();
-            """.trimIndent(),
-        )
-        sendBattleMessageFunction = created.getBindings("js").getMember("__cobblemonSendBattleMessage")
-            ?: created.getBindings("js").getMember("sendBattleMessage")
-            ?: error("Showdown index.js did not define sendBattleMessage")
+        created.eval("js", index.readText(Charsets.UTF_8) + SYNC_BRIDGE)
+        sendBattleMessageFunction = created.getBindings("js").getMember("__cobbleSendBattleMessage")
+            ?: error("Showdown bridge did not define __cobbleSendBattleMessage")
         context = created
     }
 
@@ -174,37 +161,24 @@ class GraalShowdownService(
 
     override fun startBattle(battleId: UUID, messages: Array<String>) {
         val bindings = bindings()
-        val start = bindings.getMember("__cobblemonStartBattle")
-            ?: bindings.getMember("startBattle")
-            ?: error("Showdown index.js did not define startBattle")
+        val start = bindings.getMember("__cobbleStartBattle")
+            ?: error("Showdown bridge did not define __cobbleStartBattle")
         try {
             start.execute(this, battleId.toString(), messages)
         } catch (e: RuntimeException) {
             throw IllegalStateException("Showdown rejected the start of battle $battleId: ${e.message}", e)
         }
-        // async functions in index.js (the battle stream reader) continue after
-        // the host call returns; re-entering the context drains their microtasks.
-        drainMicrotasks()
     }
 
     override fun endBattle(battleId: UUID) {
-        val end = bindings().getMember("endBattle") ?: error("Showdown index.js did not define endBattle")
+        val end = bindings().getMember("__cobbleEndBattle")
+            ?: error("Showdown bridge did not define __cobbleEndBattle")
         end.execute(battleId.toString())
-        drainMicrotasks()
     }
 
     override fun send(battleId: UUID, messages: Array<String>) {
         val send = sendBattleMessageFunction ?: error("Showdown is not connected")
-        send.execute(battleId.toString(), messages)
-        drainMicrotasks()
-    }
-
-    private fun drainMicrotasks() {
-        try {
-            context?.eval("js", "0")
-        } catch (e: RuntimeException) {
-            LOGGER.log(Level.WARNING, "Showdown microtask drain failed", e)
-        }
+        send.execute(this, battleId.toString(), messages)
     }
 
     override fun getRegistryData(type: String): JsonArray {
@@ -245,18 +219,32 @@ class GraalShowdownService(
 
     @HostAccess.Export
     fun sendFromShowdown(battleId: String, message: String) {
+        receivedFromShowdown++
+        lastShowdownPayload = message
         val id = try {
             UUID.fromString(battleId)
         } catch (_: IllegalArgumentException) {
+            lastShowdownError = "invalid battle id: $battleId"
             LOGGER.warning("Showdown sent a message for an invalid battle id: $battleId")
             return
         }
-        messageListener?.invoke(id, message)
+        val listener = messageListener
+        if (listener == null) {
+            lastShowdownError = "messageListener is null"
+            return
+        }
+        try {
+            listener.invoke(id, message)
+        } catch (t: Throwable) {
+            lastShowdownError = "${t::class.simpleName}: ${t.message}"
+            throw t
+        }
     }
 
     @HostAccess.Export
     fun log(message: String) {
-        diagnostics.add(message)
+        if (firstJsLog == null) firstJsLog = message
+        lastJsLog = message
         LOGGER.info(message)
     }
 
@@ -265,5 +253,66 @@ class GraalShowdownService(
 
     companion object {
         private val LOGGER: Logger = Logger.getLogger("CobblemonPaper-Showdown")
+
+        /**
+         * Synchronous replacement for the async BattleStream reader in the
+         * stock `index.js`. GraalJS does not run a Node-style event loop, so
+         * the original `for await (const output of battleStream)` loop never
+         * advances when embedded in a host application. BattleStream fills its
+         * `buf` array synchronously inside `write`, so draining it right after
+         * every write delivers every Showdown output deterministically.
+         */
+        private val SYNC_BRIDGE = """
+
+;
+(function() {
+    const __cobbleStreams = new Map();
+    function __cobbleDrain(host, battleId, stream) {
+        if (!stream) return;
+        if (stream.errorBuf && stream.errorBuf.length > 0) {
+            const err = stream.errorBuf.shift();
+            try {
+                host.log('Showdown stream error: ' + (err && err.stack ? err.stack : String(err)));
+            } catch (_) {}
+        }
+        if (!stream.buf) return;
+        while (stream.buf.length > 0) {
+            const output = stream.buf.shift();
+            try {
+                host.sendFromShowdown(battleId, String(output));
+            } catch (e) {
+                try { host.log('Cobblemon bridge callback error: ' + (e && e.stack ? e.stack : e)); } catch (_) {}
+            }
+        }
+    }
+    function __cobbleWrite(host, battleId, stream, messages) {
+        try {
+            for (const element of messages) {
+                stream.write(element);
+                __cobbleDrain(host, battleId, stream);
+            }
+        } catch (err) {
+            try { host.log(err && err.stack ? err.stack : String(err)); } catch (_) {}
+        }
+    }
+    globalThis.__cobbleStartBattle = function(host, battleId, requestMessages) {
+        const battleStream = new BS.BattleStream();
+        __cobbleStreams.set(battleId, battleStream);
+        __cobbleWrite(host, battleId, battleStream, requestMessages);
+    };
+    globalThis.__cobbleSendBattleMessage = function(host, battleId, messages) {
+        const battleStream = __cobbleStreams.get(battleId);
+        if (battleStream == null) return;
+        __cobbleWrite(host, battleId, battleStream, messages);
+    };
+    globalThis.__cobbleEndBattle = function(battleId) {
+        const battleStream = __cobbleStreams.get(battleId);
+        if (battleStream != null) {
+            try { battleStream._writeEnd(); } catch (_) {}
+            __cobbleStreams.delete(battleId);
+        }
+    };
+})();
+""".trimIndent()
     }
 }

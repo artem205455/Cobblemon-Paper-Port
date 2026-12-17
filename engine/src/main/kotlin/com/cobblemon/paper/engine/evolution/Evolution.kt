@@ -523,7 +523,9 @@ sealed interface Requirement {
     data class HasMoveType(val type: Identifier) : Requirement {
         override fun check(pokemon: Pokemon, context: EvolutionContext): Boolean =
             pokemon.moves.any { slot ->
-                Moves.getByName(slot.move.path)?.elementalType == type
+                val template = Moves.getByName(slot.move.path) ?: return@any false
+                template.elementalType == type ||
+                    template.elementalType.path.equals(type.path, ignoreCase = true)
             }
         override fun describe() = "knows a ${type.path}-type move"
     }
@@ -534,7 +536,7 @@ sealed interface Requirement {
             val value = pokemon.features[feature] ?: return false
             return value in range
         }
-        override fun describe() = "$feature in ${range.first}..${range.last}"
+        override fun describe() = "species feature $feature in $range"
     }
 
     enum class AttackDefenceRatio { ATTACK_HIGHER, DEFENCE_HIGHER, EQUAL }
@@ -548,6 +550,7 @@ sealed interface Requirement {
         }
         override fun describe() = "attack/defence relation $ratio"
     }
+
 
     /** A requirement variant introduced by a future datapack that this port does not know yet. */
     data class Unknown(val variant: String, val raw: String) : Requirement {
@@ -748,17 +751,13 @@ object EvolutionJsonParser {
             "move_type" -> Requirement.MoveType(
                 Identifier.tryParse(json.string("type") ?: return null) ?: return null
             )
+            "property_range" -> Requirement.PropertyRange(
+                feature = json.string("feature") ?: "",
+                range = parseIntRange(json.get("range")) ?: 0..256,
+            )
             "has_move_type" -> Requirement.HasMoveType(
                 Identifier.tryParse(json.string("type") ?: return null) ?: return null
             )
-            "property_range" -> {
-                val feature = json.string("feature") ?: return null
-                val rangeText = json.string("range") ?: return null
-                val parts = rangeText.split('-')
-                val min = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: return null
-                val max = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: min
-                Requirement.PropertyRange(feature, min..max)
-            }
             "attack_defence_ratio" -> Requirement.AttackDefenceRatioRequirement(
                 when (json.string("ratio")?.lowercase(Locale.ROOT)) {
                     null, "", "attack_higher" -> Requirement.AttackDefenceRatio.ATTACK_HIGHER
@@ -801,4 +800,28 @@ private fun JsonObject.stringArray(key: String): List<String> {
             else -> null
         }
     }
+}
+
+private fun parseIntRange(element: JsonElement?): IntRange? {
+    if (element == null || element.isJsonNull) return null
+    if (element.isJsonPrimitive) {
+        val primitive = element.asJsonPrimitive
+        if (primitive.isNumber) {
+            val value = primitive.asInt
+            return value..value
+        }
+        if (primitive.isString) {
+            val parts = primitive.asString.trim().split('-')
+            return when (parts.size) {
+                1 -> parts[0].toIntOrNull()?.let { it..it }
+                2 -> {
+                    val start = parts[0].toIntOrNull() ?: return null
+                    val end = parts[1].toIntOrNull() ?: return null
+                    start..end
+                }
+                else -> null
+            }
+        }
+    }
+    return null
 }

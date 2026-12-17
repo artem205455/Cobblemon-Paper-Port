@@ -4,6 +4,7 @@ import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.data.SpeciesRegistry
 import com.cobblemon.paper.engine.pokemon.Pokemon
 import com.cobblemon.paper.engine.pokemon.PokemonFactory
+import com.cobblemon.paper.engine.stats.Natures
 import com.cobblemon.paper.engine.stats.Stats
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -84,17 +85,17 @@ class EvolutionTest {
     fun `tyrogue picks the right hitmon based on stats`() {
         val tyrogue = registry.require("tyrogue")
         val hitmonlee = pokemon("tyrogue", 20).apply {
-            nature = com.cobblemon.paper.engine.stats.Natures.HARDY
+            nature = Natures.HARDY
             ivs[Stats.ATTACK] = 31
             ivs[Stats.DEFENCE] = 0
         }
         val hitmonchan = pokemon("tyrogue", 20).apply {
-            nature = com.cobblemon.paper.engine.stats.Natures.HARDY
+            nature = Natures.HARDY
             ivs[Stats.ATTACK] = 0
             ivs[Stats.DEFENCE] = 31
         }
         val hitmontop = pokemon("tyrogue", 20).apply {
-            nature = com.cobblemon.paper.engine.stats.Natures.HARDY
+            nature = Natures.HARDY
             ivs[Stats.ATTACK] = 31
             ivs[Stats.DEFENCE] = 31
         }
