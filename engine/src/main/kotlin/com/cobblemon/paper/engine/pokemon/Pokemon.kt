@@ -10,7 +10,11 @@
  */
 package com.cobblemon.paper.engine.pokemon
 
+import com.cobblemon.paper.engine.abilities.AbilityPool
+import com.cobblemon.paper.engine.abilities.AbilityTemplate
 import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.evolution.PartyMemberSnapshot
+import com.cobblemon.paper.engine.moves.toShowdownId
 import com.cobblemon.paper.engine.stats.CobblemonStatProvider
 import com.cobblemon.paper.engine.stats.EVs
 import com.cobblemon.paper.engine.stats.IVs
@@ -45,9 +49,23 @@ class Pokemon(
     var scaleModifier: Float = 1F,
     val moves: MutableList<MoveSlot> = mutableListOf(),
     var maxLevel: Int = 100,
+    /** Ability id used in battle; defaults to the first standard ability of the form. */
+    var ability: Identifier? = null,
+    /** Tera type; defaults to the form's primary type. */
+    var teraType: Identifier? = null,
+    var gmaxFactor: Boolean = false,
+    var dmaxLevel: Int = 10,
+    /** Moves learned while the four move slots were full. */
+    val benchedMoves: MutableList<Identifier> = mutableListOf(),
+    /** Persistent evolution requirement counters (used moves, damage taken, recoil, ...). */
+    val evolutionProgress: MutableMap<String, Int> = mutableMapOf(),
+    /** Defeated Pokémon signatures and counts, used by Defeat evolution requirements. */
+    val defeatedPokemon: MutableMap<String, Int> = mutableMapOf(),
 ) {
     var level: Int = level.coerceIn(1, maxLevel)
         private set
+
+    val effectiveNature: Nature get() = mintedNature ?: nature
 
     init {
         require(maxLevel in 1..1000) { "maxLevel must be in 1..1000" }
@@ -58,9 +76,16 @@ class Pokemon(
             this.friendship = this.form.baseFriendship
         }
         this.scaleModifier = scaleModifier.coerceAtLeast(0.05F)
+        this.ability = ability ?: defaultAbility(this.form)
+        this.teraType = teraType ?: this.form.primaryType
+        require(dmaxLevel in 0..10) { "dmaxLevel must be in 0..10, got $dmaxLevel" }
     }
 
-    val effectiveNature: Nature get() = mintedNature ?: nature
+    val abilityShowdownId: String
+        get() = ability?.let { toShowdownId(it.path) }?.ifEmpty { null } ?: "noability"
+
+    val abilityIsHidden: Boolean
+        get() = ability?.let { form.abilityPool.isHidden(it.path) } ?: false
 
     val maxHealth: Int get() = getStat(Stats.HP)
     val attack: Int get() = getStat(Stats.ATTACK)
@@ -113,6 +138,76 @@ class Pokemon(
         require(evs.total() <= EVs.MAX_TOTAL_VALUE) { "EV total exceeds ${EVs.MAX_TOTAL_VALUE}" }
         require(scaleModifier >= 0.05F) { "Scale modifier must be at least 0.05" }
         require(currentHealth in 0..maxHealth) { "Current health outside 0..$maxHealth" }
+        require(dmaxLevel in 0..10) { "Dynamax level $dmaxLevel outside 0..10" }
+        require(!abilityShowdownId.isBlank()) { "Ability must not be blank" }
+    }
+
+    /** Records [amount] progress for an evolution requirement counter. */
+    fun addEvolutionProgress(key: String, amount: Int = 1) {
+        if (amount <= 0) return
+        evolutionProgress[key] = (evolutionProgress[key] ?: 0) + amount
+    }
+
+    fun evolutionProgress(key: String): Int = evolutionProgress[key] ?: 0
+
+    /** Records one defeated opponent snapshot. */
+    fun recordDefeated(snapshot: PartyMemberSnapshot) {
+        val signature = snapshot.signature()
+        defeatedPokemon[signature] = (defeatedPokemon[signature] ?: 0) + 1
+    }
+
+    fun defeatedSnapshots(): List<PartyMemberSnapshot> =
+        defeatedPokemon.flatMap { (signature, count) ->
+            val snapshot = PartyMemberSnapshot.fromSignature(signature) ?: return@flatMap emptyList()
+            List(count) { snapshot }
+        }
+
+    /** Gives the Pokémon an ability id (Showdown id or ability name). */
+    fun setAbility(name: String) {
+        val normalized = toShowdownId(name)
+        require(normalized.isNotBlank()) { "Ability name must not be blank" }
+        ability = Identifier.cobblemon(normalized)
+    }
+
+    /**
+     * Turns the Pokémon into [targetSpecies]'s [targetForm] while keeping its
+     * level, moves, nature, IVs, EVs and shininess. The health ratio is
+     * preserved across the max health change.
+     */
+    fun transformInto(targetSpecies: Species, targetForm: FormData) {
+        val ratio = currentHealth.toFloat() / maxHealth.coerceAtLeast(1)
+        species = targetSpecies
+        form = targetForm
+        teraType = targetForm.primaryType
+        experience = form.experienceGroup.getExperience(level)
+        currentHealth = if (ratio <= 0F) 0 else ceil(ratio * maxHealth.coerceAtLeast(1)).toInt()
+        currentHealth = currentHealth.coerceIn(0, maxHealth)
+    }
+
+    /** Moves [move] into the first empty move slot, or benches it when the four slots are full. */
+    fun learnMove(move: MoveSlot): Boolean {
+        if (moves.size >= MAX_MOVE_SLOTS) {
+            if (benchedMoves.none { it == move.move }) {
+                benchedMoves.add(move.move)
+            }
+            return false
+        }
+        if (moves.any { it.move == move.move }) {
+            return false
+        }
+        moves.add(move)
+        return true
+    }
+
+    companion object {
+        const val MAX_MOVE_SLOTS = 4
+
+        private fun defaultAbility(form: FormData): Identifier {
+            val template = form.abilityPool.standard.firstOrNull()
+                ?: form.abilityPool.all.firstOrNull()
+                ?: AbilityTemplate("noability")
+            return Identifier.cobblemon(template.showdownId)
+        }
     }
 
     fun describe(): String = buildString {

@@ -7,6 +7,7 @@
  */
 package com.cobblemon.paper.engine.pokemon
 
+import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.stats.CobblemonStatProvider
 import com.cobblemon.paper.engine.stats.Natures
 import java.util.UUID
@@ -20,12 +21,22 @@ object PokemonFactory {
         originalTrainerName: String? = null,
         random: Random = Random.Default,
         maxLevel: Int = 100,
+        form: FormData = species.standardForm,
+        ability: Identifier? = null,
+        moves: MutableList<MoveSlot> = mutableListOf(),
+        teraType: Identifier? = null,
+        gmaxFactor: Boolean = false,
+        dmaxLevel: Int = 10,
     ): Pokemon {
-        val form = species.standardForm
         val ivs = CobblemonStatProvider.createEmptyIVs(0, random)
         val evs = CobblemonStatProvider.createEmptyEVs()
         val nature = Natures.getRandomNature(random)
         val clampedLevel = level.coerceIn(1, maxLevel)
+        val resolvedAbility = ability
+            ?: form.abilityPool.getRandom(random, includeHidden = false)?.let { template ->
+                Identifier.cobblemon(template.showdownId)
+            }
+            ?: Identifier.cobblemon("noability")
         val pokemon = Pokemon(
             uuid = UUID.randomUUID(),
             species = species,
@@ -33,14 +44,19 @@ object PokemonFactory {
             level = clampedLevel,
             gender = form.rollGender(random),
             nature = nature,
-            experience = species.experienceGroup.getExperience(clampedLevel),
+            experience = form.experienceGroup.getExperience(clampedLevel),
             ivs = ivs,
             evs = evs,
             friendship = form.baseFriendship,
             health = 0,
             originalTrainer = originalTrainer,
             originalTrainerName = originalTrainerName,
+            moves = moves,
             maxLevel = maxLevel,
+            ability = resolvedAbility,
+            teraType = teraType ?: form.primaryType,
+            gmaxFactor = gmaxFactor,
+            dmaxLevel = dmaxLevel,
         )
         pokemon.heal()
         return pokemon

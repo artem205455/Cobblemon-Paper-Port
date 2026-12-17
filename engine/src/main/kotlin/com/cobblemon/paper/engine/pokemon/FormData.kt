@@ -9,7 +9,10 @@
  */
 package com.cobblemon.paper.engine.pokemon
 
+import com.cobblemon.paper.engine.abilities.AbilityPool
 import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.evolution.Evolution
+import com.cobblemon.paper.engine.evolution.PreEvolution
 import com.cobblemon.paper.engine.experience.ExperienceGroup
 import com.cobblemon.paper.engine.stats.Stat
 import kotlin.random.Random
@@ -39,6 +42,10 @@ class FormData(
         val height: Float? = null,
         val weight: Float? = null,
         val aspects: Set<String> = emptySet(),
+        /** Explicit evolutions of this form; null falls back to the species evolutions. */
+        val evolutions: List<Evolution>? = null,
+        val preEvolution: PreEvolution? = null,
+        val battleOnly: Boolean? = null,
     )
 
     val baseStats: Map<Stat, Int> get() = overrides.baseStats ?: species.baseStats
@@ -65,7 +72,11 @@ class FormData(
         get() = secondaryType?.let { listOf(primaryType, it) } ?: listOf(primaryType)
 
     val abilities: List<String> get() = overrides.abilities ?: species.abilities
+    val abilityPool: AbilityPool get() = AbilityPool(abilities)
     val moves: Learnset get() = overrides.moves ?: species.moves
+    val evolutions: List<Evolution> get() = overrides.evolutions ?: species.evolutions
+    val preEvolution: PreEvolution? get() = overrides.preEvolution ?: species.preEvolution
+    val battleOnly: Boolean get() = overrides.battleOnly ?: false
     val eggGroups: Set<String> get() = overrides.eggGroups ?: species.eggGroups
     val labels: Set<String> get() = overrides.labels ?: species.labels
     val pokedex: List<String> get() = overrides.pokedex ?: species.pokedex

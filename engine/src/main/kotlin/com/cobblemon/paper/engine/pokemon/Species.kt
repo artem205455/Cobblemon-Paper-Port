@@ -9,7 +9,10 @@
  */
 package com.cobblemon.paper.engine.pokemon
 
+import com.cobblemon.paper.engine.abilities.AbilityPool
 import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.evolution.Evolution
+import com.cobblemon.paper.engine.evolution.PreEvolution
 import com.cobblemon.paper.engine.experience.ExperienceGroup
 import com.cobblemon.paper.engine.stats.Stat
 
@@ -39,6 +42,9 @@ class Species(
     val pokedex: List<String>,
     val aspects: Set<String>,
     forms: List<FormData> = emptyList(),
+    /** Species-level evolutions inherited by forms that do not override them. */
+    val evolutions: List<Evolution> = emptyList(),
+    val preEvolution: PreEvolution? = null,
 ) {
     /**
      * Mirrors the original Species.initialize: when a species declares forms,
@@ -64,6 +70,8 @@ class Species(
 
     val types: List<Identifier>
         get() = secondaryType?.let { listOf(primaryType, it) } ?: listOf(primaryType)
+
+    val abilityPool: AbilityPool get() = AbilityPool(abilities)
 
     fun getFormByName(name: String): FormData? =
         forms.firstOrNull { it.name.equals(name, ignoreCase = true) }

@@ -11,6 +11,7 @@
 package com.cobblemon.paper.engine.data
 
 import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.evolution.EvolutionJsonParser
 import com.cobblemon.paper.engine.experience.ExperienceGroup
 import com.cobblemon.paper.engine.pokemon.FormData
 import com.cobblemon.paper.engine.pokemon.Hitbox
@@ -54,6 +55,8 @@ object SpeciesJsonParser {
             labels = json.stringArray("labels").toSet(),
             pokedex = json.stringArray("pokedex"),
             aspects = json.stringArray("aspects").toSet(),
+            evolutions = EvolutionJsonParser.parseEvolutions(json.get("evolutions")) ?: emptyList(),
+            preEvolution = json.string("preEvolution")?.let(EvolutionJsonParser::parsePreEvolution),
         )
 
         val formsJson = json.array("forms")
@@ -86,6 +89,9 @@ object SpeciesJsonParser {
             height = json.float("height"),
             weight = json.float("weight"),
             aspects = json.stringArray("aspects").toSet(),
+            evolutions = EvolutionJsonParser.parseEvolutions(json.get("evolutions")),
+            preEvolution = json.string("preEvolution")?.let(EvolutionJsonParser::parsePreEvolution),
+            battleOnly = json.bool("battleOnly"),
         )
         return FormData(json.string("name") ?: "Normal", species, override)
     }

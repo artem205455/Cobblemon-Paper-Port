@@ -51,6 +51,10 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
         addProperty("isAlpha", pokemon.isAlpha)
         addProperty("scaleModifier", pokemon.scaleModifier)
         addProperty("maxLevel", pokemon.maxLevel)
+        pokemon.ability?.let { addProperty("ability", it.toString()) }
+        pokemon.teraType?.let { addProperty("teraType", it.toString()) }
+        if (pokemon.gmaxFactor) addProperty("gmaxFactor", true)
+        if (pokemon.dmaxLevel != 10) addProperty("dmaxLevel", pokemon.dmaxLevel)
         pokemon.status?.let { addProperty("status", it) }
         pokemon.nickname?.let { addProperty("nickname", it) }
         pokemon.heldItem?.let { addProperty("heldItem", it.toString()) }
@@ -72,6 +76,25 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 })
             }
         })
+        if (pokemon.benchedMoves.isNotEmpty()) {
+            add("benchedMoves", JsonArray().apply {
+                pokemon.benchedMoves.forEach { add(it.toString()) }
+            })
+        }
+        if (pokemon.evolutionProgress.isNotEmpty()) {
+            add("evolutionProgress", JsonObject().apply {
+                pokemon.evolutionProgress.toSortedMap().forEach { (key, value) ->
+                    if (value > 0) addProperty(key, value)
+                }
+            })
+        }
+        if (pokemon.defeatedPokemon.isNotEmpty()) {
+            add("defeatedPokemon", JsonObject().apply {
+                pokemon.defeatedPokemon.toSortedMap().forEach { (signature, value) ->
+                    if (value > 0) addProperty(signature, value)
+                }
+            })
+        }
     }
 
     fun decode(json: JsonObject): Pokemon {
@@ -107,6 +130,20 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             val scaleModifier = json.float("scaleModifier") ?: 1F
             require(scaleModifier >= 0.05F) { "scaleModifier $scaleModifier is below 0.05" }
             val health = json.int("health") ?: 0
+            val ability = json.string("ability")?.let(::parseIdentifier)
+            val teraType = json.string("teraType")?.let(::parseIdentifier)
+            val gmaxFactor = json.bool("gmaxFactor") ?: false
+            val dmaxLevel = json.int("dmaxLevel") ?: 10
+            require(dmaxLevel in 0..10) { "dmaxLevel $dmaxLevel outside 0..10" }
+            val benchedMoves = json.array("benchedMoves")?.mapNotNull { element ->
+                if (element.isJsonPrimitive && element.asJsonPrimitive.isString) {
+                    parseIdentifier(element.asString)
+                } else {
+                    fail("benchedMoves entries must be identifiers")
+                }
+            }?.toMutableList() ?: mutableListOf()
+            val evolutionProgress = decodeCounters(json.obj("evolutionProgress"), "evolutionProgress")
+            val defeatedPokemon = decodeCounters(json.obj("defeatedPokemon"), "defeatedPokemon")
 
             val pokemon = Pokemon(
                 uuid = uuid,
@@ -132,6 +169,13 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 scaleModifier = scaleModifier,
                 moves = decodeMoves(json.array("moves")),
                 maxLevel = maxLevel,
+                ability = ability,
+                teraType = teraType,
+                gmaxFactor = gmaxFactor,
+                dmaxLevel = dmaxLevel,
+                benchedMoves = benchedMoves,
+                evolutionProgress = evolutionProgress,
+                defeatedPokemon = defeatedPokemon,
             )
             require(health in 0..pokemon.maxHealth) { "health $health outside 0..${pokemon.maxHealth}" }
             pokemon.validate()
@@ -288,6 +332,17 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             moves.add(MoveSlot(move, pp, maxPp))
         }
         return moves
+    }
+
+    private fun decodeCounters(json: JsonObject?, label: String): MutableMap<String, Int> {
+        val result = linkedMapOf<String, Int>()
+        json?.entrySet()?.forEach { (key, element) ->
+            require(key.isNotBlank()) { "$label contains a blank key" }
+            val value = intValue(key, element)
+            require(value >= 0) { "$label '$key' must not be negative" }
+            if (value > 0) result[key] = value
+        }
+        return result
     }
 
     private fun intValue(key: String, element: JsonElement): Int {
