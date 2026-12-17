@@ -20,8 +20,10 @@ import com.cobblemon.paper.engine.stats.Natures
 import com.cobblemon.paper.engine.stats.PokemonStats
 import com.cobblemon.paper.engine.stats.Stat
 import com.cobblemon.paper.engine.stats.Stats
+import com.cobblemon.paper.engine.storage.PcBoxes
 import com.cobblemon.paper.engine.storage.PlayerStores
 import com.cobblemon.paper.engine.storage.PokemonStoreSnapshot
+import com.cobblemon.paper.engine.storage.StoredPcBoxes
 import com.cobblemon.paper.engine.storage.StoredPokedex
 import com.cobblemon.paper.engine.storage.StoredPlayerStores
 import com.cobblemon.paper.engine.storage.StoredPokemon
@@ -259,22 +261,35 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             owner = stores.owner,
             payload = PokedexJsonCodec.encode(stores.pokedex),
         ),
+        pcBoxes = StoredPcBoxes(
+            owner = stores.owner,
+            payload = PcBoxes.encode(stores.pcBoxes),
+        ),
     )
 
     fun decodePlayerStores(stores: StoredPlayerStores): PlayerStores {
         require(stores.pokedex.payloadVersion == StoredPokedex.CURRENT_PAYLOAD_VERSION) {
             "Unsupported Pokédex payload version ${stores.pokedex.payloadVersion} for ${stores.owner}"
         }
+        require(stores.pcBoxes.payloadVersion == StoredPcBoxes.CURRENT_PAYLOAD_VERSION) {
+            "Unsupported PC boxes payload version ${stores.pcBoxes.payloadVersion} for ${stores.owner}"
+        }
         val pokedex: PokedexProgress = try {
             PokedexJsonCodec.decode(stores.owner, stores.pokedex.payload)
         } catch (e: IllegalArgumentException) {
             throw IllegalArgumentException("Invalid Pokédex payload for ${stores.owner}: ${e.message}", e)
+        }
+        val pcBoxes: PcBoxes = try {
+            PcBoxes.decode(stores.pcBoxes.payload)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("Invalid PC box payload for ${stores.owner}: ${e.message}", e)
         }
         return PlayerStores(
             owner = stores.owner,
             party = decodeStore(stores.party),
             pc = decodeStore(stores.pc),
             pokedex = pokedex,
+            pcBoxes = pcBoxes,
         )
     }
 

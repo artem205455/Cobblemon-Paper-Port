@@ -1,0 +1,47 @@
+package com.cobblemon.paper.plugin.listener
+
+import com.cobblemon.paper.plugin.CobblemonPaperPlugin
+import com.cobblemon.paper.plugin.game.PokeballItems
+import org.bukkit.entity.ArmorStand
+import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
+import org.bukkit.event.Listener
+import org.bukkit.event.entity.EntityDamageByEntityEvent
+import org.bukkit.event.player.PlayerInteractAtEntityEvent
+import org.bukkit.inventory.EquipmentSlot
+
+/** Handles right-clicks on wild Pokémon entities and protects their marker stands. */
+class WildEntityListener(private val plugin: CobblemonPaperPlugin) : Listener {
+    @EventHandler(priority = EventPriority.HIGH)
+    fun onInteract(event: PlayerInteractAtEntityEvent) {
+        val stand = event.rightClicked as? ArmorStand ?: return
+        val game = plugin.games ?: return
+        val wild = game.readWildPokemon(stand) ?: return
+        event.isCancelled = true
+        val player = event.player
+        val session = plugin.sessions?.session(player.uniqueId)
+        if (session == null || session.stores == null) {
+            player.sendMessage(net.kyori.adventure.text.Component.text(
+                "Your Pokémon data is not loaded yet.",
+                net.kyori.adventure.text.format.NamedTextColor.YELLOW,
+            ))
+            return
+        }
+        if (event.hand != EquipmentSlot.HAND) return
+        val ball = PokeballItems.identify(plugin, player.inventory.itemInMainHand)
+        if (ball != null) {
+            game.attemptWorldCapture(player, wild, stand, ball)
+        } else {
+            game.startWildBattle(player, wild, stand)
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    fun onDamage(event: EntityDamageByEntityEvent) {
+        val stand = event.entity as? ArmorStand ?: return
+        val game = plugin.games ?: return
+        if (game.readWildPokemon(stand) != null) {
+            event.isCancelled = true
+        }
+    }
+}

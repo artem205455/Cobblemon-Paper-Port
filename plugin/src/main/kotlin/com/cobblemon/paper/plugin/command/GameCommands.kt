@@ -1,0 +1,632 @@
+package com.cobblemon.paper.plugin.command
+
+import com.cobblemon.paper.engine.battles.BattleManager
+import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.moves.toShowdownId
+import com.cobblemon.paper.engine.pokemon.Pokemon
+import com.cobblemon.paper.engine.storage.StoreType
+import com.cobblemon.paper.plugin.CobblemonPaperPlugin
+import com.cobblemon.paper.plugin.game.PokeballItems
+import com.cobblemon.paper.plugin.gui.GameGuis
+import com.cobblemon.paper.plugin.session.PlayerSession
+import com.mojang.brigadier.Command
+import com.mojang.brigadier.arguments.IntegerArgumentType
+import com.mojang.brigadier.arguments.StringArgumentType
+import com.mojang.brigadier.builder.LiteralArgumentBuilder
+import io.papermc.paper.command.brigadier.CommandSourceStack
+import io.papermc.paper.command.brigadier.Commands
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
+import org.bukkit.Bukkit
+import org.bukkit.Material
+import org.bukkit.command.CommandSender
+import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
+
+object GameCommands {
+    fun battleCommand(plugin: CobblemonPaperPlugin): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal("battle")
+            .requires { it.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+            .executes { context ->
+                val player = context.source.sender as? Player ?: return@executes 0
+                val game = plugin.games ?: return@executes unavailable(player)
+                game.battleActor(player) ?: return@executes 0
+                GameGuis.openBattle(plugin, player)
+                Command.SINGLE_SUCCESS
+            }
+            .then(
+                Commands.literal("move")
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 4))
+                            .executes { context ->
+                                val player = context.source.sender as? Player ?: return@executes 0
+                                val game = plugin.games ?: return@executes unavailable(player)
+                                game.chooseMove(player, IntegerArgumentType.getInteger(context, "slot"))
+                                Command.SINGLE_SUCCESS
+                            }
+                            .then(
+                                Commands.argument("target", StringArgumentType.word())
+                                    .executes { context ->
+                                        val player = context.source.sender as? Player ?: return@executes 0
+                                        val game = plugin.games ?: return@executes unavailable(player)
+                                        game.chooseMove(
+                                            player,
+                                            IntegerArgumentType.getInteger(context, "slot"),
+                                            StringArgumentType.getString(context, "target"),
+                                        )
+                                        Command.SINGLE_SUCCESS
+                                    }
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("switch")
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .executes { context ->
+                                val player = context.source.sender as? Player ?: return@executes 0
+                                val game = plugin.games ?: return@executes unavailable(player)
+                                game.chooseSwitch(player, IntegerArgumentType.getInteger(context, "slot"))
+                                Command.SINGLE_SUCCESS
+                            }
+                    )
+            )
+            .then(
+                Commands.literal("catch")
+                    .executes { context ->
+                        val player = context.source.sender as? Player ?: return@executes 0
+                        val game = plugin.games ?: return@executes unavailable(player)
+                        game.chooseCatch(player, null)
+                        Command.SINGLE_SUCCESS
+                    }
+                    .then(
+                        Commands.argument("ball", StringArgumentType.word())
+                            .executes { context ->
+                                val player = context.source.sender as? Player ?: return@executes 0
+                                val game = plugin.games ?: return@executes unavailable(player)
+                                game.chooseCatch(player, StringArgumentType.getString(context, "ball"))
+                                Command.SINGLE_SUCCESS
+                            }
+                    )
+            )
+            .then(
+                Commands.literal("forfeit").executes { context ->
+                    val player = context.source.sender as? Player ?: return@executes 0
+                    val game = plugin.games ?: return@executes unavailable(player)
+                    game.forfeit(player)
+                    Command.SINGLE_SUCCESS
+                }
+            )
+            .then(
+                Commands.literal("flee").executes { context ->
+                    val player = context.source.sender as? Player ?: return@executes 0
+                    val game = plugin.games ?: return@executes unavailable(player)
+                    game.flee(player)
+                    Command.SINGLE_SUCCESS
+                }
+            )
+            .then(
+                Commands.literal("status").executes { context ->
+                    val player = context.source.sender as? Player ?: return@executes 0
+                    val battle = BattleManager.battleByPlayer(player.uniqueId)
+                    if (battle == null) {
+                        player.sendMessage(Component.text("You are not in a battle.", NamedTextColor.RED))
+                        return@executes 0
+                    }
+                    val actor = battle.participantOfPlayer(player.uniqueId) ?: return@executes 0
+                    val active = actor.activePokemon.firstOrNull()?.battlePokemon
+                    player.sendMessage(Component.text(
+                        "Battle ${battle.battleId} • Turn ${battle.turn} • " +
+                            (active?.let { "${it.name()} ${it.health}/${it.maxHealth}" } ?: "no active Pokémon"),
+                        NamedTextColor.GOLD,
+                    ))
+                    Command.SINGLE_SUCCESS
+                }
+            )
+
+    fun pokedexCommand(plugin: CobblemonPaperPlugin): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal("pokedex")
+            .requires { it.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+            .executes { context ->
+                val player = context.source.sender as? Player ?: return@executes 0
+                GameGuis.openPokedex(plugin, player)
+                Command.SINGLE_SUCCESS
+            }
+            .then(
+                Commands.literal("list").executes { context ->
+                    val sender = context.source.sender
+                    val player = sender as? Player
+                    val session = if (player != null) {
+                        PokemonCommands.requireLoadedSession(plugin, sender)
+                    } else {
+                        null
+                    }
+                    if (player == null) {
+                        sender.sendMessage(Component.text("Only players can view their Pokédex.", NamedTextColor.RED))
+                        return@executes 0
+                    }
+                    if (session == null) return@executes 0
+                    val game = plugin.games ?: return@executes unavailable(sender)
+                    sender.sendMessage(Component.text(
+                        "Pokédex: caught ${session.caughtSpeciesCount()} species.",
+                        NamedTextColor.GOLD,
+                    ))
+                    for (dex in game.pokedex.allDexes) {
+                        val pokedex = session.pokedex
+                        val seen = dex.entries.count { species -> pokedex.records().any { it.seen && it.key.species == species } }
+                        val caught = dex.entries.count { species -> pokedex.records().any { it.caught && it.key.species == species } }
+                        sender.sendMessage(Component.text(
+                            "  ${dex.id.path}: seen $seen/${dex.entries.size}, caught $caught/${dex.entries.size}",
+                            NamedTextColor.GRAY,
+                        ))
+                    }
+                    Command.SINGLE_SUCCESS
+                }
+            )
+
+    fun managementCommand(plugin: CobblemonPaperPlugin): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal("cobblemon")
+            .requires { it.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+            .then(
+                Commands.literal("ability")
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .then(
+                                Commands.argument("ability", StringArgumentType.word())
+                                    .executes { context ->
+                                        val player = context.source.sender as? Player ?: return@executes 0
+                                        val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
+                                        val game = plugin.games ?: return@executes unavailable(player)
+                                        val pokemon = session.stores?.party?.get(slot(context)) ?: return@executes emptySlot(player)
+                                        if (game.setAbility(player, pokemon, StringArgumentType.getString(context, "ability"))) {
+                                            save(plugin, session)
+                                            Command.SINGLE_SUCCESS
+                                        } else {
+                                            0
+                                        }
+                                    }
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("move")
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .then(
+                                Commands.argument("moveSlot", IntegerArgumentType.integer(1, 4))
+                                    .then(
+                                        Commands.argument("move", StringArgumentType.word())
+                                            .executes { context ->
+                                                val player = context.source.sender as? Player ?: return@executes 0
+                                                val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
+                                                val game = plugin.games ?: return@executes unavailable(player)
+                                                val pokemon = session.stores?.party?.get(slot(context)) ?: return@executes emptySlot(player)
+                                                if (game.setMove(
+                                                        player,
+                                                        pokemon,
+                                                        IntegerArgumentType.getInteger(context, "moveSlot"),
+                                                        StringArgumentType.getString(context, "move"),
+                                                    )
+                                                ) {
+                                                    save(plugin, session)
+                                                    Command.SINGLE_SUCCESS
+                                                } else {
+                                                    0
+                                                }
+                                            }
+                                    )
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("item")
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .then(
+                                Commands.argument("item", StringArgumentType.word())
+                                    .executes { context ->
+                                        val player = context.source.sender as? Player ?: return@executes 0
+                                        val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
+                                        val game = plugin.games ?: return@executes unavailable(player)
+                                        val pokemon = session.stores?.party?.get(slot(context)) ?: return@executes emptySlot(player)
+                                        if (game.setHeldItem(player, pokemon, StringArgumentType.getString(context, "item"))) {
+                                            save(plugin, session)
+                                            Command.SINGLE_SUCCESS
+                                        } else {
+                                            0
+                                        }
+                                    }
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("evolve")
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .executes { context ->
+                                evolveCommand(plugin, context, null)
+                            }
+                            .then(
+                                Commands.argument("evolution", StringArgumentType.word())
+                                    .executes { context ->
+                                        evolveCommand(plugin, context, StringArgumentType.getString(context, "evolution"))
+                                    }
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("useitem")
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .then(
+                                Commands.argument("item", StringArgumentType.word())
+                                    .executes { context ->
+                                        val player = context.source.sender as? Player ?: return@executes 0
+                                        val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
+                                        val game = plugin.games ?: return@executes unavailable(player)
+                                        val itemId = toShowdownId(StringArgumentType.getString(context, "item"))
+                                        if (itemId.isBlank()) {
+                                            player.sendMessage(Component.text("Unknown item.", NamedTextColor.RED))
+                                            return@executes 0
+                                        }
+                                        val consumed = consumeMainHandHeldItem(plugin, player, itemId)
+                                        val ok = game.tryEvolve(
+                                            player,
+                                            session,
+                                            StoreType.PARTY,
+                                            slot(context),
+                                            null,
+                                            Identifier.cobblemon(itemId),
+                                        )
+                                        if (!ok && consumed) {
+                                            player.sendMessage(Component.text("The item had no effect.", NamedTextColor.YELLOW))
+                                        }
+                                        if (ok) save(plugin, session)
+                                        if (ok) Command.SINGLE_SUCCESS else 0
+                                    }
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("heal")
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .executes { context ->
+                                val player = context.source.sender as? Player ?: return@executes 0
+                                val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
+                                val pokemon = session.stores?.party?.get(slot(context)) ?: return@executes emptySlot(player)
+                                pokemon.heal()
+                                save(plugin, session)
+                                player.sendMessage(Component.text("Healed ${pokemon.describe()}.", NamedTextColor.GREEN))
+                                Command.SINGLE_SUCCESS
+                            }
+                    )
+            )
+            .then(
+                Commands.literal("rename")
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .then(
+                                Commands.argument("name", StringArgumentType.greedyString())
+                                    .executes { context ->
+                                        val player = context.source.sender as? Player ?: return@executes 0
+                                        val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
+                                        val pokemon = session.stores?.party?.get(slot(context)) ?: return@executes emptySlot(player)
+                                        val name = StringArgumentType.getString(context, "name").trim()
+                                        if (name.isBlank() || name.equals("clear", true)) {
+                                            pokemon.nickname = null
+                                        } else {
+                                            pokemon.nickname = name.take(32)
+                                        }
+                                        save(plugin, session)
+                                        player.sendMessage(Component.text("Renamed to ${pokemon.describe()}.", NamedTextColor.GREEN))
+                                        Command.SINGLE_SUCCESS
+                                    }
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("trade")
+                    .then(
+                        Commands.argument("player", StringArgumentType.word())
+                            .then(
+                                Commands.argument("yourSlot", IntegerArgumentType.integer(1, 6))
+                                    .then(
+                                        Commands.argument("theirSlot", IntegerArgumentType.integer(1, 6))
+                                            .executes { context ->
+                                                val player = context.source.sender as? Player ?: return@executes 0
+                                                val name = StringArgumentType.getString(context, "player")
+                                                val target = Bukkit.getOnlinePlayers().firstOrNull {
+                                                    it.name.equals(name, ignoreCase = true)
+                                                }
+                                                if (target == null) {
+                                                    player.sendMessage(Component.text("Player '$name' is not online.", NamedTextColor.RED))
+                                                    return@executes 0
+                                                }
+                                                if (target === player) {
+                                                    player.sendMessage(Component.text("You cannot trade with yourself.", NamedTextColor.RED))
+                                                    return@executes 0
+                                                }
+                                                val game = plugin.games ?: return@executes unavailable(player)
+                                                if (!game.isBattleReady) return@executes unavailable(player)
+                                                if (BattleManager.battleByPlayer(player.uniqueId) != null ||
+                                                    BattleManager.battleByPlayer(target.uniqueId) != null
+                                                ) {
+                                                    player.sendMessage(Component.text("Both players must be outside battles.", NamedTextColor.RED))
+                                                    return@executes 0
+                                                }
+                                                val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
+                                                val targetSession = plugin.sessions?.session(target.uniqueId) ?: return@executes 0
+                                                if (targetSession.stores == null) {
+                                                    player.sendMessage(Component.text("${target.name}'s data is still loading.", NamedTextColor.YELLOW))
+                                                    return@executes 0
+                                                }
+                                                if (game.tradePartySlot(
+                                                        player,
+                                                        session,
+                                                        IntegerArgumentType.getInteger(context, "yourSlot") - 1,
+                                                        target,
+                                                        targetSession,
+                                                        IntegerArgumentType.getInteger(context, "theirSlot") - 1,
+                                                    )
+                                                ) Command.SINGLE_SUCCESS else 0
+                                            }
+                                    )
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("battle")
+                    .then(
+                        Commands.argument("player", StringArgumentType.word())
+                            .executes { context ->
+                                val player = context.source.sender as? Player ?: return@executes 0
+                                val name = StringArgumentType.getString(context, "player")
+                                val target = Bukkit.getOnlinePlayers().firstOrNull {
+                                    it.name.equals(name, ignoreCase = true)
+                                }
+                                if (target == null || target === player) {
+                                    player.sendMessage(Component.text("Choose another online player.", NamedTextColor.RED))
+                                    return@executes 0
+                                }
+                                val game = plugin.games ?: return@executes unavailable(player)
+                                if (!game.isBattleReady) return@executes unavailable(player)
+                                if (game.startPvpBattle(player, target) != null) Command.SINGLE_SUCCESS else 0
+                            }
+                    )
+            )
+            .then(
+                Commands.literal("ball")
+                    .then(
+                        Commands.argument("ball", StringArgumentType.word())
+                            .executes { context ->
+                                giveBall(
+                                    plugin,
+                                    context.source.sender,
+                                    context.source.sender as? Player,
+                                    StringArgumentType.getString(context, "ball"),
+                                    1,
+                                )
+                            }
+                            .then(
+                                Commands.argument("count", IntegerArgumentType.integer(1, 64))
+                                    .executes { context ->
+                                        giveBall(
+                                            plugin,
+                                            context.source.sender,
+                                            context.source.sender as? Player,
+                                            StringArgumentType.getString(context, "ball"),
+                                            IntegerArgumentType.getInteger(context, "count"),
+                                        )
+                                    }
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("giveball")
+                    .requires { it.sender.hasPermission(Permissions.COMMAND_ADMIN) }
+                    .then(
+                        Commands.argument("player", StringArgumentType.word())
+                            .then(
+                                Commands.argument("ball", StringArgumentType.word())
+                                    .executes { context ->
+                                        val target = online(context.source.sender, StringArgumentType.getString(context, "player"))
+                                            ?: return@executes 0
+                                        giveBall(
+                                            plugin,
+                                            context.source.sender,
+                                            target,
+                                            StringArgumentType.getString(context, "ball"),
+                                            1,
+                                        )
+                                    }
+                                    .then(
+                                        Commands.argument("count", IntegerArgumentType.integer(1, 64))
+                                            .executes { context ->
+                                                val target = online(context.source.sender, StringArgumentType.getString(context, "player"))
+                                                    ?: return@executes 0
+                                                giveBall(
+                                                    plugin,
+                                                    context.source.sender,
+                                                    target,
+                                                    StringArgumentType.getString(context, "ball"),
+                                                    IntegerArgumentType.getInteger(context, "count"),
+                                                )
+                                            }
+                                    )
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("giveitem")
+                    .requires { it.sender.hasPermission(Permissions.COMMAND_ADMIN) }
+                    .then(
+                        Commands.argument("player", StringArgumentType.word())
+                            .then(
+                                Commands.argument("item", StringArgumentType.word())
+                                    .executes { context ->
+                                        val sender = context.source.sender
+                                        val target = online(sender, StringArgumentType.getString(context, "player")) ?: return@executes 0
+                                        val item = PokeballItems.createHeldItem(plugin, StringArgumentType.getString(context, "item"))
+                                        if (item == null) {
+                                            sender.sendMessage(Component.text("Unknown held item.", NamedTextColor.RED))
+                                            return@executes 0
+                                        }
+                                        give(target, item)
+                                        sender.sendMessage(Component.text("Gave ${item.itemMeta?.displayName() ?: "item"} to ${target.name}.", NamedTextColor.GREEN))
+                                        Command.SINGLE_SUCCESS
+                                    }
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("box")
+                    .then(
+                        Commands.argument("box", IntegerArgumentType.integer(1, 30))
+                            .then(
+                                Commands.literal("wallpaper")
+                                    .then(
+                                        Commands.argument("wallpaper", StringArgumentType.word())
+                                            .executes { context ->
+                                                val player = context.source.sender as? Player ?: return@executes 0
+                                                val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
+                                                val index = IntegerArgumentType.getInteger(context, "box") - 1
+                                                val wallpaper = StringArgumentType.getString(context, "wallpaper")
+                                                val changed = try {
+                                                    session.updateBoxes { it.withWallpaper(index, wallpaper) }
+                                                } catch (e: IllegalArgumentException) {
+                                                    player.sendMessage(Component.text(e.message ?: "Invalid wallpaper.", NamedTextColor.RED))
+                                                    return@executes 0
+                                                }
+                                                if (!changed) {
+                                                    player.sendMessage(Component.text("The wallpaper is already set.", NamedTextColor.YELLOW))
+                                                } else {
+                                                    save(plugin, session)
+                                                    player.sendMessage(Component.text("Box ${index + 1} wallpaper set to $wallpaper.", NamedTextColor.GREEN))
+                                                }
+                                                Command.SINGLE_SUCCESS
+                                            }
+                                    )
+                            )
+                            .then(
+                                Commands.argument("name", StringArgumentType.greedyString())
+                                    .executes { context ->
+                                        val player = context.source.sender as? Player ?: return@executes 0
+                                        val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return@executes 0
+                                        val index = IntegerArgumentType.getInteger(context, "box") - 1
+                                        val name = StringArgumentType.getString(context, "name")
+                                        val changed = try {
+                                            session.updateBoxes { it.withName(index, name) }
+                                        } catch (e: IllegalArgumentException) {
+                                            player.sendMessage(Component.text(e.message ?: "Invalid box name.", NamedTextColor.RED))
+                                            return@executes 0
+                                        }
+                                        if (changed) {
+                                            save(plugin, session)
+                                            player.sendMessage(Component.text("Box ${index + 1} renamed to '${name.trim()}'.", NamedTextColor.GREEN))
+                                        }
+                                        Command.SINGLE_SUCCESS
+                                    }
+                            )
+                    )
+            )
+
+    private fun evolveCommand(
+        plugin: CobblemonPaperPlugin,
+        context: com.mojang.brigadier.context.CommandContext<CommandSourceStack>,
+        evolutionId: String?,
+    ): Int {
+        val player = context.source.sender as? Player ?: return 0
+        val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return 0
+        val game = plugin.games ?: return unavailable(player)
+        val successful = game.tryEvolve(
+            player,
+            session,
+            StoreType.PARTY,
+            IntegerArgumentType.getInteger(context, "slot") - 1,
+            evolutionId,
+        )
+        if (successful) save(plugin, session)
+        return if (successful) Command.SINGLE_SUCCESS else 0
+    }
+
+    private fun giveBall(
+        plugin: CobblemonPaperPlugin,
+        sender: CommandSender,
+        target: Player?,
+        ballArgument: String,
+        count: Int,
+    ): Int {
+        if (target == null) {
+            sender.sendMessage(Component.text("Only players can receive Poké Balls.", NamedTextColor.RED))
+            return 0
+        }
+        val ballId = PokeballItems.normalize(ballArgument)
+        if (ballId == null) {
+            sender.sendMessage(Component.text("Unknown Poké Ball '$ballArgument'.", NamedTextColor.RED))
+            return 0
+        }
+        val item = PokeballItems.create(plugin, ballId, count)
+        if (item == null) {
+            sender.sendMessage(Component.text("Unknown Poké Ball '$ballArgument'.", NamedTextColor.RED))
+            return 0
+        }
+        give(target, item)
+        sender.sendMessage(Component.text(
+            "Gave $count ${PokeballItems.BALLS.getValue(ballId)} to ${target.name}.",
+            NamedTextColor.GREEN,
+        ))
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun slot(context: com.mojang.brigadier.context.CommandContext<CommandSourceStack>): Int =
+        IntegerArgumentType.getInteger(context, "slot") - 1
+
+    private fun save(plugin: CobblemonPaperPlugin, session: PlayerSession) {
+        session.markDirty()
+        plugin.sessions?.saveNow(session)
+    }
+
+    private fun consumeMainHandHeldItem(
+        plugin: CobblemonPaperPlugin,
+        player: Player,
+        itemId: String,
+    ): Boolean {
+        val stack = player.inventory.itemInMainHand
+        val held = PokeballItems.identifyHeldItem(plugin, stack) ?: return false
+        if (toShowdownId(held) != itemId) return false
+        if (stack.amount <= 1) {
+            player.inventory.setItemInMainHand(ItemStack(Material.AIR))
+        } else {
+            stack.amount = stack.amount - 1
+            player.inventory.setItemInMainHand(stack)
+        }
+        return true
+    }
+
+    private fun online(sender: CommandSender, name: String): Player? {
+        val target = Bukkit.getOnlinePlayers().firstOrNull { it.name.equals(name, ignoreCase = true) }
+        if (target == null) sender.sendMessage(Component.text("Player '$name' is not online.", NamedTextColor.RED))
+        return target
+    }
+
+    private fun give(player: Player, item: ItemStack) {
+        val leftover = player.inventory.addItem(item)
+        for (stack in leftover.values) {
+            player.world.dropItem(player.location, stack)
+        }
+    }
+
+    private fun emptySlot(player: Player): Int {
+        player.sendMessage(Component.text("That party slot is empty.", NamedTextColor.RED))
+        return 0
+    }
+
+    private fun unavailable(sender: CommandSender): Int {
+        sender.sendMessage(Component.text(
+            "Cobblemon engine is not ready yet. Check the server log.",
+            NamedTextColor.RED,
+        ))
+        return 0
+    }
+}

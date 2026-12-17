@@ -16,7 +16,7 @@ class PlayerConnectionListener(private val plugin: CobblemonPaperPlugin) : Liste
 
     @EventHandler(priority = EventPriority.MONITOR)
     fun onPlayerQuit(event: PlayerQuitEvent) {
-        BattleManager.onPlayerQuit(event.player.uniqueId)
+        plugin.games?.onPlayerQuit(event.player)
         plugin.sessions?.onQuit(event.player)
     }
 }

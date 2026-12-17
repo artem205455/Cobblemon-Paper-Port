@@ -1,7 +1,9 @@
 package com.cobblemon.paper.plugin.session
 
+import com.cobblemon.paper.engine.pokedex.PokedexKey
 import com.cobblemon.paper.engine.pokedex.PokedexProgress
 import com.cobblemon.paper.engine.pokemon.Pokemon
+import com.cobblemon.paper.engine.storage.PcBoxes
 import com.cobblemon.paper.engine.storage.PlayerStores
 import com.cobblemon.paper.engine.storage.StoreType
 import com.cobblemon.paper.engine.storage.StoredPlayerStores
@@ -25,9 +27,49 @@ class PlayerSession(val uuid: UUID, val name: String) {
 
     private val fallbackPokedex = PokedexProgress(uuid)
 
-    /** Per-player Pokédex progress, stored with the party/PC payload. */
+    /** Per-player Pokédex progress, persisted with the player stores. */
     val pokedex: PokedexProgress
         get() = stores?.pokedex ?: fallbackPokedex
+
+    /** Persisted PC box names and wallpapers; null until stores load. */
+    val pcBoxes: PcBoxes? get() = stores?.pcBoxes
+
+    fun partyPokemon(): List<Pokemon> = stores?.party?.pokemon() ?: emptyList()
+
+    fun firstUsablePartyPokemon(): Pokemon? = partyPokemon().firstOrNull { !it.isFainted }
+
+    fun partySlotOf(pokemonUuid: UUID): Int? =
+        stores?.party?.slots?.entries?.firstOrNull { it.value.uuid == pokemonUuid }?.key
+
+    fun markSeen(pokemon: Pokemon): Boolean {
+        val current = stores ?: return false
+        val changed = current.pokedex.recordSeen(pokemon)
+        if (changed) markDirty()
+        return changed
+    }
+
+    fun markCaught(pokemon: Pokemon): Boolean {
+        val current = stores ?: return false
+        val changed = current.pokedex.recordCaught(pokemon)
+        if (changed) markDirty()
+        return changed
+    }
+
+    fun updateBoxes(transform: (PcBoxes) -> PcBoxes): Boolean {
+        val current = stores ?: return false
+        val updated = transform(current.pcBoxes)
+        if (updated == current.pcBoxes) return false
+        stores = current.withPcBoxes(updated)
+        markDirty()
+        return true
+    }
+
+    fun caughtSpeciesCount(): Int =
+        stores?.pokedex?.records()?.filter { it.caught }?.map { it.key.species }?.toSet()?.size ?: 0
+
+    fun isCaught(pokemon: Pokemon): Boolean = pokedex.isCaught(PokedexKey.of(pokemon))
+
+    fun isSeen(pokemon: Pokemon): Boolean = pokedex.isSeen(PokedexKey.of(pokemon))
 
     fun place(pokemon: Pokemon): Placement? {
         val current = stores ?: return null
@@ -86,6 +128,7 @@ class PlayerSession(val uuid: UUID, val name: String) {
                 party = newParty,
                 pc = newPc,
                 pokedex = current.pokedex,
+                pcBoxes = current.pcBoxes,
             )
         }
         markDirty()
@@ -121,6 +164,7 @@ class PlayerSession(val uuid: UUID, val name: String) {
             party = current.party.copy(revision = saved.party.revision),
             pc = current.pc.copy(revision = saved.pc.revision),
             pokedex = current.pokedex,
+            pcBoxes = current.pcBoxes,
         )
     }
 

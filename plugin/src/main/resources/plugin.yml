@@ -12,19 +12,22 @@ softdepend: [ViaVersion, ViaBackwards, LuckPerms]
 libraries:
   - org.graalvm.polyglot:polyglot:23.1.2
   - org.graalvm.js:js-language:23.1.2
+  - org.graalvm.truffle:truffle-api:23.1.2
   - org.graalvm.truffle:truffle-runtime:23.1.2
   - org.graalvm.regex:regex:23.1.2
   - org.graalvm.shadowed:icu4j:23.1.2
+  - org.graalvm.sdk:collections:23.1.2
+  - org.graalvm.sdk:nativeimage:23.1.2
 
 permissions:
   cobblemon.command.pokemon:
-    description: Allows using /pokemon to view your party and Pokémon
+    description: Allows using /pokemon, /battle, /pokedex and /cobblemon
     default: true
   cobblemon.command.pc:
-    description: Allows using /pc to view your PC storage
+    description: Allows using /pc to open the boxed PC storage
     default: true
   cobblemon.command.admin:
-    description: Allows using /pokemon give to give Pokémon to players
+    description: Allows giving Pokémon, Poké Balls and held items to players
     default: op
   cobblemon.admin.reload:
     description: Allows using /pokemon reload to reload the plugin configuration

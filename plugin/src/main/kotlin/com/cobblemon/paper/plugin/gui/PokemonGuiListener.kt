@@ -12,16 +12,21 @@ import org.bukkit.event.inventory.InventoryDragEvent
 class PokemonGuiListener(private val plugin: CobblemonPaperPlugin) : Listener {
     @EventHandler(priority = EventPriority.HIGH)
     fun onInventoryClick(event: InventoryClickEvent) {
-        if (event.view.topInventory.holder !is PokemonStorageHolder) {
+        val holder = event.view.topInventory.holder
+        if (holder !is PokemonStorageHolder && holder !is GameGuiHolder) {
             return
         }
         event.isCancelled = true
-        PokemonGui.handleClick(plugin, event)
+        when (holder) {
+            is PokemonStorageHolder -> PokemonGui.handleClick(plugin, event)
+            is GameGuiHolder -> GameGuis.handleClick(plugin, event, holder)
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH)
     fun onInventoryDrag(event: InventoryDragEvent) {
-        if (event.view.topInventory.holder !is PokemonStorageHolder) {
+        val holder = event.view.topInventory.holder
+        if (holder !is PokemonStorageHolder && holder !is GameGuiHolder) {
             return
         }
         event.isCancelled = true
@@ -29,10 +34,13 @@ class PokemonGuiListener(private val plugin: CobblemonPaperPlugin) : Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     fun onInventoryClose(event: InventoryCloseEvent) {
-        if (event.inventory.holder !is PokemonStorageHolder) {
+        val holder = event.inventory.holder
+        if (holder !is PokemonStorageHolder && holder !is GameGuiHolder) {
             return
         }
         val player = event.player as? Player ?: return
-        PokemonGui.handleClose(player)
+        if (holder is PokemonStorageHolder) {
+            PokemonGui.handleClose(player)
+        }
     }
 }

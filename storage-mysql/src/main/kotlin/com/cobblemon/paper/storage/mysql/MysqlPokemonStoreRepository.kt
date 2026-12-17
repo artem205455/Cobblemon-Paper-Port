@@ -14,6 +14,7 @@ import com.cobblemon.paper.engine.storage.StorageException
 import com.cobblemon.paper.engine.storage.StorageSizes
 import com.cobblemon.paper.engine.storage.StorageUnavailableException
 import com.cobblemon.paper.engine.storage.StoreType
+import com.cobblemon.paper.engine.storage.StoredPcBoxes
 import com.cobblemon.paper.engine.storage.StoredPokedex
 import com.cobblemon.paper.engine.storage.StoredPlayerStores
 import com.cobblemon.paper.engine.storage.StoredPokemon
@@ -201,6 +202,7 @@ class MysqlPokemonStoreRepository private constructor(
             party = buildStore(owner, StoreType.PARTY, rows[StoreType.PARTY], slotsByStore, positionsByStore),
             pc = buildStore(owner, StoreType.PC, rows[StoreType.PC], slotsByStore, positionsByStore),
             pokedex = readPokedex(connection, owner),
+            pcBoxes = readPcBoxes(connection, owner),
         )
     }
 
@@ -213,6 +215,24 @@ class MysqlPokemonStoreRepository private constructor(
                 }
                 val payload = parsePokedexPayload(result.getString("payload"), owner)
                 return StoredPokedex(
+                    owner = owner,
+                    payload = payload,
+                    payloadVersion = result.getInt("payload_version"),
+                    revision = result.getLong("revision"),
+                )
+            }
+        }
+    }
+
+    private fun readPcBoxes(connection: Connection, owner: UUID): StoredPcBoxes {
+        connection.prepareStatement(SELECT_PCBOXES_SQL).use { statement ->
+            statement.setBytes(1, Uuids.toBytes(owner))
+            statement.executeQuery().use { result ->
+                if (!result.next()) {
+                    return StoredPcBoxes(owner)
+                }
+                val payload = parsePcBoxesPayload(result.getString("payload"), owner)
+                return StoredPcBoxes(
                     owner = owner,
                     payload = payload,
                     payloadVersion = result.getInt("payload_version"),
@@ -395,11 +415,13 @@ class MysqlPokemonStoreRepository private constructor(
         }
 
         val savedPokedex = writePokedex(connection, stores.owner, stores.pokedex)
+        val savedPcBoxes = writePcBoxes(connection, stores.owner, stores.pcBoxes)
         return StoredPlayerStores(
             owner = stores.owner,
             party = saved.getValue(StoreType.PARTY),
             pc = saved.getValue(StoreType.PC),
             pokedex = savedPokedex,
+            pcBoxes = savedPcBoxes,
         )
     }
 
@@ -444,6 +466,49 @@ class MysqlPokemonStoreRepository private constructor(
             }
         }
         return pokedex.copy(revision = newRevision)
+    }
+
+    private fun writePcBoxes(connection: Connection, owner: UUID, boxes: StoredPcBoxes): StoredPcBoxes {
+        val exists = connection.prepareStatement(SELECT_PCBOXES_FOR_UPDATE_SQL).use { statement ->
+            statement.setBytes(1, Uuids.toBytes(owner))
+            statement.executeQuery().use { result ->
+                if (!result.next()) {
+                    if (boxes.revision != 0L) {
+                        throw StorageConflictException(owner, boxes.revision, 0L)
+                    }
+                    false
+                } else {
+                    val actualRevision = result.getLong("revision")
+                    if (actualRevision != boxes.revision) {
+                        throw StorageConflictException(owner, boxes.revision, actualRevision)
+                    }
+                    true
+                }
+            }
+        }
+        val newRevision = boxes.revision + 1
+        val payload = GSON.toJson(boxes.payload)
+        if (exists) {
+            connection.prepareStatement(UPDATE_PCBOXES_SQL).use { statement ->
+                statement.setString(1, payload)
+                statement.setInt(2, boxes.payloadVersion)
+                statement.setLong(3, newRevision)
+                statement.setBytes(4, Uuids.toBytes(owner))
+                val updated = statement.executeUpdate()
+                if (updated != 1) {
+                    throw StorageException("Failed to update player_data for $owner: $updated rows changed")
+                }
+            }
+        } else {
+            connection.prepareStatement(INSERT_PCBOXES_SQL).use { statement ->
+                statement.setBytes(1, Uuids.toBytes(owner))
+                statement.setString(2, payload)
+                statement.setInt(3, boxes.payloadVersion)
+                statement.setLong(4, newRevision)
+                statement.executeUpdate()
+            }
+        }
+        return boxes.copy(revision = newRevision)
     }
 
     private fun ensurePlayer(connection: Connection, owner: UUID, playerName: String?) {
@@ -515,6 +580,21 @@ class MysqlPokemonStoreRepository private constructor(
             element.asJsonObject
         } catch (e: JsonParseException) {
             throw StorageException("Player $owner has a malformed Pokédex JSON payload", e)
+        }
+    }
+
+    private fun parsePcBoxesPayload(text: String?, owner: UUID) = run {
+        if (text == null) {
+            throw StorageException("Player $owner has a NULL PC boxes payload")
+        }
+        try {
+            val element = JsonParser.parseString(text)
+            if (!element.isJsonObject) {
+                throw StorageException("Player $owner PC boxes payload is not a JSON object")
+            }
+            element.asJsonObject
+        } catch (e: JsonParseException) {
+            throw StorageException("Player $owner has a malformed PC boxes JSON payload", e)
         }
     }
 
@@ -619,6 +699,20 @@ class MysqlPokemonStoreRepository private constructor(
 
         private const val UPDATE_POKEDEX_SQL =
             "UPDATE player_pokedex SET payload = ?, payload_version = ?, revision = ?, " +
+                "updated_at = CURRENT_TIMESTAMP WHERE uuid = ?"
+
+        private const val SELECT_PCBOXES_SQL =
+            "SELECT payload, payload_version, revision FROM player_data WHERE uuid = ?"
+
+        private const val SELECT_PCBOXES_FOR_UPDATE_SQL =
+            "SELECT revision FROM player_data WHERE uuid = ? FOR UPDATE"
+
+        private const val INSERT_PCBOXES_SQL =
+            "INSERT INTO player_data (uuid, payload, payload_version, revision, updated_at) " +
+                "VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)"
+
+        private const val UPDATE_PCBOXES_SQL =
+            "UPDATE player_data SET payload = ?, payload_version = ?, revision = ?, " +
                 "updated_at = CURRENT_TIMESTAMP WHERE uuid = ?"
 
         /**

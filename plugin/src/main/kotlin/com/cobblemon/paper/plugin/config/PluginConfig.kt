@@ -6,13 +6,22 @@ import org.bukkit.plugin.java.JavaPlugin
 class ConfigException(message: String) : RuntimeException(message)
 
 sealed class ReloadResult {
-    data class Success(val saveIntervalSeconds: Int) : ReloadResult()
+    data class Success(val saveIntervalSeconds: Int, val spawnerIntervalTicks: Int) : ReloadResult()
     data class Failure(val reason: String) : ReloadResult()
 }
+
+data class SpawnerSettings(
+    val enabled: Boolean,
+    val intervalTicks: Int,
+    val radius: Int,
+    val minDistance: Int,
+    val maxWildPerPlayer: Int,
+)
 
 data class PluginConfig(
     val database: MysqlConfig,
     val saveIntervalSeconds: Int,
+    val spawner: SpawnerSettings,
 ) {
     fun toMysqlConfig(): MysqlConfig = database
 
@@ -48,6 +57,24 @@ data class PluginConfig(
                     "storage.saveIntervalSeconds must be in 0..86400, got $saveIntervalSeconds"
                 )
             }
+            val spawner = SpawnerSettings(
+                enabled = config.getBoolean("spawner.enabled", true),
+                intervalTicks = config.getInt("spawner.intervalTicks", 40).also {
+                    if (it !in 1..72000) throw ConfigException("spawner.intervalTicks must be in 1..72000, got $it")
+                },
+                radius = config.getInt("spawner.radius", 32).also {
+                    if (it !in 8..128) throw ConfigException("spawner.radius must be in 8..128, got $it")
+                },
+                minDistance = config.getInt("spawner.minDistance", 8).also {
+                    if (it < 1) throw ConfigException("spawner.minDistance must be positive, got $it")
+                },
+                maxWildPerPlayer = config.getInt("spawner.maxWildPerPlayer", 6).also {
+                    if (it !in 0..64) throw ConfigException("spawner.maxWildPerPlayer must be in 0..64, got $it")
+                },
+            )
+            if (spawner.minDistance > spawner.radius) {
+                throw ConfigException("spawner.minDistance must not exceed spawner.radius")
+            }
 
             val database = try {
                 MysqlConfig(
@@ -65,7 +92,7 @@ data class PluginConfig(
                 throw ConfigException(e.message ?: "Invalid database configuration")
             }
 
-            return PluginConfig(database, saveIntervalSeconds)
+            return PluginConfig(database, saveIntervalSeconds, spawner)
         }
 
         private fun env(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }

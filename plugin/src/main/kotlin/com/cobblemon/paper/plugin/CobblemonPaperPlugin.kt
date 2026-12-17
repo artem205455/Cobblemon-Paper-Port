@@ -1,56 +1,56 @@
 package com.cobblemon.paper.plugin
 
-import com.cobblemon.paper.engine.battles.BattleManager
-import com.cobblemon.paper.engine.battles.showdown.GraalShowdownService
-import com.cobblemon.paper.engine.battles.showdown.ShowdownArchive
-import com.cobblemon.paper.engine.data.GameDataLoader
 import com.cobblemon.paper.engine.data.PokemonJsonCodec
-import com.cobblemon.paper.engine.data.ShowdownGameData
 import com.cobblemon.paper.engine.data.SpeciesRegistry
-import com.cobblemon.paper.engine.pokedex.PokedexRegistry
-import com.cobblemon.paper.engine.spawning.SpawnRegistry
 import com.cobblemon.paper.engine.storage.PokemonStoreRepository
-import com.cobblemon.paper.engine.tags.TagRegistry
+import com.cobblemon.paper.plugin.command.GameCommands
 import com.cobblemon.paper.plugin.command.PokemonCommands
 import com.cobblemon.paper.plugin.config.ConfigException
 import com.cobblemon.paper.plugin.config.PluginConfig
 import com.cobblemon.paper.plugin.config.ReloadResult
+import com.cobblemon.paper.plugin.game.GameService
 import com.cobblemon.paper.plugin.gameplay.GameplayService
-import com.cobblemon.paper.plugin.gameplay.PaperBattleListener
 import com.cobblemon.paper.plugin.gameplay.RuntimeData
 import com.cobblemon.paper.plugin.gui.PokemonGuiListener
 import com.cobblemon.paper.plugin.listener.PlayerConnectionListener
+import com.cobblemon.paper.plugin.listener.WildEntityListener
 import com.cobblemon.paper.plugin.session.PlayerSessionService
 import com.cobblemon.paper.storage.mysql.MysqlPokemonStoreRepository
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.java.JavaPlugin
 import org.bukkit.scheduler.BukkitTask
-import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.logging.Level
-import kotlin.random.Random
 
 class CobblemonPaperPlugin : JavaPlugin() {
-    private data class LoadedRuntime(
-        val showdown: GraalShowdownService,
-        val gameData: ShowdownGameData,
-        val data: RuntimeData,
-    )
-
     @Volatile private var repository: PokemonStoreRepository? = null
     @Volatile private var pendingRepository: PokemonStoreRepository? = null
-    @Volatile private var showdownService: GraalShowdownService? = null
+    @Volatile private var pendingCodec: PokemonJsonCodec? = null
+    @Volatile private var pendingRegistry: SpeciesRegistry? = null
+    @Volatile private var registry: SpeciesRegistry? = null
+    @Volatile private var sessionService: PlayerSessionService? = null
+    @Volatile private var gameService: GameService? = null
+    @Volatile private var pendingGame: GameService? = null
+    @Volatile private var loadedCodec: PokemonJsonCodec? = null
     @Volatile private var runtimeData: RuntimeData? = null
     @Volatile private var gameplayService: GameplayService? = null
-    @Volatile private var sessionService: PlayerSessionService? = null
     @Volatile private var saveIntervalSeconds: Int = 300
+    @Volatile var spawnerEnabled: Boolean = true
+        private set
+    @Volatile var spawnerIntervalTicks: Int = 40
+        private set
+    @Volatile var spawnerRadius: Int = 32
+        private set
+    @Volatile var spawnerMinDistance: Int = 8
+        private set
+    @Volatile var spawnerMaxWildPerPlayer: Int = 6
+        private set
     private var periodicSaveTask: BukkitTask? = null
-    private var battleTickTask: BukkitTask? = null
     private var speciesExecutor: ExecutorService? = null
 
     // Owned by this plugin so background threads never read Bukkit's
@@ -63,8 +63,10 @@ class CobblemonPaperPlugin : JavaPlugin() {
     val isAcceptingTasks: Boolean get() = acceptingTasks
     val runtime: RuntimeData? get() = runtimeData
     val game: GameplayService? get() = gameplayService
-    val species: SpeciesRegistry? get() = runtimeData?.species
+    val species: SpeciesRegistry? get() = gameService?.species ?: runtimeData?.species
     val sessions: PlayerSessionService? get() = sessionService
+    val games: GameService? get() = gameService
+    val codec: PokemonJsonCodec? get() = loadedCodec
 
     override fun onEnable() {
         acceptingTasks = true
@@ -72,6 +74,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
         registerCommands()
         server.pluginManager.registerEvents(PlayerConnectionListener(this), this)
         server.pluginManager.registerEvents(PokemonGuiListener(this), this)
+        server.pluginManager.registerEvents(WildEntityListener(this), this)
 
         val config = try {
             PluginConfig.load(this)
@@ -90,55 +93,80 @@ class CobblemonPaperPlugin : JavaPlugin() {
             return
         }
         saveIntervalSeconds = config.saveIntervalSeconds
+        applySpawnerSettings(config)
 
         val dataPool = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "CobblemonPaper-Data").apply { isDaemon = true }
         }
         speciesExecutor = dataPool
-        val pluginDataFolder = dataFolder
 
-        val dataFuture = CompletableFuture.supplyAsync(
-            { loadGameplayData(pluginDataFolder) },
+        val speciesFuture = CompletableFuture.supplyAsync(
+            { SpeciesRegistry.loadFromClasspath() },
             dataPool,
         )
         val storageFuture = MysqlPokemonStoreRepository.open(config.toMysqlConfig())
 
         storageFuture
-            .thenCombine(dataFuture) { repo, loaded -> repo to loaded }
-            .thenApply { (repo, loaded) ->
+            .thenCombine(speciesFuture) { repo, loadedRegistry ->
                 if (!isAcceptingTasks) {
                     repo.close()
-                    loaded.showdown.closeConnection()
+                    return@thenCombine null
+                }
+                val codec = PokemonJsonCodec(loadedRegistry)
+                val game = try {
+                    GameService.boot(this, loadedRegistry, codec)
+                } catch (e: RuntimeException) {
+                    repo.close()
+                    throw e
+                } catch (e: Error) {
+                    repo.close()
+                    throw e
+                }
+                EngineBoot(repo, loadedRegistry, codec, game)
+            }
+            .thenApply { boot ->
+                if (boot == null) {
+                    return@thenApply
+                }
+                if (!isAcceptingTasks) {
+                    boot.game.shutdown()
+                    boot.repo.close()
                     return@thenApply
                 }
                 if (pendingRepository != null) {
-                    repo.close()
-                    loaded.showdown.closeConnection()
+                    boot.game.shutdown()
+                    boot.repo.close()
                     return@thenApply
                 }
-                val loadedCodec = PokemonJsonCodec(loaded.data.species)
-                pendingRepository = repo
+                pendingRepository = boot.repo
+                pendingGame = boot.game
+                pendingCodec = boot.codec
+                pendingRegistry = boot.registry
                 val scheduled = runMain {
-                    installEngine(repo, loaded, loadedCodec)
+                    installEngine(boot)
                 }
-                if (!scheduled && pendingRepository === repo) {
+                if (!scheduled && pendingRepository === boot.repo) {
                     // onDisable has not closed this repository yet.
                     pendingRepository = null
-                    repo.close()
-                    loaded.showdown.closeConnection()
+                    pendingGame = null
+                    pendingCodec = null
+                    pendingRegistry = null
+                    boot.game.shutdown()
+                    boot.repo.close()
                 }
-                Unit
             }
             .whenComplete { _, error ->
                 if (error == null) {
                     return@whenComplete
                 }
-                // If storage opened but game data failed, do not leak the pool.
+                // If storage opened but bootstrapping failed, do not leak it.
                 if (storageFuture.isDone && !storageFuture.isCompletedExceptionally) {
                     storageFuture.getNow(null)?.close()
                 }
 
                 val cause = unwrap(error)
+                pendingGame?.shutdown()
+                pendingGame = null
                 if (isAcceptingTasks) {
                     logger.log(
                         Level.SEVERE,
@@ -146,43 +174,12 @@ class CobblemonPaperPlugin : JavaPlugin() {
                         cause,
                     )
                     logger.severe(
-                        "Pokémon features are disabled. Check the server log and " +
-                            "plugins/Cobblemon/config.yml (database.*, or the COBBLEMON_DB_* " +
-                            "environment variables), then restart the server."
+                        "Pokémon features are disabled. Check that the Paper server provides the GraalJS " +
+                            "libraries from plugin.yml, plugins/Cobblemon/config.yml and the server log, " +
+                            "then restart."
                     )
                 }
             }
-    }
-
-    private fun loadGameplayData(pluginDataFolder: File): LoadedRuntime {
-        val loader = javaClass.classLoader
-        val metadata = ShowdownArchive.readMetadata(
-            loader.getResourceAsStream("data/cobblemon/showdown.json")
-                ?: error("data/cobblemon/showdown.json is missing from the plugin JAR")
-        )
-        val zip = loader.getResourceAsStream("data/cobblemon/showdown.zip")
-            ?: error("data/cobblemon/showdown.zip is missing from the plugin JAR")
-        val showdownDir = File(pluginDataFolder, "showdown")
-        ShowdownArchive.install(zip, metadata, showdownDir)
-
-        val showdown = GraalShowdownService(showdownDir)
-        try {
-            showdown.openConnection()
-            showdown.indicateSpeciesInitialized()
-            val gameData = GameDataLoader.load(showdown)
-            val species = SpeciesRegistry.loadFromClasspath()
-            val pokedex = PokedexRegistry.loadFromClasspath()
-            val spawns = SpawnRegistry.loadFromClasspath()
-            val tags = TagRegistry.loadFromClasspath()
-            return LoadedRuntime(
-                showdown = showdown,
-                gameData = gameData,
-                data = RuntimeData(species, pokedex, spawns, tags),
-            )
-        } catch (e: Throwable) {
-            showdown.closeConnection()
-            throw e
-        }
     }
 
     override fun onDisable() {
@@ -191,22 +188,23 @@ class CobblemonPaperPlugin : JavaPlugin() {
 
         periodicSaveTask?.cancel()
         periodicSaveTask = null
-        battleTickTask?.cancel()
-        battleTickTask = null
 
         try {
-            BattleManager.stopAll()
+            gameService?.shutdown()
         } catch (e: RuntimeException) {
-            logger.log(Level.WARNING, "Failed to stop active battles during shutdown", e)
+            logger.log(Level.WARNING, "Failed to stop Cobblemon game services", e)
         }
-        showdownService?.let { service ->
-            try {
-                service.closeConnection()
-            } catch (e: RuntimeException) {
-                logger.log(Level.WARNING, "Failed to close Showdown during shutdown", e)
-            }
+        try {
+            pendingGame?.shutdown()
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to stop pending Cobblemon game services", e)
         }
-        showdownService = null
+        gameService = null
+        pendingGame = null
+        loadedCodec = null
+        pendingCodec = null
+        pendingRegistry = null
+        registry = null
 
         // Waits (bounded) for the final saves before the pool is closed.
         try {
@@ -235,11 +233,14 @@ class CobblemonPaperPlugin : JavaPlugin() {
             reloadConfig()
             val newConfig = PluginConfig.load(this)
             saveIntervalSeconds = newConfig.saveIntervalSeconds
+            applySpawnerSettings(newConfig)
             if (isEngineReady) {
                 schedulePeriodicSave()
             }
-            logger.info("Configuration reloaded. Database settings are applied after a server restart.")
-            ReloadResult.Success(newConfig.saveIntervalSeconds)
+            logger.info(
+                "Configuration reloaded. Database and spawner interval changes are applied after a server restart."
+            )
+            ReloadResult.Success(newConfig.saveIntervalSeconds, newConfig.spawner.intervalTicks)
         } catch (e: ConfigException) {
             logger.warning("Configuration reload failed: ${e.message}")
             ReloadResult.Failure(e.message ?: "invalid configuration")
@@ -268,57 +269,51 @@ class CobblemonPaperPlugin : JavaPlugin() {
         }
     }
 
-    private fun installEngine(
-        repo: PokemonStoreRepository,
-        loaded: LoadedRuntime,
-        loadedCodec: PokemonJsonCodec,
-    ) {
-        if (pendingRepository !== repo) {
-            // onDisable already closed this repository.
-            loaded.showdown.closeConnection()
+    private fun applySpawnerSettings(config: PluginConfig) {
+        spawnerEnabled = config.spawner.enabled
+        spawnerIntervalTicks = config.spawner.intervalTicks
+        spawnerRadius = config.spawner.radius
+        spawnerMinDistance = config.spawner.minDistance
+        spawnerMaxWildPerPlayer = config.spawner.maxWildPerPlayer
+    }
+
+    private fun installEngine(boot: EngineBoot) {
+        if (pendingRepository !== boot.repo) {
+            // onDisable already handled this boot.
             return
         }
         pendingRepository = null
+        pendingGame = null
+        pendingCodec = null
+        pendingRegistry = null
         if (!isAcceptingTasks) {
-            repo.close()
-            loaded.showdown.closeConnection()
+            boot.game.shutdown()
+            boot.repo.close()
             return
         }
 
-        val service = PlayerSessionService(this, repo, loadedCodec)
-        showdownService = loaded.showdown
-        runtimeData = loaded.data
-        gameplayService = GameplayService(loaded.data)
-        repository = repo
+        val service = PlayerSessionService(this, boot.repo, boot.codec)
+        val runtime = RuntimeData(
+            species = boot.game.species,
+            pokedex = boot.game.pokedex,
+            spawns = boot.game.spawnRegistry,
+            tags = boot.game.tags,
+        )
+        registry = boot.registry
+        repository = boot.repo
+        loadedCodec = boot.codec
+        runtimeData = runtime
+        gameplayService = GameplayService(runtime)
         sessionService = service
+        gameService = boot.game
         isEngineReady = true
-        BattleManager.install(
-            showdownService = loaded.showdown,
-            battleListener = PaperBattleListener(this),
-            resolver = null,
-            rng = Random.Default,
-        )
         schedulePeriodicSave()
-        battleTickTask = server.scheduler.runTaskTimer(
-            this,
-            Runnable { BattleManager.tick() },
-            1L,
-            1L,
-        )
+        boot.game.startTasks()
 
         logger.info(
-            "Cobblemon engine ready: ${loaded.data.species.size} species, " +
-                "${loaded.gameData.moves} moves, ${loaded.gameData.abilities} abilities, " +
-                "${loaded.gameData.heldItems} held items, ${loaded.data.pokedex.dexCount} dexes, " +
-                "${loaded.data.spawns.entries.size} spawn details, ${loaded.data.tags.size} tags, " +
-                "Showdown ${loaded.gameData.typeChart.size} types, MySQL storage connected."
+            "Cobblemon engine ready: ${boot.registry.size} species loaded, MySQL storage connected, " +
+                "Showdown ready=${boot.game.isBattleReady}."
         )
-        if (loaded.gameData.errors.isNotEmpty()) {
-            logger.warning(
-                "Showdown game data reported ${loaded.gameData.errors.size} move parse errors: " +
-                    loaded.gameData.errors.joinToString("; ")
-            )
-        }
         for (player in server.onlinePlayers) {
             service.onJoin(player)
         }
@@ -348,6 +343,30 @@ class CobblemonPaperPlugin : JavaPlugin() {
                 )
             } catch (e: RuntimeException) {
                 logger.log(Level.WARNING, "Could not register /pc; the command is unavailable.", e)
+            }
+            try {
+                event.registrar().register(
+                    GameCommands.battleCommand(this).build(),
+                    "Choose battle actions and open the battle GUI",
+                )
+            } catch (e: RuntimeException) {
+                logger.log(Level.WARNING, "Could not register /battle; the command is unavailable.", e)
+            }
+            try {
+                event.registrar().register(
+                    GameCommands.pokedexCommand(this).build(),
+                    "Open and inspect your Pokédex",
+                )
+            } catch (e: RuntimeException) {
+                logger.log(Level.WARNING, "Could not register /pokedex; the command is unavailable.", e)
+            }
+            try {
+                event.registrar().register(
+                    GameCommands.managementCommand(this).build(),
+                    "Manage abilities, moves, held items, evolutions, trades, balls and PC boxes",
+                )
+            } catch (e: RuntimeException) {
+                logger.log(Level.WARNING, "Could not register /cobblemon; the command is unavailable.", e)
             }
         }
     }
@@ -381,3 +400,10 @@ class CobblemonPaperPlugin : JavaPlugin() {
         }
     }
 }
+
+private data class EngineBoot(
+    val repo: PokemonStoreRepository,
+    val registry: SpeciesRegistry,
+    val codec: PokemonJsonCodec,
+    val game: GameService,
+)

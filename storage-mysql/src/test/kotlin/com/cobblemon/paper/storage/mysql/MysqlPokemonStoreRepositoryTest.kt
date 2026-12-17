@@ -5,6 +5,7 @@ import com.cobblemon.paper.engine.storage.StorageConflictException
 import com.cobblemon.paper.engine.storage.StorageException
 import com.cobblemon.paper.engine.storage.StorageSizes
 import com.cobblemon.paper.engine.storage.StoreType
+import com.cobblemon.paper.engine.storage.StoredPcBoxes
 import com.cobblemon.paper.engine.storage.StoredPlayerStores
 import com.cobblemon.paper.engine.storage.StoredPokedex
 import com.cobblemon.paper.engine.storage.StoredPokemon
@@ -398,6 +399,42 @@ class MysqlPokemonStoreRepositoryTest {
         val after = repository.load(owner).await()
         assertEquals(2L, after.pokedex.revision)
         assertEquals(nextPayload, after.pokedex.payload)
+        assertTrue(after.party.slots.isEmpty())
+    }
+
+    @Test
+    fun `pc box configuration is saved and loaded atomically with stores`() {
+        val owner = UUID.randomUUID()
+        val payload = JsonObject().apply {
+            add("boxes", JsonArray().apply {
+                add(JsonObject().apply {
+                    addProperty("index", 2)
+                    addProperty("name", "Team")
+                    addProperty("wallpaper", "forest")
+                })
+            })
+        }
+        val initial = emptyStores(owner).copy(pcBoxes = StoredPcBoxes(owner, payload, revision = 0))
+        val saved = repository.save(initial).await()
+        assertEquals(1L, saved.pcBoxes.revision)
+        assertEquals(payload, saved.pcBoxes.payload)
+
+        val loaded = repository.load(owner).await()
+        assertEquals(1L, loaded.pcBoxes.revision)
+        assertEquals(payload, loaded.pcBoxes.payload)
+        assertEquals(StoredPcBoxes.CURRENT_PAYLOAD_VERSION, loaded.pcBoxes.payloadVersion)
+
+        val stale = loaded.copy(
+            party = loaded.party.copy(slots = mapOf(0 to storedPokemon("pikachu", 25))),
+            pcBoxes = loaded.pcBoxes.copy(revision = 0),
+        )
+        val failure = assertThrows(ExecutionException::class.java) {
+            repository.save(stale).await()
+        }
+        assertTrue(failure.cause is StorageConflictException, "got ${failure.cause}")
+        val after = repository.load(owner).await()
+        assertEquals(1L, after.pcBoxes.revision)
+        assertEquals(payload, after.pcBoxes.payload)
         assertTrue(after.party.slots.isEmpty())
     }
 }

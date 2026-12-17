@@ -9,6 +9,8 @@ package com.cobblemon.paper.engine.pokedex
 
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.pokemon.Pokemon
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -88,6 +90,8 @@ class PokedexProgress(val owner: UUID) {
 
     fun recordSeen(pokemon: Pokemon): Boolean = record(PokedexKey.of(pokemon), caught = false)
 
+    fun recordSeenKey(key: PokedexKey): Boolean = record(key, caught = false)
+
     fun recordCaught(pokemon: Pokemon): Boolean = record(PokedexKey.of(pokemon), caught = true)
 
     fun record(key: PokedexKey, caught: Boolean): Boolean {
@@ -128,5 +132,55 @@ class PokedexProgress(val owner: UUID) {
             if (record(merged.key, merged.caught)) changed = true
         }
         return changed
+    }
+
+    companion object {
+        /** Canonical JSON payload persisted with the player's stores. */
+        fun encode(progress: PokedexProgress): JsonObject = JsonObject().apply {
+            add("records", JsonArray().apply {
+                progress.records().forEach { record ->
+                    add(JsonObject().apply {
+                        addProperty("species", record.key.species.toString())
+                        addProperty("form", record.key.form)
+                        add("aspects", JsonArray().apply {
+                            record.key.aspects.sorted().forEach { add(it) }
+                        })
+                        addProperty("seen", record.seen)
+                        addProperty("caught", record.caught)
+                    })
+                }
+            })
+        }
+
+        fun decode(owner: UUID, json: JsonObject): PokedexProgress {
+            val progress = PokedexProgress(owner)
+            val records = json.get("records")?.takeIf { it.isJsonArray }?.asJsonArray
+                ?: return progress
+            for (element in records) {
+                require(element.isJsonObject) { "Pokédex record must be an object" }
+                val record = element.asJsonObject
+                val species = record.get("species")
+                    ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                    ?.asString?.let(Identifier::tryParse)
+                    ?: throw IllegalArgumentException("Pokédex record has an invalid species")
+                val form = record.get("form")
+                    ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                    ?.asString ?: "Normal"
+                val aspects = record.get("aspects")?.takeIf { it.isJsonArray }?.asJsonArray
+                    ?.map { aspect ->
+                        require(aspect.isJsonPrimitive && aspect.asJsonPrimitive.isString) {
+                            "Pokédex record aspect must be a string"
+                        }
+                        aspect.asString
+                    }?.toSet() ?: emptySet()
+                val seen = record.get("seen")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }
+                    ?.asBoolean ?: false
+                val caught = record.get("caught")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }
+                    ?.asBoolean ?: false
+                progress.record(PokedexKey(species, form, aspects), caught)
+                if (seen && !caught) progress.recordSeenKey(PokedexKey(species, form, aspects))
+            }
+            return progress
+        }
     }
 }

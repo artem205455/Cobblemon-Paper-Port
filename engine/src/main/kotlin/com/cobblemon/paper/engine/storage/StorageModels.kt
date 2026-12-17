@@ -19,11 +19,29 @@ enum class StoreType {
 
 object StorageSizes {
     const val PARTY_SLOTS = 6
-    const val PC_SLOTS = 30
+    const val PC_BOX_SIZE = 30
+    const val PC_BOX_COUNT = 30
+    const val PC_SLOTS = PC_BOX_SIZE * PC_BOX_COUNT
 
     fun capacityOf(type: StoreType): Int = when (type) {
         StoreType.PARTY -> PARTY_SLOTS
         StoreType.PC -> PC_SLOTS
+    }
+
+    fun pcBoxOf(slot: Int): Int {
+        require(slot in 0 until PC_SLOTS) { "PC slot $slot outside 0 until $PC_SLOTS" }
+        return slot / PC_BOX_SIZE
+    }
+
+    fun pcSlotOf(slot: Int): Int {
+        require(slot in 0 until PC_SLOTS) { "PC slot $slot outside 0 until $PC_SLOTS" }
+        return slot % PC_BOX_SIZE
+    }
+
+    fun pcSlot(box: Int, slotInBox: Int): Int {
+        require(box in 0 until PC_BOX_COUNT) { "PC box $box outside 0 until $PC_BOX_COUNT" }
+        require(slotInBox in 0 until PC_BOX_SIZE) { "PC box slot $slotInBox outside 0 until $PC_BOX_SIZE" }
+        return box * PC_BOX_SIZE + slotInBox
     }
 
     fun defaultPosition(type: StoreType): String = when (type) {
@@ -118,20 +136,43 @@ data class StoredPokedex(
 }
 
 /**
- * The aggregate saved and loaded for one player: the party, the PC and the
- * Pokédex. A Pokémon can only be in one slot of one store, including across
- * the party/PC boundary.
+ * A persisted player PC box configuration payload (box names and wallpapers).
+ * The payload is the canonical JSON produced by [PcBoxes.encode]; [revision]
+ * is the optimistic concurrency token for this row.
+ */
+data class StoredPcBoxes(
+    val owner: UUID,
+    val payload: JsonObject = JsonObject(),
+    val payloadVersion: Int = CURRENT_PAYLOAD_VERSION,
+    val revision: Long = 0L,
+) {
+    init {
+        require(payloadVersion > 0) { "PC boxes payload version must be positive, got $payloadVersion" }
+        require(revision >= 0) { "PC boxes revision must not be negative, got $revision" }
+    }
+
+    companion object {
+        const val CURRENT_PAYLOAD_VERSION = 1
+    }
+}
+
+/**
+ * The aggregate saved and loaded for one player: the party, the PC, the
+ * Pokédex and the PC box configuration. A Pokémon can only be in one slot of
+ * one store, including across the party/PC boundary.
  */
 data class StoredPlayerStores(
     val owner: UUID,
     val party: StoredStore,
     val pc: StoredStore,
     val pokedex: StoredPokedex = StoredPokedex(owner),
+    val pcBoxes: StoredPcBoxes = StoredPcBoxes(owner),
 ) {
     init {
         require(party.owner == owner) { "Party store belongs to ${party.owner}, not $owner" }
         require(pc.owner == owner) { "PC store belongs to ${pc.owner}, not $owner" }
         require(pokedex.owner == owner) { "Pokedex belongs to ${pokedex.owner}, not $owner" }
+        require(pcBoxes.owner == owner) { "PC boxes belong to ${pcBoxes.owner}, not $owner" }
         require(party.type == StoreType.PARTY) { "Expected PARTY store, got ${party.type}" }
         require(pc.type == StoreType.PC) { "Expected PC store, got ${pc.type}" }
         require(party.capacity == StorageSizes.PARTY_SLOTS) {
@@ -162,5 +203,6 @@ data class StoredPlayerStores(
         party = party.copy(revision = saved.party.revision),
         pc = pc.copy(revision = saved.pc.revision),
         pokedex = pokedex.copy(revision = saved.pokedex.revision),
+        pcBoxes = pcBoxes.copy(revision = saved.pcBoxes.revision),
     )
 }

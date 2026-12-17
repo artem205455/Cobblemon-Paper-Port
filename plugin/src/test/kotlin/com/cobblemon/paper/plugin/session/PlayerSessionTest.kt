@@ -9,6 +9,7 @@ import com.cobblemon.paper.engine.pokemon.PokemonFactory
 import com.cobblemon.paper.engine.pokemon.Species
 import com.cobblemon.paper.engine.stats.Stats
 import com.cobblemon.paper.engine.storage.PlayerStores
+import com.cobblemon.paper.engine.storage.StorageSizes
 import com.cobblemon.paper.engine.storage.StoreType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -97,7 +98,7 @@ class PlayerSessionTest {
         assertTrue(session.dirty)
 
         val unchanged = session.stores
-        assertFalse(session.move(StoreType.PARTY, 2, StoreType.PC, 30))
+        assertFalse(session.move(StoreType.PARTY, 2, StoreType.PC, StorageSizes.PC_SLOTS))
         assertSame(unchanged, session.stores)
         assertFalse(session.move(StoreType.PARTY, 3, StoreType.PC, 4))
         assertSame(unchanged, session.stores)
@@ -120,7 +121,7 @@ class PlayerSessionTest {
         assertSame(partyZero, session.stores?.party?.get(0))
         assertTrue(session.stores?.pc?.slots?.isEmpty() == true)
 
-        repeat(30) { session.place(pokemon(100 + it)) }
+        repeat(StorageSizes.PC_SLOTS) { session.place(pokemon(100 + it)) }
         val fullBefore = session.stores
         assertNull(session.moveToFirstFree(StoreType.PARTY, 0, StoreType.PC))
         assertSame(fullBefore, session.stores)
@@ -133,7 +134,7 @@ class PlayerSessionTest {
 
         assertFalse(session.move(StoreType.PARTY, 0, StoreType.PC, 0))
         assertFalse(session.move(StoreType.PARTY, 0, StoreType.PC, 30))
-        assertFalse(session.move(StoreType.PC, 30, StoreType.PARTY, 0))
+        assertFalse(session.move(StoreType.PC, StorageSizes.PC_SLOTS, StoreType.PARTY, 0))
         assertNull(session.moveToFirstFree(StoreType.PARTY, 0, StoreType.PC))
         assertSame(before, session.stores)
         assertFalse(session.dirty)
