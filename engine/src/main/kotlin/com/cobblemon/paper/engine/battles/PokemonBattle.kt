@@ -125,9 +125,6 @@ class PokemonBattle internal constructor(
             val team = BattleTeamPacker.pack(actor.pokemonList)
             messages.add(">player ${actor.showdownId} {\"name\":\"$name\",\"team\":\"$team\"}")
         }
-        for (actor in actors.sortedBy { it.showdownId }) {
-            messages.add(">${actor.showdownId} team ${actor.pokemonList.size}")
-        }
         started = true
         service.startBattle(battleId, messages.toTypedArray())
     }
