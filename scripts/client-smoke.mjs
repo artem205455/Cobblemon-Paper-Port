@@ -108,7 +108,7 @@ function closeWindow() {
 }
 
 function flattenText(value, depth = 0) {
-  if (value == null || depth > 8) return ''
+  if (value == null || depth > 10) return ''
   if (typeof value === 'string') {
     const trimmed = value.trim()
     if (trimmed.startsWith('{') || trimmed.startsWith('[') || trimmed.startsWith('"')) {
@@ -134,12 +134,21 @@ function flattenText(value, depth = 0) {
   if (Array.isArray(value)) {
     return value.map((entry) => flattenText(entry, depth + 1)).filter(Boolean).join(' ')
   }
+  if (value instanceof Map) {
+    return flattenText(Array.from(value.values()), depth + 1)
+  }
   if (typeof value === 'object') {
     if (typeof value.text === 'string') return value.text
     if (typeof value.translate === 'string') return value.translate
     if (typeof value.value === 'string') return value.value
     if (value.extra) return flattenText(value.extra, depth + 1)
     if (value.with) return value.with.map((entry) => flattenText(entry, depth + 1)).join('')
+    if (typeof value.toString === 'function' && value.toString !== Object.prototype.toString) {
+      const text = value.toString()
+      if (typeof text === 'string' && text && text !== '[object Object]') {
+        return flattenText(text, depth + 1)
+      }
+    }
     return Object.values(value).map((entry) => flattenText(entry, depth + 1)).filter(Boolean).join(' ')
   }
   return String(value)
@@ -151,6 +160,7 @@ function itemText(item) {
   for (const key of ['customName', 'displayName', 'name']) {
     if (item[key] != null) parts.push(flattenText(item[key]))
   }
+  if (item.components != null) parts.push(flattenText(item.components))
   if (item.nbt) parts.push(flattenText(item.nbt))
   return parts.join(' ')
 }
@@ -172,9 +182,18 @@ function entityText(entity) {
   for (const key of ['customName', 'displayName', 'nameTag']) {
     if (entity[key] != null) parts.push(flattenText(entity[key]))
   }
+  try {
+    if (typeof entity.getCustomName === 'function') {
+      const name = entity.getCustomName()
+      if (name != null) parts.push(flattenText(name))
+    }
+  } catch {
+    // Entity metadata may not hold a chat component yet.
+  }
   if (entity.metadata) {
-    for (const value of entity.metadata) {
-      if (value != null && typeof value === 'object') parts.push(flattenText(value))
+    const values = Array.isArray(entity.metadata) ? entity.metadata : Object.values(entity.metadata)
+    for (const value of values) {
+      if (value != null) parts.push(flattenText(value))
     }
   }
   return parts.join(' ')
@@ -182,10 +201,14 @@ function entityText(entity) {
 
 function isArmorStand(entity) {
   if (!entity) return false
-  if (entity.name === 'armor_stand') return true
-  if (entity.entityType === 'armor_stand') return true
-  if (entity.displayName === 'Armor Stand') return true
-  if (typeof entity.type === 'string' && entity.type.toLowerCase().includes('armor_stand')) return true
+  const labels = [entity.name, entity.entityType, entity.displayName, entity.type]
+  for (const label of labels) {
+    if (typeof label !== 'string') continue
+    const lower = label.toLowerCase()
+    if (lower === 'armor_stand' || lower.includes('armor_stand') || lower.includes('armor stand')) {
+      return true
+    }
+  }
   return false
 }
 
@@ -198,14 +221,19 @@ function armorStandsNear(position = bot.entity.position, radius = 16) {
 }
 
 async function activateEntity(entity) {
-  await bot.lookAt(entity.position.offset(0.5, 0.5, 0.5), true)
+  // Interact at a point inside the entity's hitbox (mouse 2 / INTERACT_AT), which
+  // is what the vanilla client sends first and what fires PlayerInteractAtEntityEvent.
+  const position = entity.position.offset(0, 0.5, 0)
+  await bot.lookAt(position, true)
   await sleep(200)
-  if (typeof bot.activateEntity === 'function') {
+  if (typeof bot.activateEntityAt === 'function') {
+    await bot.activateEntityAt(entity, position)
+  } else if (typeof bot.activateEntity === 'function') {
     await bot.activateEntity(entity)
   } else {
     await bot.useOn(entity)
   }
-  await sleep(500)
+  await sleep(600)
 }
 
 async function waitForArmorStand(predicate, timeoutMs = 12000) {
@@ -239,13 +267,43 @@ async function forfeitBattle() {
   const deadline = Date.now() + 10000
   while (Date.now() < deadline) {
     if (messages.some((message) =>
-      message.includes('forfeited') || message.includes('not in a battle'))) {
+      message.includes('forfeited') || message.includes('not in a battle') ||
+      message.includes('The battle ended') || message.includes('You won the battle') ||
+      message.includes('You lost the battle') || message.includes('You fled') ||
+      message.includes('draw'))) {
       await sleep(700)
       return
     }
     await sleep(100)
   }
   throw new Error(`Forfeit produced no result. Recent: ${messages.slice(-6).join(' | ')}`)
+}
+
+async function tpNear(entity, distance = 2.0) {
+  const pos = bot.entity.position
+  let dx = pos.x - entity.position.x
+  let dz = pos.z - entity.position.z
+  let length = Math.hypot(dx, dz)
+  if (length < 0.001) {
+    dx = 1
+    dz = 0
+    length = 1
+  }
+  const x = entity.position.x + (dx / length) * distance
+  const y = entity.position.y
+  const z = entity.position.z + (dz / length) * distance
+  clearChat()
+  bot.chat(`/tp CobbleBot ${x.toFixed(2)} ${y.toFixed(2)} ${z.toFixed(2)}`)
+  const target = new bot.entity.position.constructor(x, y, z)
+  const deadline = Date.now() + 6000
+  while (Date.now() < deadline) {
+    if (bot.entity.position.distanceTo(target) < 1.5) {
+      await sleep(400)
+      return
+    }
+    await sleep(100)
+  }
+  throw new Error(`Teleport next to ${entityText(entity)} did not arrive`)
 }
 
 async function waitForPartyData() {
@@ -456,14 +514,30 @@ async function main() {
   })
 
   await step('riding command, marker entity and dismount', async () => {
-    await command('/cobblemon ride 1', 'Now riding Pikachu Lv.10')
+    // Pikachu has no original riding data; Garchomp has LAND, LIQUID and AIR.
+    await command('/pokemon give CobbleBot garchomp 50', 'Gave Garchomp Lv.50')
+    await sleep(400)
+    await command('/cobblemon ride 2', 'Now riding Garchomp Lv.50')
     await waitForChat('LAND')
     const marker = await waitForArmorStand((entity) => entityText(entity).includes('(LAND)'))
     if (!marker) throw new Error('Riding marker entity missing')
-    await command('/cobblemon dismount', 'Dismounted Pikachu Lv.10')
+    await command('/cobblemon dismount', 'Dismounted Garchomp Lv.50')
     await sleep(700)
     const remaining = armorStandsNear().filter((entity) => entityText(entity).includes('(LAND)'))
     if (remaining.length > 0) throw new Error('Riding marker was not removed on dismount')
+    // Keep only Pikachu in the party for the later single-Pokémon steps.
+    await openWindow('/pokemon')
+    let windowPromise = waitForWindow(8000)
+    clearChat()
+    await bot.clickWindow(1, 0, 0)
+    await waitForChat('Selected ')
+    await windowPromise
+    windowPromise = waitForWindow(8000)
+    clearChat()
+    await bot.clickWindow(18, 0, 0)
+    await waitForChat('Moved ')
+    await windowPromise
+    closeWindow()
   })
 
   await step('PC block placed in world opens the PC GUI', async () => {
@@ -484,7 +558,7 @@ async function main() {
     await giveBlock('healing_machine', 'Healing Machine')
     const item = await findInventoryItem((entry) => entry.name === 'blast_furnace')
     await equipItem(item)
-    const block = await placeHeldBlock('blast_furnace', 4, 0)
+    const block = await placeHeldBlock('blast_furnace', 0, 2)
     clearChat()
     await activateBlock(block)
     await waitForChat('Healing Machine restored 1 party Pokémon')
@@ -494,7 +568,7 @@ async function main() {
     await giveBlock('pasture', 'Pasture')
     const item = await findInventoryItem((entry) => entry.name === 'barrel')
     await equipItem(item)
-    const block = await placeHeldBlock('barrel', 6, 0)
+    const block = await placeHeldBlock('barrel', -2, 0)
     let windowPromise = waitForWindow(8000)
     await activateBlock(block)
     let window = await windowPromise
@@ -525,7 +599,7 @@ async function main() {
     await giveBlock('tm_machine', 'TM Machine')
     const item = await findInventoryItem((entry) => entry.name === 'furnace')
     await equipItem(item)
-    const block = await placeHeldBlock('furnace', 8, 0)
+    const block = await placeHeldBlock('furnace', 0, -2)
     let windowPromise = waitForWindow(8000)
     await activateBlock(block)
     let window = await windowPromise
@@ -545,9 +619,23 @@ async function main() {
     clearChat()
     bot.chat('/cobblemon tmmachine')
     window = await windowPromise
-    const thunderSlot = slotsOf(window).findIndex((slot) =>
+    const findThunderbolt = (current) => slotsOf(current).findIndex((slot) =>
       compact(itemText(slot)).includes('thunderbolt'),
     )
+    let thunderSlot = findThunderbolt(window)
+    let pages = 0
+    while (thunderSlot < 0 && pages < 12) {
+      const nextPage = slotsOf(window)[50]
+      if (!nextPage || !compact(itemText(nextPage)).includes('nextpage')) {
+        throw new Error('TM Machine has no next page button while looking for Thunderbolt')
+      }
+      windowPromise = waitForWindow(8000)
+      clearChat()
+      await bot.clickWindow(50, 0, 0)
+      window = await windowPromise
+      thunderSlot = findThunderbolt(window)
+      pages++
+    }
     if (thunderSlot < 0) throw new Error('Thunderbolt TM entry is missing from the TM Machine GUI')
     clearChat()
     await bot.clickWindow(thunderSlot, 0, 0)
@@ -598,9 +686,10 @@ async function main() {
     await command('/cobblemon npc spawn standard', 'Spawned trainer')
     const npc = await waitForArmorStand((entity) => entityText(entity).includes('Trainer'))
     if (!npc) throw new Error('Interactive NPC ArmorStand was not spawned in the world')
+    await tpNear(npc, 2.0)
     clearChat()
     await activateEntity(npc)
-    await waitForBattle()
+    await waitForChat('challenged you with')
     await command('/battle status', 'Battle ')
     await forfeitBattle()
     await command('/cobblemon npc list', 'standard')
@@ -638,7 +727,7 @@ async function main() {
     let wild = null
     const deadline = Date.now() + 25000
     while (Date.now() < deadline && !wild) {
-      wild = armorStandsNear().find((entity) => {
+      wild = armorStandsNear(bot.entity.position, 32).find((entity) => {
         const text = entityText(entity)
         return text.includes('Lv.') &&
           !text.includes('Trainer') &&
@@ -650,10 +739,13 @@ async function main() {
       if (!wild) await sleep(500)
     }
     if (!wild) {
-      const labels = armorStandsNear().map((entity) => entityText(entity)).slice(0, 12)
+      const labels = armorStandsNear(bot.entity.position, 32)
+        .map((entity) => entityText(entity)).slice(0, 12)
       throw new Error(`No wild spawn marker appeared. Nearby: ${labels.join(' | ') || '<none>'}`)
     }
     log(`wild marker: ${entityText(wild)}`)
+    await tpNear(wild, 2.0)
+    clearChat()
     await activateEntity(wild)
     await waitForBattle()
     await forfeitBattle()

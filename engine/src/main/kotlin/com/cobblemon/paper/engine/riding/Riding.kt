@@ -456,19 +456,19 @@ fun parseRidingProperties(json: JsonObject?): RideProperties {
         behaviours[style] = parseBehaviour(style, value.asJsonObject)
     }
 
-    val legacyStats = parseLegacyStats(json.get("stats"))
     if (behaviours.isEmpty()) {
         json.get("behaviour")?.takeIf { it.isJsonObject }?.asJsonObject?.let { behaviour ->
             val keyText = behaviour.string("key")
             val style = keyText?.let(RidingStyle::byKey) ?: RidingStyle.LAND
             val parsed = parseBehaviour(style, behaviour, defaultKey = keyText)
+            val legacyStats = parseLegacyStats(json.get("stats"), style)
             val mergedStats = if (parsed.stats.isEmpty()) legacyStats[style] ?: emptyMap() else parsed.stats
             behaviours[style] = parsed.copy(stats = mergedStats)
         }
     }
 
     if (behaviours.isEmpty()) {
-        legacyStats.forEach { (style, stats) ->
+        parseLegacyStats(json.get("stats")).forEach { (style, stats) ->
             behaviours[style] = RidingBehaviourSettings(styleDefaultKey(style), stats)
         }
     }
@@ -507,12 +507,15 @@ private val NON_OPTION_KEYS = setOf(
     "key", "stats", "ridesounds", "seats", "behaviour", "behaviours",
 )
 
-private fun parseLegacyStats(element: JsonElement?): Map<RidingStyle, Map<RidingStat, IntRange>> {
+private fun parseLegacyStats(
+    element: JsonElement?,
+    defaultStyle: RidingStyle = RidingStyle.LAND,
+): Map<RidingStyle, Map<RidingStat, IntRange>> {
     if (element == null || !element.isJsonObject) return emptyMap()
     val byStyle = linkedMapOf<RidingStyle, MutableMap<RidingStat, IntRange>>()
     element.asJsonObject.entrySet().forEach { (statName, value) ->
         val stat = RidingStat.getByName(statName) ?: return@forEach
-        val styleRanges = parseLegacyRanges(value) ?: return@forEach
+        val styleRanges = parseLegacyRanges(value, defaultStyle) ?: return@forEach
         styleRanges.forEach { (style, range) ->
             byStyle.getOrPut(style) { linkedMapOf() }[stat] = range
         }
@@ -520,16 +523,19 @@ private fun parseLegacyStats(element: JsonElement?): Map<RidingStyle, Map<Riding
     return byStyle
 }
 
-private fun parseLegacyRanges(element: JsonElement): Map<RidingStyle, IntRange>? {
+private fun parseLegacyRanges(
+    element: JsonElement,
+    defaultStyle: RidingStyle,
+): Map<RidingStyle, IntRange>? {
     if (element.isJsonPrimitive) {
         val range = parseRangeText(element.asString) ?: return null
-        return mapOf(RidingStyle.LAND to range)
+        return mapOf(defaultStyle to range)
     }
     if (!element.isJsonObject) return null
     val ranges = element.asJsonObject.get("ranges") ?: return null
     if (ranges.isJsonPrimitive) {
         val range = parseRangeText(ranges.asString) ?: return null
-        return mapOf(RidingStyle.LAND to range)
+        return mapOf(defaultStyle to range)
     }
     if (!ranges.isJsonObject) return null
     val result = linkedMapOf<RidingStyle, IntRange>()

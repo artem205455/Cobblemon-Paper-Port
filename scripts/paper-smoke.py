@@ -101,6 +101,7 @@ def run_server() -> int:
         "\n".join(
             [
                 "online-mode=false",
+                "enforce-secure-profile=false",
                 "level-name=smoke",
                 "level-type=minecraft:flat",
                 "generate-structures=false",

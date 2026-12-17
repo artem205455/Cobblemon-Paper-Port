@@ -16,9 +16,10 @@ import org.bukkit.entity.Player
 
 /**
  * Bridges Showdown battle messages and pending requests to online Paper
- * players. Pending choices are answered on the next server tick with the first
- * usable move (or the first available switch) so a /pokemon battle progresses
- * without blocking the server thread.
+ * players. Pending choices stay open for [AUTO_CHOOSE_DELAY_TICKS] so the
+ * player can answer through the battle GUI or `/battle move`; when they do not,
+ * the first usable move (or the first available switch) is chosen so a battle
+ * never blocks the server.
  */
 class PaperBattleListener(private val plugin: CobblemonPaperPlugin) : BattleListener {
 
@@ -36,22 +37,27 @@ class PaperBattleListener(private val plugin: CobblemonPaperPlugin) : BattleList
 
     override fun onRequest(battle: PokemonBattle, actor: BattleActor, request: BattleRequest) {
         if (actor.type != ActorType.PLAYER || !request.needsChoice) return
-        plugin.runMain {
-            if (battle.ended || !actor.mustChoose) return@runMain
-            val current = actor.request ?: return@runMain
-            if (!current.needsChoice) return@runMain
-            val actions = chooseActions(actor, current)
-            try {
-                battle.choose(actor, actions)
-            } catch (_: BattleChoiceException) {
+        if (!plugin.isAcceptingTasks) return
+        try {
+            plugin.server.scheduler.runTaskLater(plugin, Runnable {
+                if (battle.ended || !actor.mustChoose) return@Runnable
+                val current = actor.request ?: return@Runnable
+                if (!current.needsChoice) return@Runnable
+                val actions = chooseActions(actor, current)
                 try {
-                    battle.choose(actor, List(current.slotsNeedingChoice) { BattleAction.Default })
+                    battle.choose(actor, actions)
+                } catch (_: BattleChoiceException) {
+                    try {
+                        battle.choose(actor, List(current.slotsNeedingChoice) { BattleAction.Default })
+                    } catch (_: RuntimeException) {
+                        // The battle may have ended between the request and this tick.
+                    }
                 } catch (_: RuntimeException) {
                     // The battle may have ended between the request and this tick.
                 }
-            } catch (_: RuntimeException) {
-                // The battle may have ended between the request and this tick.
-            }
+            }, AUTO_CHOOSE_DELAY_TICKS)
+        } catch (_: RuntimeException) {
+            // The plugin was disabled before the task could be scheduled.
         }
     }
 
@@ -113,5 +119,10 @@ class PaperBattleListener(private val plugin: CobblemonPaperPlugin) : BattleList
         val player: Player = plugin.server.onlinePlayers.firstOrNull { it.uniqueId == playerId } ?: return
         if (message.isBlank()) return
         player.sendMessage(Component.text(message, NamedTextColor.GRAY))
+    }
+
+    companion object {
+        /** Three seconds for the player to pick a move before the battle auto-plays. */
+        const val AUTO_CHOOSE_DELAY_TICKS = 60L
     }
 }
