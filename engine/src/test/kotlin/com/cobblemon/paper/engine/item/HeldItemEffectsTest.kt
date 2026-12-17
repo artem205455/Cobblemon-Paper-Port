@@ -3,6 +3,7 @@ package com.cobblemon.paper.engine.item
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.data.SpeciesRegistry
 import com.cobblemon.paper.engine.pokemon.PokemonFactory
+import com.cobblemon.paper.engine.stats.Stat
 import com.cobblemon.paper.engine.stats.Stats
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -11,7 +12,7 @@ import org.junit.jupiter.api.Test
 import kotlin.random.Random
 
 class HeldItemEffectsTest {
-    private val baseYield = mapOf(
+    private val baseYield: Map<Stat, Int> = mapOf(
         Stats.HP to 1,
         Stats.SPEED to 2,
     )
