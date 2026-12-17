@@ -12,21 +12,23 @@ Pokédex-данными, спавн-пулами, тегами, настоящи
 `attack_defence_ratio`), Pokédex-прогрессом, MySQL-хранилищем (Party/PC,
 `player_pokedex`, `player_data` с 30 PC-боксами по 30 слотов), серверными
 GUI (Party/PC с боксами, бой, Pokédex) и командами Paper. Всё это
-подтверждено зелёным CI (сборка, 71 тест, Shadow JAR). Это всё ещё **не
-полный автономный порт Cobblemon**: визуальный слой/resource pack, NPC,
-торговля, разведение, рыбалка, riding, полное исполнение внебоевых
-предметов (ягоды, TM, ископаемые, кулинария), часть условий спавна и
-эволюции, а также реальный запуск плагина на Paper 1.21.11 и в игровом
-клиенте не проверены. Поэтому условия завершения не считаются
-выполненными; репозиторий остаётся публичным.
+подтверждено зелёным CI (сборка, 71 тест, Shadow JAR, а также smoke-запуск
+на реальном Paper 1.21.11 с MySQL 8.4, Showdown и `/pokemon reload`). Это
+всё ещё **не полный автономный порт Cobblemon**: визуальный слой/resource
+pack, NPC, торговля, разведение, рыбалка, riding, полное исполнение
+внебоевых предметов (ягоды, TM, ископаемые, кулинария), часть условий
+спавна и эволюции, а также клиентская проверка GUI и мира не выполнены.
+Поэтому условия завершения не считаются выполненными; репозиторий остаётся
+публичным.
 
 - GitHub-репозиторий: https://github.com/artem205455/Cobblemon-Paper-Port
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, текущее дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50046557985
-  (job `154282096640`, коммит
-  `fe1458fb229888559c25c70cb0c96b15babc5aed`, 1m 56s).
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50047822863
+  (job `154286324965`, коммит
+  `889a88377385068b16200bae3f55435a57c1565f`, 71 тест, Shadow JAR и
+  Paper 1.21.11 runtime smoke test — success).
 - Итоговый JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (собран и проверен `scripts/verify-jar.sh`; не загружается как artifact
   и не публикуется в Releases/Packages).
@@ -34,7 +36,9 @@ GUI (Party/PC с боксами, бой, Pokédex) и командами Paper. 
   plugin 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag индексы, showdown.zip/json,
   relocated Gson/Hikari/MySQL, отсутствие Fabric/Forge/NeoForge/Paper/
-  Bukkit/Brigadier/SLF4J.
+  Bukkit/Brigadier/SLF4J; Paper 1.21.11 (build 133) с MySQL 8.4 поднялся,
+  плагин загрузил Showdown, `/pokemon reload` выполнился и сервер штатно
+  остановился.
 
 ## 1. Что реализовано и проверено CI
 
@@ -134,15 +138,21 @@ GUI (Party/PC с боксами, бой, Pokédex) и командами Paper. 
   `/cobblemon` (ability/move/item/feature/evolve/useitem/heal/rename/trade/
   battle/ball/giveball/giveitem/box).
 - Команды регистрируются через Paper Brigadier 1.21.11 lifecycle API.
+- CI smoke test `scripts/paper-smoke.py` реально запускает Paper 1.21.11
+  build 133 с MySQL 8.4 и Shadow JAR, ждёт `Done (`, `Showdown ready:`,
+  отправляет `/pokemon reload` в консоль, проверяет `Configuration
+  reloaded.` и штатно останавливает сервер.
 
 ## 2. Что остаётся незавершённым
 
 - **Визуал**: нет resource pack, моделей/анимаций/криков, Display/
   Interaction-сущностей, legacy-tier и выбора по ViaVersion; визуальный
   backend не реализован.
-- **Мир/Paper runtime**: нет реального запуска плагина на Paper 1.21.11 в
-  CI, клиентской проверки GUI, NPC, riding, блоков (PC, healing machine,
-  pasture, TMMachine и т.д.).
+- **Клиент/мир**: нет подключённого игрового клиента и реальной проверки
+  GUI (Party/PC/бой/Pokédex), кликов, shift-click, спавна/захвата сущностей
+  в живом мире; smoke test проверяет только запуск сервера, плагин, MySQL,
+  Showdown и reload. NPC/riding/блоки (PC, healing machine, pasture,
+  TMMachine и т.д.) не реализованы.
 - **Внебоевые предметы**: нет полного исполнения ягод, TM, ископаемых,
   кулинарии, апокорнов/крафта и многих интерактивных предметов; команда
   `/cobblemon useitem` покрывает только эволюционные предметы.
@@ -163,19 +173,20 @@ GUI (Party/PC с боксами, бой, Pokédex) и командами Paper. 
   за пределами CI не завершён; см. `THIRD_PARTY_NOTICES.md`.
 - **Приватность**: репозиторий всё ещё публичный; перевод в Private и
   проверка приватности не выполнены.
-
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50046557985`, коммит
-      `fe1458f`).
+- [x] Модули компилируются в реальном CI (run `50047822863`, коммит
+      `889a883`).
 - [x] Обязательные написанные тесты выполняются и проходят (71 тест).
-- [x] CI успешно завершён (run `50046557985`).
+- [x] CI успешно завершён (run `50047822863`).
 - [x] Shadow JAR собирается и проверяется в CI.
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
 - [x] Реальные Showdown-бои в GraalJS подтверждены тестами CI.
 - [x] Party/PC GUI с 30×30 боксами, боевой GUI и Pokédex GUI реализованы.
 - [x] MySQL-хранилище Party/PC/Pokédex/PC-боксов подтверждено тестами.
-- [ ] Реальный запуск на Paper 1.21.11 и игровом клиенте проверен.
+- [x] Реальный smoke-запуск на Paper 1.21.11 (MySQL 8.4, Shadow JAR,
+      Showdown, `/pokemon reload`, штатная остановка) подтверждён CI.
+- [ ] Клиентская проверка GUI и мира в игровом клиенте выполнена.
 - [ ] Визуальный/resource-pack слой реализован и проверен.
 - [ ] Реализованы оставшиеся внебоевые/мировые механики (NPC, riding,
       крафт/предметы, торговля, разведение, рыбалка).

@@ -128,12 +128,15 @@ verifies the resulting Shadow JAR (relocations, original data resources,
 Showdown archive, no Fabric/Forge/NeoForge classes, no server-provided
 Paper/SLF4J classes). CI does not upload artifacts or create releases.
 
-Latest green run (71 tests): https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50046557985
+Latest green run (71 tests, Shadow JAR and Paper 1.21.11 runtime smoke
+test): https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50047822863
 
 ## Known remaining work
 
 - Visual tier/resource packs for vanilla clients; no client mod is included.
-- Paper 1.21.11 runtime smoke test in CI and real in-game verification.
+- Client-side in-game verification of GUI/world interactions (the CI smoke
+  test boots Paper 1.21.11, MySQL 8.4, the plugin, Showdown and `/pokemon
+  reload`, but no player client is connected).
 - Block/NPC/riding/cooking/fossil/berry/TM mechanics and full out-of-battle
   item effects.
 - Some evolution and spawn condition variants that are not interpreted yet are
