@@ -91,7 +91,7 @@ class Pokemon(
         currentHealth = if (preserveHealthRatio) ceil(ratio * maxHealth).toInt() else maxHealth
     }
 
-    fun setExperience(newExperience: Int) {
+    fun updateExperience(newExperience: Int) {
         val clamped = newExperience.coerceAtLeast(0)
         val ratio = currentHealth.toFloat() / maxHealth.coerceAtLeast(1)
         experience = clamped
@@ -99,7 +99,7 @@ class Pokemon(
         currentHealth = ceil(ratio * maxHealth).toInt()
     }
 
-    fun addExperience(amount: Int) = setExperience(experience + amount)
+    fun addExperience(amount: Int) = updateExperience(experience + amount)
 
     fun increaseFriendship(amount: Int) {
         friendship = (friendship + amount).coerceIn(0, 255)
