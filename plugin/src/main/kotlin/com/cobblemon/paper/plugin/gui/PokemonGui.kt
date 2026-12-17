@@ -138,7 +138,7 @@ object PokemonGui {
         if (event.clickedInventory !== top) {
             if (rawSlot == -999 && selected != null) {
                 event.isCancelled = true
-                event.cursor = null
+                event.setCursor(null)
                 selections.remove(player.uniqueId)
                 player.sendMessage(Component.text("Selection cleared.", NamedTextColor.GRAY))
                 CobblemonSounds.play(player, "pc.release", 0.7F)
@@ -201,7 +201,7 @@ object PokemonGui {
         val moving = stores.store(selected.type).get(selected.slot)
         if (moving == null) {
             selections.remove(player.uniqueId)
-            event.cursor = null
+            event.setCursor(null)
             rerender(plugin, player, session, holder)
             return
         }
@@ -210,7 +210,7 @@ object PokemonGui {
             return
         }
         selections.remove(player.uniqueId)
-        event.cursor = null
+        event.setCursor(null)
         plugin.sessions?.saveNow(session)
         val action = if (clicked == null) "Moved" else "Swapped"
         player.sendMessage(Component.text(
@@ -309,7 +309,7 @@ object PokemonGui {
     ) {
         event.isCancelled = true
         val carried = !event.cursor.type.isAir
-        if (carried) event.cursor = null
+        if (carried) event.setCursor(null)
         CobblemonSounds.play(player, "pc.click", 0.8F)
         val query = holder.search
         if (query != null) {
