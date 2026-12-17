@@ -72,6 +72,7 @@ object GeneratedResourcePack {
         "hp_up", "protein", "iron", "calcium", "zinc", "carbos",
         "health_feather", "muscle_feather", "resist_feather", "genius_feather", "clever_feather", "swift_feather",
         "health_mochi", "muscle_mochi", "resist_mochi", "genius_mochi", "clever_mochi", "swift_mochi",
+        "medicinal_brew", "medicinal_leek",
     )
 
     /**
@@ -83,6 +84,8 @@ object GeneratedResourcePack {
         val itemIds = linkedSetOf<String>()
         com.cobblemon.paper.engine.items.GameItems.tms.all().forEach { tm ->
             itemIds.add("tm_${tm.movePath}")
+            // TM Machine crafting ingredients are handed out as Paper items too.
+            tm.recipe.forEach { entry -> itemIds.add(entry.item.path) }
         }
         com.cobblemon.paper.engine.items.GameItems.berries.all().forEach { berry ->
             itemIds.add(berry.id.path)
@@ -102,7 +105,9 @@ object GeneratedResourcePack {
         } catch (_: RuntimeException) {
             // The item list still covers the static game items when cooking data is absent.
         }
-        itemIds.addAll(extraItems.map { GameItemStacks.normalize(it).replace(':', '_') })
+        itemIds.addAll(
+            extraItems.map { it.trim().lowercase(Locale.ROOT).removePrefix("cobblemon:").replace(':', '_') },
+        )
         return generateForItems(output, itemIds, BLOCK_MODELS.keys)
     }
 

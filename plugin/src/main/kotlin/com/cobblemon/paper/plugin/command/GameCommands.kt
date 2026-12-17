@@ -1213,7 +1213,7 @@ object GameCommands {
             return 0
         }
         val normalized = GameItemStacks.normalize(raw)
-        val item = GameItemStacks.create(plugin, normalized, count)
+        val item = GameItemStacks.create(plugin, raw, count)
         if (item == null) {
             sender.sendMessage(Component.text("Unknown Cobblemon item '$raw'.", NamedTextColor.RED))
             return 0

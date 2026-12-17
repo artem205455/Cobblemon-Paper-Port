@@ -56,6 +56,14 @@ class GameItemsTest {
         assertEquals(Identifier.cobblemon("magnet"), thunderbolt.recipe[1].item)
         assertEquals(1, thunderbolt.recipe[1].count)
         assertTrue(GameItems.tms.forMove("dreameater")!!.passivelyObtained)
+        assertTrue(GameItems.tms.isRecipeIngredient("electric_gem"), "TM recipe ingredients must resolve plain ids")
+        assertTrue(
+            GameItems.tms.isRecipeIngredient("cobblemon:magnet"),
+            "TM recipe ingredients must resolve namespaced ids",
+        )
+        assertFalse(GameItems.tms.isRecipeIngredient("chest"), "Non-recipe items are not TM ingredients")
+        assertTrue(GameItems.isKnownItem("electric_gem"), "TM crafting ingredients are known game items")
+        assertTrue(GameItems.isKnownItem("medicinal_brew"), "Cooking ingredients are known game items")
 
         val cheri = GameItems.berries.get("cheri")
         assertNotNull(cheri, "cheri berry must load")

@@ -20,8 +20,14 @@ object GameItemStacks {
         if (trimmed.startsWith("tm:", ignoreCase = true)) {
             return "tm:" + toShowdownId(trimmed.substringAfter(':'))
         }
-        return toShowdownId(trimmed)
+        // Ids are compared without their namespace so "cobblemon:cheri_berry",
+        // "minecraft:egg" and "cheri_berry" all resolve to the same item.
+        return toShowdownId(trimmed.substringAfter(':'))
     }
+
+    /** Asset name in the generated pack for an item id: "tm_thunderbolt", "aprijuice_red". */
+    private fun modelId(rawId: String): String =
+        rawId.trim().lowercase(Locale.ROOT).removePrefix("cobblemon:").replace(':', '_')
 
     fun create(plugin: CobblemonPaperPlugin, rawId: String, count: Int = 1): ItemStack? {
         val normalized = normalize(rawId)
@@ -37,8 +43,9 @@ object GameItemStacks {
         meta.persistentDataContainer.set(key(plugin), PersistentDataType.STRING, normalized)
         // Bind the generated model to Paper's item model definition and keep
         // the numeric custom_model_data value for legacy resource packs.
-        meta.setItemModel(GeneratedResourcePack.modelKey(normalized))
-        meta.setCustomModelData(GeneratedResourcePack.modelDataId(normalized))
+        val model = modelId(rawId)
+        meta.setItemModel(GeneratedResourcePack.modelKey(model))
+        meta.setCustomModelData(GeneratedResourcePack.modelDataId(model))
         item.itemMeta = meta
         return item
     }

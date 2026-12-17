@@ -41,6 +41,13 @@ object PokemonGui {
     private val selections = ConcurrentHashMap<UUID, Selection>()
     private val boxPages = ConcurrentHashMap<UUID, Int>()
 
+    /**
+     * Players whose inventory is being replaced by [render]. Opening the new
+     * inventory closes the old one and fires an InventoryCloseEvent, which must
+     * not clear the selection made by the click that triggered the re-render.
+     */
+    private val reopening = ConcurrentHashMap.newKeySet<UUID>()
+
     fun open(plugin: CobblemonPaperPlugin, player: Player, type: StoreType) {
         val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return
         selections.remove(player.uniqueId)
@@ -288,7 +295,12 @@ object PokemonGui {
         )))
         inventory.setItem(50, button(Material.ARROW, "Next box", emptyList()))
         inventory.setItem(53, button(Material.BARRIER, "Close", emptyList()))
-        player.openInventory(inventory)
+        reopening.add(player.uniqueId)
+        try {
+            player.openInventory(inventory)
+        } finally {
+            reopening.remove(player.uniqueId)
+        }
     }
 
     private fun icon(pokemon: Pokemon, selected: Boolean, position: String): ItemStack {
@@ -342,6 +354,7 @@ object PokemonGui {
     }
 
     fun handleClose(player: Player) {
+        if (reopening.contains(player.uniqueId)) return
         selections.remove(player.uniqueId)
     }
 

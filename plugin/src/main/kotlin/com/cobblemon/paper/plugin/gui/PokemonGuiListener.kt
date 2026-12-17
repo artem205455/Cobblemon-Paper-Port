@@ -40,6 +40,9 @@ class PokemonGuiListener(private val plugin: CobblemonPaperPlugin) : Listener {
         }
         val player = event.player as? Player ?: return
         if (holder is PokemonStorageHolder) {
+            // Opening another inventory re-renders the GUI and closes the old
+            // view with OPEN_NEW; that must keep the current selection.
+            if (event.reason == InventoryCloseEvent.Reason.OPEN_NEW) return
             PokemonGui.handleClose(player)
         }
     }

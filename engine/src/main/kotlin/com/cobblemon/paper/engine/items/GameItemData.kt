@@ -53,7 +53,13 @@ class TmRegistry(private val byId: Map<Identifier, TechnicalMachine>) {
     fun isRecipeIngredient(itemId: String): Boolean {
         val normalized = toShowdownId(itemId)
         if (normalized.isEmpty()) return false
-        return byId.values.any { tm -> tm.recipe.any { toShowdownId(it.item.toString()) == normalized } }
+        return byId.values.any { tm ->
+            tm.recipe.any { entry ->
+                val recipeItem = entry.item.toString()
+                toShowdownId(recipeItem) == normalized ||
+                    toShowdownId(recipeItem.substringAfter(':')) == normalized
+            }
+        }
     }
 
     fun all(): Collection<TechnicalMachine> = byId.values
