@@ -31,12 +31,8 @@ data class ShowdownGameData(
 object GameDataLoader {
     fun load(service: ShowdownService): ShowdownGameData {
         val errors = mutableListOf<String>()
-        val typeChart = try {
-            TypeChart.fromShowdown(service.getTypeChart())
-        } catch (e: RuntimeException) {
-            throw IllegalStateException("Could not load the Showdown type chart: ${e.message}", e)
-        }
-
+        // Loading a registry first makes Showdown initialize its mod data,
+        // which also exposes Dex.data.TypeChart to getTypeChart().
         val moves = service.getRegistryData("move").mapNotNull { element ->
             if (element.isJsonObject) {
                 MoveTemplate.fromShowdownJson(element.asJsonObject) { errors.add(it) }
@@ -49,6 +45,11 @@ object GameDataLoader {
         }
         val heldItems = service.getRegistryData("heldItem").mapNotNull { element ->
             if (element.isJsonObject) HeldItemTemplate.fromShowdownJson(element.asJsonObject) else null
+        }
+        val typeChart = try {
+            TypeChart.fromShowdown(service.getTypeChart())
+        } catch (e: RuntimeException) {
+            throw IllegalStateException("Could not load the Showdown type chart: ${e.message}", e)
         }
 
         Moves.replaceAll(moves)

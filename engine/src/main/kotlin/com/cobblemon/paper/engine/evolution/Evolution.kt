@@ -6,8 +6,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  *
  * Evolution and requirement data model ported from
- * api/pokemon/evolution/Evolution.kt and pokemon/requirements/*. The JSON
- * field names are the original Cobblemon names, so the original species
+ * api/pokemon/evolution/Evolution.kt and the pokemon/requirements files. The
+ * JSON field names are the original Cobblemon names, so the original species
  * files are parsed without any conversion step.
  */
 package com.cobblemon.paper.engine.evolution
@@ -641,7 +641,7 @@ object EvolutionJsonParser {
                 contains = json.bool("contains") ?: true,
             )
             "negate" -> json.get("inner")?.takeIf { it.isJsonObject }?.let {
-                parseRequirement(it.asJsonObject)?.let(Requirement::Negate)
+                parseRequirement(it.asJsonObject)?.let { inner -> Requirement.Negate(inner) }
             }
             "any" -> {
                 val list = json.get("possibilities") ?: json.get("requirements")
