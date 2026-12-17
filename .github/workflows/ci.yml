@@ -128,6 +128,10 @@ jobs:
         working-directory: cobblemon-paper
         run: bash scripts/verify-jar.sh
 
+      - name: Paper 1.21.11 runtime smoke test
+        working-directory: cobblemon-paper
+        run: python3 scripts/paper-smoke.py
+
       - name: Upload-free summary
         run: |
           echo "Build, tests and JAR verification succeeded."
