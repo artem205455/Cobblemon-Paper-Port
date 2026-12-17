@@ -34,7 +34,7 @@ workflow builds a Shadow JAR for verification and does not upload or publish it.
 | SLF4J API (`org.slf4j:slf4j-api`) | 2.0.17 | MIT | Provided by the Paper server / test runtime |
 | JUnit Jupiter (`org.junit.jupiter:junit-jupiter`) | 5.11.4 | EPL-2.0 | Test scope only |
 | JUnit Platform Launcher (`org.junit.platform:junit-platform-launcher`) | 1.11.4 | EPL-2.0 | Test runtime only |
-| Testcontainers (`org.testcontainers:junit-jupiter`, `org.testcontainers:mysql`) | 1.21.3 | MIT | Test scope only |
+| Testcontainers (`org.testcontainers:junit-jupiter`, `org.testcontainers:mysql`) | 1.21.4 | MIT | Test scope only |
 | Gradle Wrapper (`gradle-wrapper.jar`, `gradlew`, `gradlew.bat`) | 8.14.3 | Apache-2.0 | Build tooling; wrapper files are committed |
 | Kotlin Gradle Plugin / Kotlin stdlib | 2.2.20 | Apache-2.0 | Build tooling / runtime |
 | Shadow Gradle Plugin (`com.gradleup.shadow`) | 9.2.2 | Apache-2.0 | Build tooling; produces the Shadow JAR |

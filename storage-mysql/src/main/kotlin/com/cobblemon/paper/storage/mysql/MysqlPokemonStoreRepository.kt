@@ -565,7 +565,8 @@ class MysqlPokemonStoreRepository private constructor(
                 poolName = "CobblemonPaper-MySQL"
                 driverClassName = "com.mysql.cj.jdbc.Driver"
                 jdbcUrl = "jdbc:mysql://${config.host}:${config.port}/${config.database}" +
-                    "?useUnicode=true&characterEncoding=utf8"
+                    "?useUnicode=true&characterEncoding=utf8" +
+                    "&useSSL=false&allowPublicKeyRetrieval=true"
                 username = config.username
                 password = config.password
                 maximumPoolSize = config.maximumPoolSize

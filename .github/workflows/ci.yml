@@ -61,6 +61,18 @@ jobs:
           echo "Fetched $species_count species JSON files at $COBBLEMON_COMMIT"
           test "$species_count" -eq 1025
 
+      - name: Inspect Docker environment
+        run: |
+          set +e
+          echo "DOCKER_HOST=${DOCKER_HOST:-<unset>}"
+          id
+          ls -l /var/run/docker.sock
+          docker version
+          echo "docker version exit: $?"
+          docker info
+          echo "docker info exit: $?"
+          exit 0
+
       - name: Build all modules and run unit/integration tests
         working-directory: cobblemon-paper
         run: |

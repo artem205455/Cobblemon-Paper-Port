@@ -7,7 +7,7 @@ hikari = "6.3.3"
 mysql = "9.2.0"
 junit = "5.11.4"
 junit-platform = "1.11.4"
-testcontainers = "1.21.3"
+testcontainers = "1.21.4"
 slf4j = "2.0.17"
 
 [libraries]
