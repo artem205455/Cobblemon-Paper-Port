@@ -325,7 +325,7 @@ object GameGuis {
             }
             inventory.setItem(offset, icon(
                 Material.BOOK,
-                "TM: ${GameItemStacks.displayName("tm:${tm.movePath}")}",
+                GameItemStacks.displayName("tm:${tm.movePath}"),
                 if (missing.isEmpty()) NamedTextColor.AQUA else NamedTextColor.GRAY,
                 lore,
             ))
@@ -453,7 +453,7 @@ object GameGuis {
         }
         WorldBlockService.dropOrGive(player, item)
         player.sendMessage(Component.text(
-            "Crafted TM: ${GameItemStacks.displayName("tm:${tm.movePath}")}.", NamedTextColor.GREEN,
+            "Crafted ${GameItemStacks.displayName("tm:${tm.movePath}")}.", NamedTextColor.GREEN,
         ))
         return true
     }

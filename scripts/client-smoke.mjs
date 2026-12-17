@@ -213,7 +213,14 @@ async function clickSlotAndWait(window, slot, mode, expectedChat, timeoutMs = 80
   const previousId = window?.id
   clearChat()
   await bot.clickWindow(slot, 0, mode)
-  await waitForChat(expectedChat, timeoutMs)
+  try {
+    await waitForChat(expectedChat, timeoutMs)
+  } catch (error) {
+    throw new Error(
+      `${error.message} (clicked slot ${slot} mode ${mode} in window ${previousId}; ` +
+      `${describeWindow(bot.currentWindow)})`,
+    )
+  }
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const current = bot.currentWindow
@@ -514,10 +521,12 @@ async function main() {
     if (!slotsOf(window)[18]) {
       throw new Error(`PC slot 1 is empty after the shift-click move: ${describeWindow(window)}`)
     }
-    // Select the PC Pokémon, clear the selection, then shift-click it back.
+    // Select the PC Pokémon, clear the selection, then move it back by
+    // selecting it and clicking the empty party slot.
     window = await clickSlotAndWait(window, 18, 0, 'Selected Pikachu')
     window = await clickSlotAndWait(window, 18, 0, 'Selection cleared.')
-    window = await clickSlotAndWait(window, 18, 1, 'Moved Pikachu')
+    window = await clickSlotAndWait(window, 18, 0, 'Selected Pikachu')
+    window = await clickSlotAndWait(window, 0, 0, 'Moved Pikachu')
     if (!slotsOf(window)[0]) {
       throw new Error(`Party slot 1 is empty after moving back: ${describeWindow(window)}`)
     }
