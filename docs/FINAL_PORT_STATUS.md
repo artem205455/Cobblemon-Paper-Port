@@ -6,27 +6,37 @@
 
 **СТАТУС: НЕ ЗАВЕРШЕНО.**
 
-Текущее дерево содержит рабочий серверный движок с оригинальными видами,
-Pokédex-данными, спавн-пулами, тегами и боевым runtime Showdown в GraalJS,
-а также захват, эволюцию, Pokédex-прогресс, MySQL-хранилище (включая
-`player_pokedex`) и команды Paper. Это всё ещё **не полный автономный порт
-Cobblemon**: визуальный слой/resource pack, PC-боксы, полноценные GUI
-Pokédex/детального просмотра/интерактивного боя, часть внебоевых механик
-(блоки, NPC, riding, кулинария, ископаемые) и реальная проверка запуска на
-Paper 1.21.11 в CI ещё не выполнены. Поэтому условия завершения не
-считаются выполненными; репозиторий остаётся публичным.
+Текущее дерево содержит серверный движок с оригинальными видами (1025),
+Pokédex-данными, спавн-пулами, тегами, настоящими боями Showdown в GraalJS,
+захватом, эволюцией (включая `has_move_type`, `property_range` и
+`attack_defence_ratio`), Pokédex-прогрессом, MySQL-хранилищем (Party/PC,
+`player_pokedex`, `player_data` с 30 PC-боксами по 30 слотов), серверными
+GUI (Party/PC с боксами, бой, Pokédex) и командами Paper. Всё это
+подтверждено зелёным CI (сборка, 71 тест, Shadow JAR). Это всё ещё **не
+полный автономный порт Cobblemon**: визуальный слой/resource pack, NPC,
+торговля, разведение, рыбалка, riding, полное исполнение внебоевых
+предметов (ягоды, TM, ископаемые, кулинария), часть условий спавна и
+эволюции, а также реальный запуск плагина на Paper 1.21.11 и в игровом
+клиенте не проверены. Поэтому условия завершения не считаются
+выполненными; репозиторий остаётся публичным.
 
 - GitHub-репозиторий: https://github.com/artem205455/Cobblemon-Paper-Port
-- Видимость: публичный до фактического завершения порта и отдельной
-  финальной проверки; перевод в Private не выполнялся.
-- Последний подтверждённо успешный CI (предыдущее состояние движка):
-  job `154209570926`, коммит `8245c9c`, 64 теста engine/storage/plugin +
-  Shadow JAR.
-- Текущее состояние (Showdown/эволюция/Pokédex/плагин) требует просмотра
-  результата последнего CI-запуска после коммита `32173f5`; не считать
-  текущую сборку проверенной до его успешного завершения.
+- Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
+  подтверждение владельца GitHub).
+- **CI (зелёный, текущее дерево):**
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50046557985
+  (job `154282096640`, коммит
+  `fe1458fb229888559c25c70cb0c96b15babc5aed`, 1m 56s).
+- Итоговый JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
+  (собран и проверен `scripts/verify-jar.sh`; не загружается как artifact
+  и не публикуется в Releases/Packages).
+- Обязательные проверки CI: **71 тест** (engine 51, storage-mysql 12,
+  plugin 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
+  JSON, dex/dex entry/spawn pool/preset/tag индексы, showdown.zip/json,
+  relocated Gson/Hikari/MySQL, отсутствие Fabric/Forge/NeoForge/Paper/
+  Bukkit/Brigadier/SLF4J.
 
-## 1. Что реализовано в текущем дереве
+## 1. Что реализовано и проверено CI
 
 ### Gradle и данные
 
@@ -35,8 +45,8 @@ Paper 1.21.11 в CI ещё не выполнены. Поэтому услови�
 - Paper API `1.21.11-R0.1-SNAPSHOT`; Gson `2.13.2`, HikariCP `6.3.3`,
   MySQL Connector/J `9.2.0`, Testcontainers `1.21.4`, JUnit `5.11.4`.
 - GraalVM Polyglot/JS/Truffle/Regex/ICU4J `23.1.2`: `compileOnly` в
-  `engine`/`plugin`, runtime поставляется Paper через `libraries` в `plugin.yml`
-  и тестовым runtime в `engine`/`plugin`.
+  `engine`/`plugin`, runtime поставляется Paper через `libraries` в
+  `plugin.yml` и тестовым runtime в `engine`/`plugin`.
 - CI получает из `https://gitlab.com/cable-mc/cobblemon.git` на коммите
   `5aba9a9c58f657037e336151589ef5fed2e11421`: `species` (1025),
   `dexes`, `dex_entries`, `spawn_pool_world`, `spawn_detail_presets`,
@@ -52,28 +62,33 @@ Paper 1.21.11 в CI ещё не выполнены. Поэтому услови�
   `dynamaxBlocked`, `aspects`, `drop`, `abilities` с `h:`-скрытыми.
 - `Pokemon`, `PokemonFactory`, `PokemonJsonCodec` — способность, Tera-тип,
   Dynamax/Gmax-поля, `benchedMoves`, счётчики прогресса эволюции, побеждённые
-  сигнатуры, канонический JSON-payload и проверка версии/колонок.
-- `Moves`, `MoveTemplate`, `MoveSetBuilder`, `Abilities`, `HeldItems` —
-  загрузка из Showdown (`GameDataLoader`) и fallback-сборка наборов приёмов.
-- `TypeChart` — таблица эффективности из Showdown.
+  сигнатуры, числовые `features`, канонический JSON-payload и проверка
+  версии/колонок.
+- `Moves`, `MoveTemplate`, `MoveSetBuilder`, `Abilities`, `HeldItems`,
+  `TypeChart` — загрузка из Showdown (`GameDataLoader`) и fallback-сборка
+  наборов приёмов.
 - `catching/CaptureCalculator` — формула Cobblemon/Gen 9 с бонусами мяча,
   статуса, уровня, сложности, критической ловли и уже пойманного вида.
 - `evolution/Evolution.kt`, `EvolutionService` — разбор и применение
   эволюций, требований (уровень, дружба, предмет/удерживаемый предмет,
   время, погода, луна, биом/структура, ходы/типы, способности, статы,
-  обмен, прогресс, победа, negate/any/chance и др.), блокировка Everstone,
+  обмен, прогресс, победа, negate/any/chance, `has_move_type`,
+  `property_range`, `attack_defence_ratio` и др.), блокировка Everstone,
   изучение приёмов.
 - `pokedex/PokedexRegistry`, `Pokedex.kt`, `PokedexJsonCodec` — dex-файлы,
   dex entries, формы/варианты, агрегатные dex (`national`), монотонный
-  seen/caught-прогресс и JSON для хранения.
+  seen/caught-прогресс и JSON для хранения (включая revision).
 - `spawning/SpawnRegistry`, `SpawnModels`, `SpawnSelector` — пулы спавна,
   пресеты, условия/антиусловия, множители веса, bucket-веса, выбор спавна;
   неинтерпретированные ключи условий сохраняются и доступны для отчёта.
 - `battles/PokemonBattle`, `BattleManager`, `BattleModels`, `BattleNaming`,
   `BattleRewards`, `showdown/GraalShowdownService`,
-  `showdown/ShowdownArchive` — настоящие Showdown-бои в GraalJS, очередь
+  `showdown/ShowdownArchive` — настоящие Showdown-бои в GraalJS с
+  синхронным чтением `BattleStream` (без Node event loop), очередь
   сообщений, запросы выбора, захват/побег/поражение, награды опытом/EV и
-  прогресс эволюции; ошибка/таймаут завершает только бой.
+  прогресс эволюции; ошибка/таймаут завершает только бой. В CI реально
+  проверены загрузка данных Showdown, wild-бой до победы, захват Master
+  Ball и побег.
 - `tags/TagRegistry` — оригинальные теги блоков/предметов/биомов; внешние
   теги (например, `#minecraft:...`) передаются через resolver адаптера.
 
@@ -83,70 +98,89 @@ Paper 1.21.11 в CI ещё не выполнены. Поэтому услови�
   отдельный executor.
 - Таблицы `players`, `pokemon`, `stores`, `store_slots`, `player_pokedex`,
   `player_data`, `schema_migrations`.
-- `load`/`save` party+PC+Pokédex одной транзакцией с `SELECT ... FOR UPDATE`,
-  проверкой revision, upsert покемонов и очисткой сирот; конфликт версии
-  откатывает всё.
-- Новые тесты сохранения/загрузки и отклонения устаревшей ревизии Pokédex.
+- `load`/`save` party+PC+Pokédex+PC-боксов одной транзакцией с
+  `SELECT ... FOR UPDATE`, проверкой revision, upsert покемонов и очисткой
+  сирот; конфликт версии откатывает всё.
+- 12 тестов: сохранение/загрузка, конфликты ревизий, атомарность переноса,
+  отклонение устаревшей ревизии Pokédex и PC-боксов, round-trip payload.
 
 ### `plugin`
 
-- `CobblemonPaperPlugin`: асинхронная загрузка видов/Pokédex/спавнов/тегов,
-  распаковка Showdown, запуск GraalJS, загрузка данных Showdown, установка
-  `BattleManager`, тик боёв, периодические сохранения, финальные сохранения
-  и закрытие Showdown/пула при disable.
-- `PaperBattleListener`: сообщения Showdown игрокам, автоматический выбор
-  первого доступного приёма/переключения на следующем тике, сообщение об
-  итоге боя и сохранение сессии.
-- `GameplayService`: лечение, эволюция, захват, запись seen/caught, прогресс
-  dex и запуск wild-боя.
-- `PokeBallCatalog`: каталог мячей с условными множителями (Great/Ultra/
-  Master, Net, Dusk, Quick, Repeat, Timer, Nest, Dive, Lure, Fast, Level,
-  Beast, Dream, древние мячи и др.).
-- `PlayerSession`, `PlayerSessionService`: сессии, `pokedex` вместе с
-  party/PC, ожидание quit-save при реконнекте, rebase revision, shutdown.
-- Party/PC GUI: серверные инвентари Paper, выбор/перемещение/обмен,
-  shift-click между Party/PC.
+- `CobblemonPaperPlugin`: асинхронная загрузка видов, распаковка Showdown,
+  запуск GraalJS, загрузка данных Showdown, установка `BattleManager`,
+  запуск `GameService`, периодические и финальные сохранения, spawner
+  settings, команды и события Paper.
+- `GameService`: отслеживание wild-сущностей, wild/PvP бои, захват в бою и
+  мире, выбор приёма/переключения/мяча, forfeit/flee, награды и эволюции
+  после боя, установка способности/приёма/held item/feature, торговля
+  слотами Party, контекст эволюции (биом, время, луна, погода, advancement,
+  held item, party), проверка биомов/блоков.
+- `GameplayService`: лечение, эволюция, захват по формуле, запись
+  seen/caught, прогресс dex и запуск wild-боя (используется командами
+  `/pokemon`).
+- `WildSpawner`: спавн wild-покемонов вокруг игроков по `spawn_pool_world`,
+  пресетам и `SpawnSelector`; маркерные ArmorStand-сущности с PDC-payload,
+  правый клик — захват мячом или бой.
+- `PaperBattleListener`/`GameService`: сообщения Showdown игрокам и
+  авто-выбор действий, если игрок не использует GUI/команды.
+- GUI: серверные инвентари Paper для Party/PC (30 боксов × 30 слотов,
+  листание боксов, имена/обои, выбор/перенос/обмен, shift-click между
+  Party/PC, summary/heal/evolve), боевой GUI (приёмы, переключение,
+  Poké Ball, побег, forfeit), Pokédex GUI (список dex, страницы,
+  seen/caught по формам).
 - Команды: `/pokemon` (`/party`), `/pc`, `list`, `info`, `heal`, `evolve`,
-  `dex`, `catch`, `battle`, `flee`, `forfeit`, `give`, `reload`.
+  `dex`, `catch`, `battle`, `flee`, `forfeit`, `give`, `reload`; `/battle`
+  (GUI/move/switch/catch/forfeit/flee/status), `/pokedex` (GUI/list),
+  `/cobblemon` (ability/move/item/feature/evolve/useitem/heal/rename/trade/
+  battle/ball/giveball/giveitem/box).
 - Команды регистрируются через Paper Brigadier 1.21.11 lifecycle API.
 
 ## 2. Что остаётся незавершённым
 
-- **PC-боксы**: сейчас один PC на 30 слотов; нет нескольких боксов, обоев,
-  переименования, поиска, drag-and-drop.
-- **GUI**: нет полноценного GUI детального просмотра, Pokédex-GUI, выбора
-  приёма в бою и интерактивных экранов; `/pokemon dex` текстовый, бой
-  автоматически выбирает первый доступный приём.
-- **Визуал**: нет resource pack, Display/Interaction-сущностей, legacy-tier,
-  выбора по ViaVersion; визуальный backend не реализован.
-- **Мир/Paper runtime**: нет проверки загрузки плагина на реальном Paper
-  1.21.11, клиентской проверки GUI, спавна сущностей в мире, NPC/riding,
-  блоков (PC, healing machine, pasture, TMMachine и т.д.).
-- **Внебоевые предметы**: нет полного исполнения JS-эффектов удерживаемых/
-  bag-предметов, ягод, TM, ископаемых, кулинарии.
-- **Часть условий/эволюций**: неинтерпретированные варианты требований
-  эволюции и условий спавна сохраняются как `Unknown`/`unhandledKeys`;
-  некоторые проверки мира (структуры, блоки, биомы) требуют Paper-адаптера.
-- **Импорт старых NBT/JSON/Mongo** и миграции старых данных не реализованы.
+- **Визуал**: нет resource pack, моделей/анимаций/криков, Display/
+  Interaction-сущностей, legacy-tier и выбора по ViaVersion; визуальный
+  backend не реализован.
+- **Мир/Paper runtime**: нет реального запуска плагина на Paper 1.21.11 в
+  CI, клиентской проверки GUI, NPC, riding, блоков (PC, healing machine,
+  pasture, TMMachine и т.д.).
+- **Внебоевые предметы**: нет полного исполнения ягод, TM, ископаемых,
+  кулинарии, апокорнов/крафта и многих интерактивных предметов; команда
+  `/cobblemon useitem` покрывает только эволюционные предметы.
+- **Спавн/эволюция**: структуры и часть условий спавна/эволюции не
+  интерпретируются (`structureMatches = false`, спавн-выборка только
+  surface/submerged, без пещерного Y); часть нестандартных свойств
+  (например, `cocoon_species` у Wurmple) не моделируется; Gholdengo coins
+  задаются через `/cobblemon feature`, без игрового сбора монет.
+- **NPC/торговля/разведение/рыбалка**: отсутствуют.
+- **PC GUI**: нет поиска, drag-and-drop и окна детального просмотра;
+  обои сохраняются как имя, без визуального рендера.
+- **Бои**: GUI/команды ориентированы на singles; doubles-формат движка
+  есть, но GUI не проверялся; часть гиммиков/статусов вне Showdown не
+  моделируется.
+- **Импорт старых NBT/JSON/Mongo** и миграции старых данных Cobblemon не
+  реализованы.
 - **Лицензионный аудит Showdown-бандла** и GraalJS перед распространением
   за пределами CI не завершён; см. `THIRD_PARTY_NOTICES.md`.
-- **Paper runtime smoke test** в CI не добавлен; текущий CI проверяет сборку,
-  тесты и Shadow JAR, но не запускает Paper-сервер.
+- **Приватность**: репозиторий всё ещё публичный; перевод в Private и
+  проверка приватности не выполнены.
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (предыдущее подтверждённое
-      состояние; текущие изменения требуют нового подтверждения).
-- [x] Обязательные написанные тесты выполняются и проходят (предыдущее
-      подтверждённое состояние; новые тесты требуют подтверждения).
-- [x] Shadow JAR собирается и проверяется в CI (предыдущее состояние).
-- [ ] Полный Showdown-runtime, capture/evolution/Pokédex/spawn/plugin
-      подтверждены зелёным CI текущего дерева.
-- [ ] PC-боксы и полные GUI реализованы.
+- [x] Модули компилируются в реальном CI (run `50046557985`, коммит
+      `fe1458f`).
+- [x] Обязательные написанные тесты выполняются и проходят (71 тест).
+- [x] CI успешно завершён (run `50046557985`).
+- [x] Shadow JAR собирается и проверяется в CI.
+- [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
+- [x] Реальные Showdown-бои в GraalJS подтверждены тестами CI.
+- [x] Party/PC GUI с 30×30 боксами, боевой GUI и Pokédex GUI реализованы.
+- [x] MySQL-хранилище Party/PC/Pokédex/PC-боксов подтверждено тестами.
 - [ ] Реальный запуск на Paper 1.21.11 и игровом клиенте проверен.
 - [ ] Визуальный/resource-pack слой реализован и проверен.
+- [ ] Реализованы оставшиеся внебоевые/мировые механики (NPC, riding,
+      крафт/предметы, торговля, разведение, рыбалка).
 - [ ] Лицензионный аудит и финальная приватность репозитория выполнены.
 
-**Вывод:** это рабочий серверный порт с движком, Showdown-интеграцией,
-захватом, эволюцией, Pokédex, спавном, MySQL и командами, но он **не
+**Вывод:** это рабочий серверный порт с движком, настоящими Showdown-боями,
+захватом, эволюцией, Pokédex, спавном, MySQL, GUI и командами, но он **не
 завершён** как полноценный автономный Cobblemon Paper Port.

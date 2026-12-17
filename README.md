@@ -12,34 +12,41 @@ features.
   dex entries, spawn pools, spawn presets, Cobblemon tags, and Showdown
   `showdown.zip` / `showdown.json`.
 - **Stats and Pokémon model** — original stat, IV/EV, nature and experience
-  formulas; species/form/ability/moves/evolution progress/defeated snapshots;
-  canonical JSON payload codec.
+  formulas; species/form/ability/moves/evolution progress/defeated snapshots
+  and numeric species features; canonical JSON payload codec.
 - **Showdown data and battles** — moves, abilities, held items and the type
-  chart are loaded from the real Showdown bundle in GraalJS. Wild battles,
-  capture during battle, fleeing, forfeiting, battle rewards (experience, EV
-  yields and evolution progress) use Showdown's protocol.
+  chart are loaded from the real Showdown bundle in GraalJS. Real Showdown
+  wild battles, capture during battle, fleeing and forfeiting run through a
+  synchronous `BattleStream` bridge (no Node event loop is required); battle
+  rewards (experience, EV yields and evolution progress) use Showdown's
+  protocol. CI runs real Showdown battles in GraalJS.
 - **Capture** — the Cobblemon/Gen 9 capture formula with ball condition
   multipliers, status/level/difficulty modifiers, critical capture, and the
   Pokédex seen/caught rules.
 - **Evolution** — the original evolution JSON requirements (level, friendship,
   items, held items, time, weather, moon phase, biome, structure, moves,
-  abilities, stats, trade, advancements, progress counters, negate/any/chance)
-  and their application with time-of-day/weather contexts supplied by the
-  adapter.
+  move types, abilities, stats, trade, advancements, progress counters,
+  negate/any/chance, `property_range`, `attack_defence_ratio`) and their
+  application with time-of-day/weather contexts supplied by the adapter.
 - **Pokédex** — original dex and dex-entry loading, aggregate dex resolution
   (`national`), multi-form unlock rules, monotonic seen/caught progress, and
   persistence with the player aggregate.
 - **Spawning** — original spawn-pool world details, presets, weight
-  multipliers, bucket weights and spawn selector.
-- **Storage** — MySQL 8/HikariCP persistence of party, PC and Pokédex with
+  multipliers, bucket weights, spawn selector, and Paper wild marker entities
+  that can be right-clicked to battle or capture.
+- **Storage** — MySQL 8/HikariCP persistence of party, PC, PC box
+  configuration and Pokédex (`player_pokedex`, `player_data`) with
   revision-checked transactions; Testcontainers integration tests.
 - **Paper plugin** — async startup of Showdown/data/MySQL, Paper scheduling of
   Showdown battles, session load/save on join/quit/shutdown, Party/PC
-  server-side storage GUI, and commands listed below.
+  storage GUI with 30 boxes of 30 slots, battle GUI, Pokédex GUI, wild
+  spawner, and commands listed below.
 
 ## Commands
 
-- `/pokemon` (`/party`) — open the Party storage GUI; `/pc` opens the PC GUI.
+- `/pokemon` (`/party`) — open the Party/PC storage GUI (30 PC boxes of 30
+  slots, box navigation, rename/wallpaper info, selection/move/swap,
+  shift-click between Party/PC, summary/heal/evolve); `/pc` opens the PC GUI.
 - `/pokemon list`, `/pokemon info party|pc <slot>` — list or inspect Pokémon.
 - `/pokemon heal [slot]` — heal the party (or one slot), restoring HP, PP and
   status.
@@ -54,6 +61,12 @@ features.
   level-appropriate moveset.
 - `/pokemon reload` — reload configuration (database settings require a
   restart).
+- `/battle` — open the battle GUI; `/battle move|switch|catch|forfeit|flee|status`
+  choose actions (the GUI also chooses moves/switch/catch).
+- `/pokedex` — open the Pokédex GUI; `/pokedex list` shows progress.
+- `/cobblemon` — manage abilities, moves, held items, numeric features,
+  evolutions/item use, healing, renaming, trades, battles, ball/item giving
+  and PC box names/wallpapers.
 
 ## Modules
 
@@ -115,16 +128,22 @@ verifies the resulting Shadow JAR (relocations, original data resources,
 Showdown archive, no Fabric/Forge/NeoForge classes, no server-provided
 Paper/SLF4J classes). CI does not upload artifacts or create releases.
 
+Latest green run (71 tests): https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50046557985
+
 ## Known remaining work
 
 - Visual tier/resource packs for vanilla clients; no client mod is included.
-- PC boxes beyond the current single 30-slot PC, full Pokédex/detail GUIs and
-  interactive battle choice GUI (the battle command currently auto-chooses
-  moves on the next tick).
 - Paper 1.21.11 runtime smoke test in CI and real in-game verification.
-- Block/NPC/riding/cooking/fossil mechanics and full out-of-battle item effects.
+- Block/NPC/riding/cooking/fossil/berry/TM mechanics and full out-of-battle
+  item effects.
 - Some evolution and spawn condition variants that are not interpreted yet are
-  reported by the loaders instead of being silently guessed.
+  reported by the loaders instead of being silently guessed (structures,
+  cave spawn Y, custom properties such as Wurmple's `cocoon_species`).
+- PC GUI search/drag-and-drop and a detailed Pokémon summary screen; box
+  wallpapers are stored by name without a visual renderer.
+- Showdown doubles GUI coverage; NPCs, trading UI, breeding and fishing.
+- Legacy NBT/JSON/Mongo import and Showdown bundle license audit before
+  redistribution outside the CI verification build.
 
 ## Licensing
 
