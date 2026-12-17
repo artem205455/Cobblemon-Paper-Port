@@ -12,7 +12,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.util.concurrent.ConcurrentHashMap
 
-/** The original dex definitions (`dexes/*.json`) and dex entries (`dex_entries/**`). */
+/** The original dex definitions (`dexes`) and dex entries (`dex_entries`). */
 class PokedexRegistry private constructor(
     private val dexes: Map<Identifier, PokedexDefinition>,
     private val entriesBySpecies: Map<Identifier, List<DexEntry>>,

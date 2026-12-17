@@ -527,7 +527,7 @@ class PokemonBattle internal constructor(
         val args = fields.drop(2).map { it.trim() }
         when (id) {
             "", "t:", "player", "teamsize", "gametype", "gen", "tier", "rated",
-            "clearpoke", "poke", "teampreview", "start", "rule", "upkeep", "-anim") -> Unit
+            "clearpoke", "poke", "teampreview", "start", "rule", "upkeep", "-anim" -> Unit
             "turn" -> {
                 val newTurn = args.firstOrNull()?.toIntOrNull() ?: return
                 turn = newTurn
