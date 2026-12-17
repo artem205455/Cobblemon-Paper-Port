@@ -14,6 +14,7 @@ import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.evolution.Evolution
 import com.cobblemon.paper.engine.evolution.PreEvolution
 import com.cobblemon.paper.engine.experience.ExperienceGroup
+import com.cobblemon.paper.engine.loot.DropTable
 import com.cobblemon.paper.engine.stats.Stat
 
 class Species(
@@ -45,6 +46,7 @@ class Species(
     /** Species-level evolutions inherited by forms that do not override them. */
     val evolutions: List<Evolution> = emptyList(),
     val preEvolution: PreEvolution? = null,
+    val drops: DropTable = DropTable.EMPTY,
 ) {
     /**
      * Mirrors the original Species.initialize: when a species declares forms,

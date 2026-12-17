@@ -331,6 +331,10 @@ class GameService private constructor(
             handleWildAfterBattle(battle, result)
         }
 
+        if (result.outcome == BattleOutcome.VICTORY) {
+            giveWildDrops(battle, result)
+        }
+
         checkEvolutionsAfterBattle(battle, result)
 
         for (actor in battle.actors) {
@@ -341,6 +345,40 @@ class GameService private constructor(
             }
         }
         levelSnapshots.remove(battle.battleId)
+    }
+
+    private fun giveWildDrops(battle: PokemonBattle, result: BattleResult) {
+        val wildActor = battle.actors.firstOrNull {
+            it.type == com.cobblemon.paper.engine.battles.ActorType.WILD
+        } ?: return
+        if (wildActor.pokemonList.none { it.health <= 0 }) return
+        val drops = wildActor.pokemonList.flatMap { battlePokemon ->
+            battlePokemon.pokemon.form.drops.roll(battle.random)
+        }
+        if (drops.isEmpty()) return
+        val player = result.winners.firstOrNull {
+            it.type == com.cobblemon.paper.engine.battles.ActorType.PLAYER
+        }?.playerId?.let(Bukkit::getPlayer) ?: return
+        for ((item, quantity) in drops) {
+            var remaining = quantity
+            while (remaining > 0) {
+                val count = remaining.coerceAtMost(64)
+                val stack = DropItems.create(plugin, item.path, count) ?: break
+                val leftovers = player.inventory.addItem(stack)
+                for (leftover in leftovers.values) {
+                    player.world.dropItemNaturally(player.location, leftover)
+                }
+                remaining -= count
+            }
+        }
+        val totals = drops.groupBy({ it.first.path }, { it.second })
+            .mapValues { (_, values) -> values.sum() }
+        player.sendMessage(
+            Component.text(
+                "Drops: " + totals.entries.joinToString(", ") { "${it.key} x${it.value}" },
+                NamedTextColor.GRAY,
+            )
+        )
     }
 
     private fun handleWildAfterBattle(battle: PokemonBattle, result: BattleResult) {

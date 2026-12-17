@@ -13,6 +13,8 @@ package com.cobblemon.paper.engine.data
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.evolution.EvolutionJsonParser
 import com.cobblemon.paper.engine.experience.ExperienceGroup
+import com.cobblemon.paper.engine.loot.DropEntry
+import com.cobblemon.paper.engine.loot.DropTable
 import com.cobblemon.paper.engine.pokemon.FormData
 import com.cobblemon.paper.engine.pokemon.Hitbox
 import com.cobblemon.paper.engine.pokemon.Learnset
@@ -57,6 +59,7 @@ object SpeciesJsonParser {
             aspects = json.stringArray("aspects").toSet(),
             evolutions = EvolutionJsonParser.parseEvolutions(json.get("evolutions")) ?: emptyList(),
             preEvolution = json.string("preEvolution")?.let(EvolutionJsonParser::parsePreEvolution),
+            drops = parseDrops(json.obj("drops")) ?: DropTable.EMPTY,
         )
 
         val formsJson = json.array("forms")
@@ -92,6 +95,7 @@ object SpeciesJsonParser {
             evolutions = EvolutionJsonParser.parseEvolutions(json.get("evolutions")),
             preEvolution = json.string("preEvolution")?.let(EvolutionJsonParser::parsePreEvolution),
             battleOnly = json.bool("battleOnly"),
+            drops = parseDrops(json.obj("drops")),
         )
         return FormData(json.string("name") ?: "Normal", species, override)
     }
@@ -130,6 +134,25 @@ object SpeciesJsonParser {
         )
     }
 
+    private fun parseDrops(json: JsonObject?): DropTable? {
+        if (json == null) return null
+        val amount = json.int("amount") ?: 0
+        val entries = json.array("entries").mapNotNull { entry ->
+            val item = entry.string("item")?.let { Identifier.tryParse(it) } ?: return@mapNotNull null
+            val percentage = entry.double("percentage") ?: 100.0
+            val quantityRange = entry.obj("quantityRange")?.let { range ->
+                val min = range.int("min") ?: 1
+                val max = range.int("max") ?: min
+                min..max
+            }
+            val quantity = quantityRange
+                ?: entry.int("quantity")?.let { it..it }
+                ?: 1..1
+            DropEntry(item = item, percentage = percentage, quantity = quantity)
+        }
+        return DropTable(amount = amount, entries = entries)
+    }
+
     private fun parseIdentifier(value: String): Identifier =
         Identifier.parse(value, Identifier.COBBLEMON_NAMESPACE)
 
@@ -149,6 +172,9 @@ object SpeciesJsonParser {
 
     private fun JsonObject.float(name: String): Float? =
         get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asFloat
+
+    private fun JsonObject.double(name: String): Double? =
+        get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asDouble
 
     private fun JsonObject.bool(name: String): Boolean? =
         get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean

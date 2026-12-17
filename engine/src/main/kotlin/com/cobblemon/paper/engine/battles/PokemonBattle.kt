@@ -37,7 +37,7 @@ class PokemonBattle internal constructor(
     private val service: ShowdownService,
     private val listener: BattleListener,
     private val captureResolver: CaptureResolver?,
-    private val random: Random,
+    val random: Random,
 ) {
     val side1 = BattleSide(side1Actors)
     val side2 = BattleSide(side2Actors)
