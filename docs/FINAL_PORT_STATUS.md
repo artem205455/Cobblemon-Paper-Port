@@ -1,296 +1,253 @@
 # FINAL_PORT_STATUS — Cobblemon Paper Port
 
-Дата: 2026-12-16
+Дата: 2026-12-17
 
-## 0. Итоговый статус
+## 0. Итог
 
-**Фундамент порта реализован в исходниках, но реальная сборка и тесты не выполнялись.**
-В этой среде нет shell, JDK 21 и Docker, а Revyl MCP не предоставляет терминал,
-workspace или запуск Gradle. Поэтому:
+**СТАТУС: НЕ ЗАВЕРШЕНО.**
 
-- `./gradlew clean build` не запускался;
-- компиляция Kotlin не подтверждена;
-- unit-тесты не запускались;
-- MySQL/Testcontainers-тесты не запускались;
-- JAR не собран;
-- новых игровых систем (GUI, Pokédex, бой, спавн, эволюции) не начиналось.
+Фундамент, Party/PC GUI (серверная часть), MySQL-хранилище и CI доведены до
+реальной сборки и успешных тестов. Однако это ещё **не полный автономный порт
+Cobblemon**: способности, приёмы, предметы, спавн/экосистема, захват, Pokédex,
+эволюция, полноценные бои Showdown, PC-боксы и часть Paper-runtime проверок
+остаются нереализованными. Поэтому условия завершения из задания пока не
+выполнены, и работа не заявляется как завершённая.
 
-Всё ниже — состояние исходников и статической проверки, а не подтверждённый результат запуска.
+- GitHub-репозиторий: https://github.com/artem205455/Cobblemon-Paper-Port
+- Видимость: репозиторий был публичным для временной проверки CI; перевод в
+  Private выполняется отдельно после подтверждения sudo-режима GitHub.
+- CI: **успешно**, запуск
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50004757185
+  (коммит `c11e3b3c5a48cb63cbfdf16ee979d1aa4d2d30ff`).
+- Итоговый JAR в CI:
+  `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar` (собран и проверен в CI,
+  но не загружен как artifact и не опубликован).
+- Обязательные проверки CI: 31 тест (engine 18, storage-mysql 9, plugin 4),
+  все прошли; 0 failed/errors/skipped; Shadow JAR проверен.
 
-## 1. Что реально реализовано (в исходниках)
+## 1. Что уже реализовано и проверено CI
 
-### Gradle-каркас
+### Gradle и сборка
 
-- `settings.gradle.kts`: модули `engine`, `storage-mysql`, `plugin`.
-- Корневой `build.gradle.kts`: Kotlin JVM 2.2.20, Shadow 9.2.2, JVM target 21, JUnit Platform.
-- `gradle/libs.versions.toml`: Paper API `1.21.11-R0.1-SNAPSHOT`, Gson `2.13.2`,
-  HikariCP `6.3.3`, MySQL Connector/J `9.2.0`, JUnit `5.11.4`,
-  Testcontainers `1.21.3`, SLF4J `2.0.17`.
-- Gradle Wrapper `8.14.3` (`gradlew`, `gradlew.bat`, `gradle-wrapper.jar`).
-- `engine` копирует оригинальные `data/cobblemon/species` из
-  `../cobblemon-main` во время сборки и генерирует
-  `META-INF/cobblemon/paper/species-files.txt`; исходники `cobblemon-main`
-  не изменялись.
-- `plugin` собирает shadow JAR с переносом Gson, HikariCP и MySQL Connector/J
-  и исключением SLF4J.
+- Многомодульный Gradle: `engine`, `storage-mysql`, `plugin`.
+- Kotlin JVM `2.2.20`, JVM target 21, Gradle Wrapper `8.14.3`, Shadow
+  `9.2.2`, Java 21.
+- `gradle/libs.versions.toml`: Paper API `1.21.11-R0.1-SNAPSHOT`, Gson
+  `2.13.2`, HikariCP `6.3.3`, MySQL Connector/J `9.2.0`, JUnit `5.11.4`,
+  JUnit Platform Launcher `1.11.4`, Testcontainers `1.21.4`, SLF4J `2.0.17`.
+- `./gradlew clean build` реально выполнен в GitHub Actions: все модули
+  скомпилированы, unit/интеграционные тесты прошли, Shadow JAR собран.
+- В `plugin/build.gradle.kts` Shadow JAR: Gson/Hikari/MySQL перенесены,
+  SLF4J исключён (предоставляется Paper-сервером), `mergeServiceFiles()`.
+- Species JSON не хранятся в репозитории; CI получает их из
+  `https://gitlab.com/cable-mc/cobblemon.git` на закреплённом коммите
+  `5aba9a9c58f657037e336151589ef5fed2e11421` (1025 файлов).
 
 ### `engine`
 
-- `Identifier` — namespace/path идентификаторы с парсингом и `tryParse`.
-- `Stat`, `Stats` — все статы, Showdown ID, identifier path, `defence`/`defense`,
-  `special_defence`/`special_defense`; `PERMANENT`/`BATTLE_ONLY`.
-- `PokemonStats`, `IVs`, `EVs` — значения, диапазоны, сумма EV 510, `add`,
+- `Identifier` — namespace/path, parse/tryParse.
+- `Stats`, `Stat` — все статы, Showdown ID, identifier path,
+  `defence`/`defense`, `special_defence`/`special_defense`, `PERMANENT`,
+  `BATTLE_ONLY`.
+- `PokemonStats`, `IVs`, `EVs` — значения, диапазоны, сумма EV 510,
   hyper-training, `copy`.
-- `Nature`, `Natures` — все 25 природ.
+- `Nature`, `Natures` — все 25 природ, поиск по identifier/строке, случайная
+  природа.
 - `StatProvider`, `CobblemonStatProvider` — формулы HP и остальных статов,
   Shedinja HP = 1, создание IV/EV.
 - `ExperienceGroup`, `CachedLevelThresholds`, `ExperienceCalculator` — шесть
   кривых опыта и формула получения опыта.
-- `Species`, `FormData`, `Pokemon`, `PokemonFactory` — серверная модель
-  Pokémon, формы, fallback-правила, производные статы, лечение, уровень/опыт.
-- `SpeciesJsonParser` — чтение оригинального JSON-формата видов и форм.
-- `SpeciesRegistry` — загрузка индекса и всех видов с classpath.
-- `PokemonJsonCodec` — канонический JSON v1: encode/decode всех полей текущей
-  модели, проверки диапазонов, версии payload, колонок `StoredPokemon`, Party/PC.
-- `StorageModels`, `PlayerStores`, `PokemonStoreRepository`,
-  `StorageExceptions` — снимки, инварианты слотов, ревизии, интерфейс хранилища.
+- `Species`, `FormData`, `Pokemon`, `PokemonFactory` — виды, формы,
+  fallback-правила, производные статы, лечение, уровень/опыт, природы, IV/EV,
+  moves, original trainer, ball, alpha, scale.
+- `SpeciesJsonParser`, `SpeciesRegistry` — загрузка оригинального JSON всех
+  1025 видов и форм; стандартная форма, baseStats, evYield и fallback.
+- `PokemonJsonCodec` — собственный канонический JSON v1: encode/decode всех
+  полей текущей модели, проверки диапазонов, `payloadVersion`, `StoredPokemon`
+  и Party/PC.
+- `StorageModels`, `PlayerStores` — снимки, инварианты слотов, одна копия
+  Pokémon в одном месте, уникальные UUID, ревизии.
 
 ### `storage-mysql`
 
-- `MysqlConfig` — валидация host/port/database/pool/timeout/ioThreads.
-- `Uuids` — преобразование UUID в/из `BINARY(16)`.
-- `SchemaMigrations` — таблицы `players`, `pokemon`, `stores`, `store_slots`,
-  `schema_migrations`; уникальный индекс `store_slots.pokemon_uuid`;
-  проверка существования индекса при повторе миграции 2.
+- `MysqlConfig` — валидация host/port/database/username/pool/timeout/ioThreads.
+- `Uuids` — UUID ↔ `BINARY(16)`.
+- `SchemaMigrations` — `players`, `pokemon`, `stores`, `store_slots`,
+  `schema_migrations`; уникальный индекс `store_slots.pokemon_uuid`; повтор
+  миграции 2 проверяется через `information_schema.statistics`.
 - `MysqlPokemonStoreRepository`:
-  - HikariCP + отдельный executor;
-  - `load` — транзакционное чтение Party/PC и слотов;
-  - `save` — одна транзакция на Party+PC, `SELECT ... FOR UPDATE` в
-    детерминированном порядке, проверка revision, upsert `pokemon`,
-    перезапись `store_slots`, удаление осиротевших `pokemon`,
-    вставка/обновление `stores` с revision + 1;
-  - `StorageConflictException` при устаревшем revision;
-  - запись `players.name` без затирания пустым именем;
-  - классификация SQL-ошибок, включая batch-нарушения целостности;
+  - HikariCP, отдельный executor, `load`/`save` не блокируют main thread;
+  - `load` в транзакции читает Party/PC и слоты;
+  - `save` одной транзакцией: `SELECT ... FOR UPDATE` в детерминированном
+    порядке, проверка revision, upsert `pokemon`, замена `store_slots`,
+    удаление осиротевших `pokemon`, revision store + 1;
+  - `StorageConflictException`, `StorageException`,
+    `StorageUnavailableException`;
+  - запись `players.name`, `allowPublicKeyRetrieval`, `useSSL=false`;
   - `close()` с ограниченным ожиданием executor и закрытием Hikari.
 
 ### `plugin`
 
-- `CobblemonPaperPlugin`: `onEnable`/`onDisable`, загрузка конфигурации,
-  асинхронная загрузка видов и открытие MySQL, установка движка на main thread,
-  периодические сохранения, финальные сохранения при выключении.
-- `PluginConfig`: чтение `config.yml`, env-overrides `COBBLEMON_DB_*`,
-  валидация `saveIntervalSeconds`.
-- `PlayerConnectionListener`: join/quit → `PlayerSessionService`.
-- `PlayerSession`, `PlayerSessionService`: загрузка, кэш, dirty-флаги,
-  очередь сохранений, rebase revision, ожидание quit-save при реконнекте,
-  bounded shutdown, обработка ошибок загрузки/сохранения.
-- Команды Brigadier: `/pokemon`, `/pokemon list`, `/pokemon info party <slot>`,
-  `/pokemon info pc <slot>`, `/pokemon give <player> <species> [level]`,
-  `/pokemon reload`, `/pc [slot]`; permission nodes в `plugin.yml`.
-- `plugin.yml` (`name: Cobblemon`, main class, softdepend, permissions) и
-  `config.yml` с зарезервированными секциями следующих этапов.
+- `CobblemonPaperPlugin`: загрузка конфигурации, асинхронная загрузка видов
+  и открытие MySQL, установка движка на main thread, периодические сохранения,
+  финальные сохранения, корректное закрытие при disable, защита от гонок.
+- `PluginConfig`: чтение `plugins/Cobblemon/config.yml`, env-переопределения
+  `COBBLEMON_DB_*`, валидация интервала сохранений.
+- `PlayerConnectionListener`, `PlayerSession`, `PlayerSessionService`:
+  join/quit, ожидание pending quit-save при реконнекте, dirty/mutationVersion,
+  in-flight сохранения, rebase revision, shutdown с ограниченным ожиданием,
+  обработка load/save ошибок без падения сервера.
+- Команды Brigadier: `/pokemon` (GUI Party), `/pokemon list`,
+  `/pokemon info party|pc <slot>`, `/pokemon give <player> <species> [level]`,
+  `/pokemon reload`, `/pc [slot]` (GUI PC); permission nodes в `plugin.yml`.
+- **Party/PC GUI**: серверные инвентари Paper для Party и PC:
+  - `/pokemon` и `/pc` открывают GUI (для игрока; для консоли — текстовый вывод);
+  - отображение Pokémon: имя, форма, тип, природа, пол, shiny/alpha, IV/EV,
+    приёмы;
+  - клик по Pokémon выбирает его; клик по пустому слоту перемещает; клик по
+    занятому слоту меняет местами; повторный клик снимает выбор;
+  - shift-click перемещает в первый свободный слот другого стора;
+  - изменения помечают сессию dirty и запускают сохранение;
+  - `PlayerSession.move` и `moveToFirstFree` проверяют границы и инварианты;
+  - GUI-события `InventoryClickEvent`, `InventoryDragEvent`,
+    `InventoryCloseEvent` обрабатываются в `PokemonGuiListener`.
+- Тесты: `PlayerSessionTest` (4) проверяет place/move/swap/перемещение между
+  сторами/некорректные операции.
 
-### Тесты и документация
+### CI
 
-- `engine`: `StatsTest`, `PokemonJsonCodecTest`, `PlayerStoresTest`.
-- `storage-mysql`: `MysqlPokemonStoreRepositoryTest`.
-- Документы: `ARCHITECTURE.md`, `MIGRATION_PLAN.md`, `DEPENDENCY_MAP.md`,
-  `RESOURCE_MAP.md`, `REMOVAL_PLAN.md`, `TECHNICAL_REPORT.md`,
-  `FOUNDATION_AUDIT.md`, `BUILD_TEST_REPORT.md`, этот файл.
+- `.github/workflows/ci.yml`: Ubuntu, JDK 21, Gradle Wrapper, получение
+  Cobblemon species JSON, `clean build`, проверка JUnit XML, проверка Shadow
+  JAR, проверка отсутствия секретов.
+- `scripts/verify-test-results.py` требует реального выполнения всех
+  обязательных тестов и отсутствия failed/errors/skipped.
+- `scripts/verify-jar.sh` проверяет наличие всех 1025 видов, relocated
+  зависимости, service-файл MySQL, версию `plugin.yml`, отсутствие
+  Fabric/Forge/NeoForge/Bukkit/Paper/SLF4J в JAR.
+- CI не использует `upload-artifact`, GitHub Releases, Packages и не публикует
+  JAR.
 
-## 2. Что осталось нереализованным
+## 2. Что реализовано частично
 
-- Party/PC GUI и инвентарные интерфейсы; клики, защита от дюпа/потери данных.
-- Pokédex, команда `/pokedex`, загрузка `dexes` и таблица `player_pokedex`.
-- Боевая система, Showdown, способности, moveSet/боевые PP, статусы с таймерами.
-- Спавн, захват, эволюции, разведение, торговля, обучение/яйца.
-- Визуальные тиры, resource pack, ViaVersion-совместимость, конфиг-секции
-  `spawner`, `battle.showdown`, `visual`, `resourcePack`, `compatibility`
-  пока только зарезервированы.
-- Полная модель оригинала: `ability`, `moveSet`/`benchedMoves`, `teraType`,
-  `dmaxLevel`, `gmaxFactor`, `tradeable`, marks/aspects, cosmeticItem,
-  `heldItemVisible`, fullness, rideStamina, persistentData, originalTrainerType,
-  таймеры статусов и т.д.
-- PC-боксы (30 × N), позиции/обои/имена боксов; сейчас один PC-стор на 30 слотов.
-- Таблицы `player_data`, `player_pokedex`, `player_tm_moves`, `battle_snapshots`
-  (есть только в плане архитектуры).
-- Импорт старых NBT/JSON Cobblemon; текущий формат — собственный JSON v1.
-- Повторное подключение к MySQL после ошибки на старте без рестарта сервера
-  (`/pokemon reload` перечитывает конфиг, но не открывает новое подключение).
-- Paper-интеграционные тесты и запуск на настоящем сервере Paper 1.21.11.
-- Unit-тесты для `plugin`-модуля (жизненный цикл, команды, permissions,
-  join/quit/autosave/shutdown) отсутствуют.
+- **Party/PC GUI**: есть серверные инвентари, выбор/перемещение/обмен и
+  shift-click между Party/PC. Пока нет PC-боксов (30×N), обоев, переименования,
+  поиска, окна подробностей Pokémon, редактирования приёмов/способности/
+  предметов, drag-and-drop и защиты от всех возможных дюпов GUI. GUI не
+  проверялся в реальном Paper-клиенте.
+- **Pokémon**: модель — подмножество оригинала. Нет `ability`, полноценного
+  `MoveSet`/benchedMoves, `teraType`, `dmaxLevel`, `gmaxFactor`, `tradeable`,
+  marks/markings, `cosmeticItem`, `heldItemVisible`, fullness, rideStamina,
+  статусов с таймерами и других полей оригинала.
+- **Хранилище**: PC — один стор на 30 слотов, без боксов; `players.name`
+  записывается, но нет `player_data`, `player_pokedex`, `player_tm_moves`,
+  `battle_snapshots`.
+- **Опыт**: формулы и кривые перенесены, но боевая выдача опыта, повышение
+  уровня с изучением приёмов и эволюцией не подключены.
+- **Формы**: загрузка форм, aspect-fallback и standardForm реализованы;
+  условные формы/фичи, `features`, `battleOnly`, `dynamaxBlocked`,
+  `requiredMove`/`requiredItem` не интерпретируются.
 
-## 3. Результат компиляции
+## 3. Что ещё не реализовано
 
-**Компиляция не выполнялась.** Нет подтверждённых compiler warnings, ошибок
-компиляции или успешного `compileKotlin`.
+- **Способности, приёмы и предметы**: нет полноценных реестров
+  `Abilities`, `Moves`, `Items`, их данных из Showdown, типов урона, категорий,
+  PP/приоритетов, эффектов, удержания предметов и способностей в модели.
+- **Спавн и экосистема**: нет `spawn_pool_world`, `spawn_rules`, habitat pools,
+  биомов, времени/погоды/блоков, весов спавна, NPC, спавн-байта и т.д.
+- **Захват покемонов**: нет мячей/броска, формулы catch rate, статусов,
+  анимаций, расхода мячей, регистрации caught/seen.
+- **Pokédex**: нет загрузки `dexes`/`dex_entries`, прогресса seen/caught,
+  GUI/dex command, dex additions, вариантов/форм, evolution display.
+- **Эволюция**: нет загрузки `evolutions`/`preEvolution`, требований
+  (level/item/trade/friendship/conditions), выполнения эволюции и событий.
+- **Бои Pokémon Showdown**: нет интеграции с Showdown (GraalJS/JS-раннер,
+  `showdown.zip`, протокол, выбор команд, очередь, исходы, смена Pokémon,
+  статусы, способности, приёмы, погода, терра/динамакс и т.д.).
+- **Paper-события и игровые механики**: нет реального запуска на Paper
+  1.21.11, проверки GUI в клиенте, команд/permissions в сервере, сохранения
+  при остановке сервера, мира, сущностей, спавна, захвата и боёв.
+- **Визуальные тиры, resource pack, ViaVersion-совместимость, конфиг-секции
+  `spawner`, `battle.showdown`, `visual`, `resourcePack`, `compatibility`**
+  зарезервированы, но не используются.
+- **Импорт старых NBT/JSON Cobblemon**; текущий формат — собственный JSON v1.
+- **Полноценная Paper-интеграционная проверка** (реальный сервер и клиент).
 
-Статически проверены и исправлены потенциальные проблемы:
+## 4. Результаты CI и тестов
 
-- `IVs.copy()` / `EVs.copy()` — устранён shadowing `apply`, из-за которого
-  копия теряла значения и hyper-training.
-- `SchemaMigrations` — миграция 2 теперь проверяет наличие индекса через
-  `information_schema.statistics` и переживает повтор после сбоя.
-- `MysqlPokemonStoreRepository` — batch-нарушения уникальности теперь
-  распознаются через `BatchUpdateException`/`nextException`/SQLState 23
-  и превращаются в `StorageException`, а не в `StorageUnavailableException`.
-- `PlayerStoresTest` — локальная переменная `pokemon` переименована в `member`,
-  чтобы не перекрывать helper `pokemon(index)` в initializer.
-- Hikari получил `driverClassName = "com.mysql.cj.jdbc.Driver"` (Shadow
-  переносит строку при relocation); `plugin` получил `compileOnly`
-  Hikari/MySQL/SLF4J для разрешения metadata `storage-mysql`.
-- JUnit Platform Launcher закреплён на `1.11.4`; `plugin` получил test-dependencies
-  для JUnit, чтобы общий `useJUnitPlatform()` не зависел от транзитивного BOM.
-- `reloadRuntimeConfig()` теперь перехватывает не только `ConfigException`,
-  но и `RuntimeException` при перезагрузке конфигурации.
-- `onJoin` больше не удаляет pending quit-save до его завершения: повторный
-  реконнект с последующим выходом ждёт сохранение, и `shutdown` видит его.
-- `onDisable` перехватывает ошибку `sessionService.shutdown()`, а shutdown
-  продолжает финальные сохранения, если сериализация одной сессии упала.
-- Устранена возможная гонка двойного закрытия repository при `onDisable`
-  во время асинхронного открытия хранилища.
-- Ранее (аудит фундамента): `Stats.fromKey("defence")`, сигнатура
-  `Commands.register` для Paper 1.21.11, версия Paper API, `standardForm`
-  в `Species.forms`, volatile `acceptingTasks`, уникальный ключ слота,
-  запись `players.name`, логирование ошибки quit-save, порядок поиска
-  `Natures`, безопасная регистрация команд.
+Успешный запуск:
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50004757185
 
-Это статическая проверка, а не подтверждение компилятора.
+| Проверка | Результат |
+|---|---|
+| `bash ./gradlew clean build` в CI | **PASSED** |
+| Компиляция `engine` | **PASSED** |
+| Компиляция `storage-mysql` | **PASSED** |
+| Компиляция `plugin` | **PASSED** |
+| Unit-тесты `engine` | **18 passed** |
+| MySQL Testcontainers-тесты `storage-mysql` | **9 passed** (MySQL 8.4) |
+| Тесты `plugin` | **4 passed** |
+| Всего тестов | **31 passed, 0 failed, 0 skipped** |
+| Shadow JAR | **PASSED** |
+| Проверка JAR | **PASSED**, 1025 species JSON |
 
-Ожидаемый путь JAR после успешной сборки:
-`plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`.
-**Сейчас JAR не собран и не подтверждён.**
+Подробный отчёт: `docs/BUILD_TEST_REPORT.md`.
 
-### Команды для локальной проверки
+## 5. Исправленные ошибки
 
-```bash
-cd cobblemon-paper
-java -version                    # нужен JDK 21
-./gradlew --version
-./gradlew clean build            # нужны JDK 21 и Docker для Testcontainers
-```
+- `Stats.fromKey("defence")` — раньше DEFENCE загружался как 1 у всех 1025
+  видов; исправлено.
+- Paper `Commands.register` — исправлена сигнатура под 1.21.11.
+- Paper API — закреплена версия `1.21.11-R0.1-SNAPSHOT`.
+- `Species.forms` — стандартная форма добавляется первой.
+- `acceptingTasks` — volatile вместо чтения `JavaPlugin.isEnabled`.
+- Уникальный ключ `store_slots.pokemon_uuid` — один Pokémon в одном слоте.
+- `players.name` — записывается при сохранении.
+- Ошибка quit-сохранения — логируется даже после реконнекта.
+- `Natures.getNature(String)` — порядок поиска как в оригинале.
+- Регистрация команд — ошибка конфликта не ломает `onEnable`.
+- `ExperienceGroup.pow` — исправлена видимость (private member extension не
+  был виден в enum-entry телах).
+- `Stats.byKey` — `buildMap` перекрывал enum `entries`; исправлено.
+- `Pokemon` — устранён JVM clash `experience`/`setExperience`.
+- `StoredStore` — добавлен `get(slot)`.
+- MySQL upsert — устранена неоднозначность `revision` с row alias.
+- Testcontainers — обновлён до `1.21.4`; добавлена диагностика Docker.
+- Hikari JDBC URL — `useSSL=false&allowPublicKeyRetrieval=true` для MySQL 8.4.
+- `IVs.copy`/`EVs.copy` — исправлена потеря значений.
+- Миграция 2 — проверка существования индекса для повторного запуска.
+- Batch-нарушения целостности — классифицируются как `StorageException`.
+- Pending quit-save и shutdown — исправлены гонки жизненного цикла.
+- JUnit Platform Launcher — закреплён `1.11.4`.
 
-Если Docker пока нет, можно отдельно проверить компиляцию и unit-тесты:
+## 6. Лицензии и приватность
 
-```bash
-./gradlew :engine:test
-./gradlew :plugin:compileKotlin
-./gradlew :storage-mysql:test     # только при запущенном Docker
-```
+- Исходники порта, перенесённые из Cobblemon с MPL-заголовками, остаются под
+  MPL-2.0 (`LICENSE-MPL-2.0.txt`, `THIRD_PARTY_NOTICES.md`).
+- Оригинальные компоненты порта (без MPL-заголовков) — проприетарная лицензия
+  All Rights Reserved (`LICENSE`).
+- Модели, текстуры, звуки, языки и прочие ассеты Cobblemon в репозиторий не
+  включены; их отдельные лицензии не нарушаются.
+- Species JSON не публикуются в репозитории, а загружаются CI из публичного
+  GitLab Cobblemon на закреплённом коммите только для сборки/проверки; CI не
+  загружает и не публикует JAR.
+- Проверено отсутствие паролей, токенов, ключей и сертификатов в репозитории.
+- Репозиторий был публичным на время CI-проверки. Для перевода в Private
+  требуется sudo-подтверждение GitHub; после подтверждения приватность нужно
+  проверить фактически.
 
-Но полный `build` без Docker не сможет выполнить
-`storage-mysql:test`; это не считается полноценной проверкой.
+## 7. Условия завершения
 
-После запуска `./gradlew clean build` проверить JAR:
+- [x] Модули компилируются в реальном CI.
+- [x] Обязательные написанные тесты реально выполняются и проходят.
+- [x] CI успешно завершён.
+- [x] Shadow JAR собирается и проверяется в CI.
+- [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
+- [ ] Реализованы все запланированные игровые системы (способности, приёмы,
+      предметы, спавн, захват, Pokédex, эволюция, Showdown-бои, полный GUI).
+- [ ] Нет незавершённых обязательных функций/заглушек.
+- [ ] Проверена реальная работа на Paper 1.21.11 и в игровом клиенте.
+- [ ] Репозиторий переведён в Private и приватность проверена.
 
-```bash
-ls -l plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar
-```
-
-## 4. Результаты unit-тестов
-
-**Не выполнялись.** Подтверждённых passed/failed нет.
-
-| Файл | Тестовых методов | Статус |
-|---|---:|---|
-| `engine/.../stats/StatsTest.kt` | 3 | Не запускались |
-| `engine/.../data/PokemonJsonCodecTest.kt` | 8 | Не запускались |
-| `engine/.../storage/PlayerStoresTest.kt` | 7 | Не запускались |
-| `storage-mysql/.../MysqlPokemonStoreRepositoryTest.kt` | 9 | Не запускались |
-
-Итого: **27 тестовых методов** (18 в `engine`, 9 в `storage-mysql`),
-из них 0 подтверждённо пройдено и 0 подтверждённо упало, потому что запуск
-не выполнялся. В `plugin` unit-тестов нет.
-
-Что покрывают тесты (по исходникам):
-
-- `StatsTest`: все статы, showdown/identifier/namespaced/legacy-ключи,
-  `defence`/`defense`, `special_defence`/`special_defense`, копирование IV/EV.
-- `PokemonJsonCodecTest`: загрузка всех 1025 видов и форм, проверка baseStats
-  и standardForm, точные данные Pikachu, round trip всех полей, payload без
-  опциональных полей, отказ некорректных payload, проверка колонок
-  `StoredPokemon`, round trip Party/PC.
-- `PlayerStoresTest`: детерминированные UUID, заполнение слотов и overflow,
-  перенос вместо дубликата, запрет Party+PC дубликата, границы слотов,
-  соответствие capacity типу, rebase revision.
-- `MysqlPokemonStoreRepositoryTest`: запись/замена/сохранение `players.name`,
-  повтор миграции, пустая загрузка revision 0, save/load round trip,
-  устаревший revision без записи, атомарный перенос Party↔PC и очистка
-  сирот, повторные сохранения без изменений, запрет одного Pokémon UUID
-  в двух сторах, конкурентные сохранения одного revision.
-
-## 5. Результаты интеграционных тестов
-
-**Не выполнялись.** Docker не запускался, Testcontainers-контейнер
-`mysql:8.4` не поднимался, реальных результатов миграций/транзакций нет.
-
-Все 9 тестов `MysqlPokemonStoreRepositoryTest` требуют Docker и MySQL 8.4.
-Непроверенными остаются:
-
-- применение миграций на реальной MySQL 8.4 и повторное применение;
-- `SELECT ... FOR UPDATE` и optimistic revision;
-- откат транзакции при конфликте/нарушении уникальности;
-- удаление осиротевших строк `pokemon`;
-- конкурентные `save` с одинаковым revision;
-- `save` без изменений и монотонный рост revision;
-- реальная работа HikariCP после Shadow-relocation;
-- обработка недоступной MySQL на старте и во время работы.
-
-## 6. Что ещё не проверено на настоящем Paper 1.21.11
-
-- Компиляция против Paper API `1.21.11-R0.1-SNAPSHOT`.
-- Загрузка плагина `Cobblemon` на Paper 1.21.11 и Java 21.
-- Регистрация Brigadier-команд через `LifecycleEvents.COMMANDS`, alias `/party`.
-- Permission-проверки и поведение `/pokemon give`, `/pokemon reload`, `/pc`.
-- Слушатель join/quit и работа `PlayerSessionService` с реальными игроками.
-- Периодические сохранения и финальные сохранения при остановке сервера.
-- Поведение при недоступной MySQL на старте и в рантайме.
-- Shadow JAR в рантайме Paper: relocated Gson/Hikari/MySQL, загрузка JDBC-драйвера,
-  SLF4J от сервера, чтение сгенерированного индекса видов из JAR.
-- Реальная загрузка 1025 видов и форм из ресурсов внутри JAR.
-- Реальная сериализация/десериализация Party/PC и сохранение в MySQL.
-- Отсутствие утечек потоков/соединений при выключении плагина.
-- Отсутствие конфликтов с другими плагинами и версиями библиотек.
-
-## 7. Незакоммиченные и незавершённые изменения
-
-Проект **не является git-репозиторием**: в корне нет `.git`, истории коммитов,
-веток и remote нет. Поэтому все файлы проекта — незакоммиченные изменения
-на диске; коммитов и push не было.
-
-В этой попытке изменены/добавлены:
-
-- `engine/.../stats/IVs.kt`, `EVs.kt` — исправлено копирование;
-- `engine/.../stats/StatsTest.kt` — тест копирования;
-- `engine/.../storage/PlayerStoresTest.kt` — переименована локальная переменная;
-- `storage-mysql/.../SchemaMigrations.kt` — идемпотентность миграции 2;
-- `storage-mysql/.../MysqlPokemonStoreRepository.kt` — классификация
-  constraint-ошибок, `driverClassName`;
-- `storage-mysql/.../MysqlPokemonStoreRepositoryTest.kt` — тест повтора миграции;
-- `plugin/.../CobblemonPaperPlugin.kt` — устранена гонка закрытия repository;
-- `plugin/build.gradle.kts` — `compileOnly` Hikari/MySQL/SLF4J;
-- `docs/BUILD_TEST_REPORT.md` — обновлён отчёт об ограничении;
-- `docs/FINAL_PORT_STATUS.md` — этот файл.
-
-Сборка не создавала артефактов; каталог `plugin/build/libs` с JAR не подтверждён.
-
-## 8. Следующий шаг
-
-1. На машине с JDK 21 и Docker выполнить `./gradlew clean build` в
-   `cobblemon-paper` (или в CI с GitHub Actions и MySQL/Docker).
-2. При ошибке прочитать полный лог, найти первопричину, исправить минимальный
-   участок и повторить соответствующий тест.
-3. После успешной сборки заменить `docs/BUILD_TEST_REPORT.md` реальными
-   результатами и обновить этот файл (JAR, passed/failed, warnings).
-4. Только после подтверждённой сборки и тестов переходить к Party/PC GUI и
-   Pokédex; до этого не расширять архитектуру и не добавлять новые системы.
-
-## 9. Связанные документы
-
-- `docs/FOUNDATION_AUDIT.md` — аудит фундамента и список исправленных проблем.
-- `docs/BUILD_TEST_REPORT.md` — отчёт о попытке реальной сборки (сейчас BLOCKED).
-- `docs/ARCHITECTURE.md` — целевая архитектура и схема MySQL.
-- `docs/MIGRATION_PLAN.md` — план миграции.
-- `docs/TECHNICAL_REPORT.md` — технический отчёт и ответы на вопросы Stage 1.
+**Вывод:** порт находится в состоянии рабочего фундамента с проверенной
+сборкой, тестами и JAR, но **не завершён** как полноценный автономный
+Cobblemon Paper Port.

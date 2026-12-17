@@ -1,9 +1,11 @@
 # Cobblemon Paper Port
 
 Standalone Paper 1.21.11 Kotlin plugin port of selected Cobblemon systems using
-original species JSON and formulas. This repository is a work in progress; see
-`docs/FINAL_PORT_STATUS.md` for the current implementation and verification
-status.
+original species JSON and formulas. This repository is a work in progress: the
+current foundation, MySQL storage and server-side Party/PC GUI build and pass CI
+(31 tests), while abilities, moves, items, spawning, capture, Pokédex, evolution
+and Showdown battles are not yet implemented. See `docs/FINAL_PORT_STATUS.md` for
+the exact status.
 
 ## Modules
 
