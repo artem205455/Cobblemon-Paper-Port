@@ -23,8 +23,11 @@ class PlayerSession(val uuid: UUID, val name: String) {
         private set
     var inFlight: CompletableFuture<StoredPlayerStores>? = null
 
-    /** Per-player Pokédex progress; persisted through the player store payload. */
-    val pokedex: PokedexProgress = PokedexProgress(uuid)
+    private val fallbackPokedex = PokedexProgress(uuid)
+
+    /** Per-player Pokédex progress, stored with the party/PC payload. */
+    val pokedex: PokedexProgress
+        get() = stores?.pokedex ?: fallbackPokedex
 
     fun place(pokemon: Pokemon): Placement? {
         val current = stores ?: return null
@@ -78,7 +81,12 @@ class PlayerSession(val uuid: UUID, val name: String) {
             val newTo = toStore.withSlot(toSlot, null).withSlot(toSlot, moving)
             val newParty = if (toType == StoreType.PARTY) newTo else newFrom
             val newPc = if (toType == StoreType.PC) newTo else newFrom
-            stores = PlayerStores(owner = current.owner, party = newParty, pc = newPc)
+            stores = PlayerStores(
+                owner = current.owner,
+                party = newParty,
+                pc = newPc,
+                pokedex = current.pokedex,
+            )
         }
         markDirty()
         return true
@@ -112,6 +120,7 @@ class PlayerSession(val uuid: UUID, val name: String) {
             owner = current.owner,
             party = current.party.copy(revision = saved.party.revision),
             pc = current.pc.copy(revision = saved.pc.revision),
+            pokedex = current.pokedex,
         )
     }
 
