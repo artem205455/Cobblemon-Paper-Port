@@ -176,6 +176,7 @@ object BattleManager {
 
     /** Processes queued Showdown messages and advances all active battles. */
     fun tick() {
+        service?.pump()
         var processed = 0
         while (processed < MAX_MESSAGES_PER_TICK) {
             val (battleId, message) = incoming.poll() ?: break

@@ -211,6 +211,17 @@ class GraalShowdownService(
         bindings().getMember("afterSpeciesInit")?.execute()
     }
 
+    override fun pump() {
+        val current = context ?: return
+        try {
+            // Entering GraalJS to evaluate a no-op drains queued promise jobs,
+            // which is what advances the Showdown BattleStream async iterators.
+            current.eval("js", "0")
+        } catch (e: RuntimeException) {
+            lastShowdownError = "pump: ${e::class.simpleName}: ${e.message}"
+        }
+    }
+
     private fun bindings(): Value = context?.getBindings("js") ?: error("Showdown is not connected")
 
     @HostAccess.Export
