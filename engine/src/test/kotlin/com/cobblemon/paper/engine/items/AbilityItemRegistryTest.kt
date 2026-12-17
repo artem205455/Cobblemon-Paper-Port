@@ -1,5 +1,6 @@
 package com.cobblemon.paper.engine.items
 
+import com.cobblemon.paper.engine.TestFixtures
 import com.cobblemon.paper.engine.abilities.AbilityPool
 import com.cobblemon.paper.engine.abilities.AbilityRegistry
 import com.cobblemon.paper.engine.capture.CaptureContext
@@ -66,9 +67,10 @@ class AbilityItemRegistryTest {
 
         val balls = PokeBallRegistry.builtin()
         assertTrue(balls.size > 30)
+        val pikachu = TestFixtures.pokemon(speciesRegistry.require("pikachu"), level = 5)
         val masterBall = balls.require("master_ball")
-        assertTrue(masterBall.effect(CaptureContext(), speciesRegistry.require("pikachu")).guaranteed)
+        assertTrue(masterBall.effect(CaptureContext(), pikachu).guaranteed)
         assertNotNull(balls.get("great_ball"))
-        assertEquals(1.5F, balls.require("great_ball").effect(CaptureContext(), speciesRegistry.require("pikachu")).value)
+        assertEquals(1.5F, balls.require("great_ball").effect(CaptureContext(), pikachu).value)
     }
 }
