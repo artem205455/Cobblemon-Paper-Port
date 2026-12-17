@@ -49,6 +49,13 @@ class TmRegistry(private val byId: Map<Identifier, TechnicalMachine>) {
 
     fun forMove(move: String): TechnicalMachine? = byMove[toShowdownId(move)]
 
+    /** True when the item is used as a crafting ingredient by any original TM recipe. */
+    fun isRecipeIngredient(itemId: String): Boolean {
+        val normalized = toShowdownId(itemId)
+        if (normalized.isEmpty()) return false
+        return byId.values.any { tm -> tm.recipe.any { toShowdownId(it.item.toString()) == normalized } }
+    }
+
     fun all(): Collection<TechnicalMachine> = byId.values
 
     companion object {

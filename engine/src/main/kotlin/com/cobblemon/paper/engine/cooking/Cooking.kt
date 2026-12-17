@@ -327,13 +327,13 @@ class CookingRegistry(
      */
     fun cook(recipe: CookingRecipe, seasoningItems: List<String>): CookedResult {
         val definitions = seasoningItems.mapNotNull(::seasoningFor)
-        var flavours = linkedMapOf<Flavour, Int>()
+        var flavours: MutableMap<Flavour, Int> = linkedMapOf()
         var food: FoodData? = null
-        var mobEffects = mutableListOf<MobEffectData>()
-        var colours = mutableListOf<String>()
-        var baitEffects = mutableListOf<String>()
-        var ingredients = mutableListOf<Identifier>()
-        var rideBoosts = linkedMapOf<String, Int>()
+        var mobEffects: MutableList<MobEffectData> = mutableListOf()
+        var colours: MutableList<String> = mutableListOf()
+        var baitEffects: MutableList<String> = mutableListOf()
+        var ingredients: MutableList<Identifier> = mutableListOf()
+        var rideBoosts: MutableMap<String, Int> = linkedMapOf()
 
         val processors = recipe.processors
         for (processor in processors) {

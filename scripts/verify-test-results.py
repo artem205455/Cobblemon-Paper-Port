@@ -34,7 +34,7 @@ EXPECTED = {
     "plugin": {
         "com.cobblemon.paper.plugin.session.PlayerSessionTest": 4,
         "com.cobblemon.paper.plugin.gameplay.GameplayServiceTest": 5,
-        "com.cobblemon.paper.plugin.resource.GeneratedResourcePackTest": 2,
+        "com.cobblemon.paper.plugin.resource.GeneratedResourcePackTest": 3,
     },
 }
 

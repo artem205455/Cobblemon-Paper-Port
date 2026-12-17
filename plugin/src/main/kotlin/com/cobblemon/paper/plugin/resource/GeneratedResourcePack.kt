@@ -1,6 +1,9 @@
 package com.cobblemon.paper.plugin.resource
 
+import com.cobblemon.paper.engine.cooking.CookingRegistry
+import com.cobblemon.paper.engine.items.GameItems
 import com.cobblemon.paper.plugin.game.GameItemStacks
+import org.bukkit.NamespacedKey
 import java.awt.Color
 import java.awt.Graphics2D
 import java.awt.image.BufferedImage
@@ -27,8 +30,38 @@ data class GeneratedPack(
  * derived from the item id.
  */
 object GeneratedResourcePack {
-    private const val NAMESPACE = "cobblemonpaper"
+    const val NAMESPACE = "cobblemonpaper"
     private const val PACK_FORMAT = 34
+
+    /** Machine block item ids and the vanilla block model each one uses. */
+    val BLOCK_MODELS: Map<String, String> = linkedMapOf(
+        "pc" to "minecraft:block/ender_chest",
+        "healing_machine" to "minecraft:block/blast_furnace",
+        "pasture" to "minecraft:block/barrel",
+        "tm_machine" to "minecraft:block/furnace",
+        "campfire_pot" to "minecraft:block/campfire_off",
+    )
+
+    fun safeId(normalized: String): String =
+        normalized.trim().lowercase(Locale.ROOT).replace(Regex("[^a-z0-9/._-]"), "_")
+
+    /**
+     * Item model definition key used with Paper's ItemMeta.setItemModel API.
+     * The matching definition is generated at assets/cobblemonpaper/items/<id>.json.
+     */
+    fun modelKey(normalized: String): NamespacedKey =
+        NamespacedKey(NAMESPACE, safeId(normalized))
+
+    fun blockModelKey(blockId: String): NamespacedKey =
+        NamespacedKey(NAMESPACE, "block_${safeId(blockId)}")
+
+    /** Stable numeric custom_model_data value kept on Paper items for legacy clients. */
+    fun modelDataId(normalized: String): Int {
+        val hash = normalized.trim().lowercase(Locale.ROOT).hashCode() and 0x7FFFFFFF
+        return if (hash == 0) 1 else hash
+    }
+
+    fun blockModelDataId(blockId: String): Int = modelDataId("block_$blockId")
 
     private val MEDICINE_IDS = listOf(
         "potion", "super_potion", "hyper_potion", "max_potion", "full_restore",
@@ -61,11 +94,23 @@ object GeneratedResourcePack {
             itemIds.add(rod.id.path)
         }
         itemIds.addAll(MEDICINE_IDS)
+        itemIds.add("blank_tm")
+        try {
+            CookingRegistry.loadFromClasspath(GameItems.berries.all()).recipes.forEach { recipe ->
+                if (recipe.result.namespace == "cobblemon") itemIds.add(recipe.result.path)
+            }
+        } catch (_: RuntimeException) {
+            // The item list still covers the static game items when cooking data is absent.
+        }
         itemIds.addAll(extraItems.map { GameItemStacks.normalize(it).replace(':', '_') })
-        return generateForItems(output, itemIds)
+        return generateForItems(output, itemIds, BLOCK_MODELS.keys)
     }
 
-    fun generateForItems(output: Path, itemIds: Collection<String>): GeneratedPack {
+    fun generateForItems(
+        output: Path,
+        itemIds: Collection<String>,
+        blockIds: Collection<String> = emptyList(),
+    ): GeneratedPack {
         output.parent?.let { Files.createDirectories(it) }
         val files = linkedMapOf<String, ByteArray>()
         files["pack.mcmeta"] = (
@@ -76,10 +121,22 @@ object GeneratedResourcePack {
             .filter { it.isNotEmpty() }
             .distinct()
         for (item in normalizedItems) {
-            val safe = item.replace(Regex("[^a-z0-9/._-]"), "_")
+            val safe = safeId(item)
             val model = """{"parent":"minecraft:item/generated","textures":{"layer0":"$NAMESPACE:item/$safe"}}"""
             files["assets/$NAMESPACE/models/item/$safe.json"] = model.toByteArray(Charsets.UTF_8)
             files["assets/$NAMESPACE/textures/item/$safe.png"] = png(icon(safe))
+            // 1.21.4+ item model definition referenced by ItemMeta#setItemModel.
+            val definition = """{"model":{"type":"minecraft:model","model":"$NAMESPACE:item/$safe"}}"""
+            files["assets/$NAMESPACE/items/$safe.json"] = definition.toByteArray(Charsets.UTF_8)
+        }
+        for (block in blockIds.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct()) {
+            val parent = BLOCK_MODELS[block] ?: continue
+            val safe = safeId(block)
+            files["assets/$NAMESPACE/models/item/block_$safe.json"] =
+                """{"parent":"$parent"}""".toByteArray(Charsets.UTF_8)
+            files["assets/$NAMESPACE/items/block_$safe.json"] =
+                """{"model":{"type":"minecraft:model","model":"$NAMESPACE:item/block_$safe"}}"""
+                    .toByteArray(Charsets.UTF_8)
         }
 
         val bytes = Files.newOutputStream(output).use { stream ->

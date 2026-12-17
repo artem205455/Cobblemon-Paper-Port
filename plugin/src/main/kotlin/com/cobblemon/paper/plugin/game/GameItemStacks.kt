@@ -2,6 +2,7 @@ package com.cobblemon.paper.plugin.game
 
 import com.cobblemon.paper.engine.moves.toShowdownId
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
+import com.cobblemon.paper.plugin.resource.GeneratedResourcePack
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Material
@@ -34,6 +35,10 @@ object GameItemStacks {
         meta.displayName(Component.text(display, NamedTextColor.AQUA))
         meta.lore(listOf(Component.text("Cobblemon item", NamedTextColor.GRAY)))
         meta.persistentDataContainer.set(key(plugin), PersistentDataType.STRING, normalized)
+        // Bind the generated model to Paper's item model definition and keep
+        // the numeric custom_model_data value for legacy resource packs.
+        meta.setItemModel(GeneratedResourcePack.modelKey(normalized))
+        meta.setCustomModelData(GeneratedResourcePack.modelDataId(normalized))
         item.itemMeta = meta
         return item
     }

@@ -1,0 +1,287 @@
+package com.cobblemon.paper.plugin.blocks
+
+import com.cobblemon.paper.engine.cooking.CookedResult
+import com.cobblemon.paper.engine.cooking.Flavour
+import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.moves.toShowdownId
+import com.cobblemon.paper.engine.riding.RidingStat
+import com.cobblemon.paper.plugin.CobblemonPaperPlugin
+import com.cobblemon.paper.plugin.game.GameItemStacks
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
+import org.bukkit.Material
+import org.bukkit.NamespacedKey
+import org.bukkit.block.Block
+import org.bukkit.block.Campfire
+import org.bukkit.block.TileState
+import org.bukkit.entity.Player
+import org.bukkit.inventory.EquipmentSlot
+import org.bukkit.inventory.ItemStack
+import org.bukkit.persistence.PersistentDataType
+import java.util.Locale
+
+/**
+ * Campfire Pot gameplay on top of the engine's cooking recipes and seasonings.
+ * Right-clicking with ingredients or seasonings stores them in the block's
+ * TileState; right-clicking with an empty hand (or sneaking) cooks the stored
+ * ingredients with the stored seasonings and drops the result item.
+ */
+object CampfirePotService {
+    const val COOKED_KEY = "cooked_result"
+    const val POT_CAPACITY = 9
+    const val SEASONING_CAPACITY = 9
+
+    private fun key(plugin: CobblemonPaperPlugin, name: String): NamespacedKey =
+        NamespacedKey(plugin, name)
+
+    private fun isLit(block: Block): Boolean = (block.state as? Campfire)?.isLit == true
+
+    fun interact(
+        plugin: CobblemonPaperPlugin,
+        player: Player,
+        block: Block,
+        stack: ItemStack,
+        hand: EquipmentSlot,
+        sneaking: Boolean,
+    ) {
+        val game = plugin.games ?: run {
+            player.sendMessage(Component.text("Cobblemon engine is not ready yet.", NamedTextColor.RED))
+            return
+        }
+        if (!isLit(block)) {
+            player.sendMessage(Component.text(
+                "The Campfire Pot is not lit. Light it with flint and steel or place it again.",
+                NamedTextColor.YELLOW,
+            ))
+            return
+        }
+        val state = block.state as? TileState ?: return
+        if (sneaking || stack.type.isAir) {
+            cook(plugin, player, block, state)
+            return
+        }
+        if (WorldBlockService.identify(plugin, stack) != null) {
+            player.sendMessage(Component.text("You cannot put a machine block in the pot.", NamedTextColor.RED))
+            return
+        }
+        val rawId = GameItemStacks.identify(plugin, stack)
+            ?: stack.type.key.toString().lowercase(Locale.ROOT)
+        val itemId = canonicalItemId(rawId)
+        val cooking = game.cooking
+        val isSeasoning = cooking.seasoningFor(itemId) != null
+        if (isSeasoning) {
+            val seasonings = WorldBlockService.readJsonList(plugin, state, WorldBlockService.POT_SEASONINGS_KEY)
+            if (seasonings.size >= SEASONING_CAPACITY) {
+                player.sendMessage(Component.text("The Campfire Pot has no room for more seasonings.", NamedTextColor.RED))
+                return
+            }
+            seasonings.add(canonicalItemId(rawId))
+            WorldBlockService.writeJsonList(plugin, state, WorldBlockService.POT_SEASONINGS_KEY, seasonings)
+            consume(player, hand, stack)
+            player.sendMessage(Component.text(
+                "Added seasoning ${GameItemStacks.displayName(GameItemStacks.normalize(rawId))} " +
+                    "(${seasonings.size}/$SEASONING_CAPACITY).",
+                NamedTextColor.GREEN,
+            ))
+            return
+        }
+        if (stack.type.isBlock && !stack.type.isItem) {
+            player.sendMessage(Component.text("That block is not a cooking ingredient.", NamedTextColor.RED))
+            return
+        }
+        val ingredients = WorldBlockService.readJsonList(plugin, state, WorldBlockService.POT_INGREDIENTS_KEY)
+        if (ingredients.size >= POT_CAPACITY) {
+            player.sendMessage(Component.text("The Campfire Pot is full (9 ingredients).", NamedTextColor.RED))
+            return
+        }
+        ingredients.add(itemId)
+        WorldBlockService.writeJsonList(plugin, state, WorldBlockService.POT_INGREDIENTS_KEY, ingredients)
+        consume(player, hand, stack)
+        player.sendMessage(Component.text(
+            "Added $itemId to the Campfire Pot ($POT_CAPACITY capacity, ${ingredients.size} in pot). " +
+                "Right-click with an empty hand to cook.",
+            NamedTextColor.GREEN,
+        ))
+    }
+
+    private fun canonicalItemId(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.contains(':')) return trimmed.lowercase(Locale.ROOT)
+        if (trimmed.startsWith("tm:")) return trimmed
+        return "cobblemon:${trimmed.lowercase(Locale.ROOT)}"
+    }
+
+    private fun consume(player: Player, hand: EquipmentSlot, stack: ItemStack) {
+        if (player.gameMode == org.bukkit.GameMode.CREATIVE) return
+        val inventory = player.inventory
+        val current = if (hand == EquipmentSlot.OFF_HAND) {
+            inventory.itemInOffHand
+        } else {
+            inventory.itemInMainHand
+        }
+        if (current.type.isAir) return
+        if (current.amount <= 1) {
+            if (hand == EquipmentSlot.OFF_HAND) {
+                inventory.setItemInOffHand(ItemStack(Material.AIR))
+            } else {
+                inventory.setItemInMainHand(ItemStack(Material.AIR))
+            }
+        } else {
+            current.amount = current.amount - 1
+            if (hand == EquipmentSlot.OFF_HAND) {
+                inventory.setItemInOffHand(current)
+            } else {
+                inventory.setItemInMainHand(current)
+            }
+        }
+    }
+
+    private fun cook(plugin: CobblemonPaperPlugin, player: Player, block: Block, state: TileState) {
+        val game = plugin.games ?: return
+        val cooking = game.cooking
+        val ingredients = WorldBlockService.readJsonList(plugin, state, WorldBlockService.POT_INGREDIENTS_KEY)
+        if (ingredients.isEmpty()) {
+            player.sendMessage(Component.text(
+                "Put ingredients in the Campfire Pot first (right-click the pot with them).",
+                NamedTextColor.YELLOW,
+            ))
+            return
+        }
+        val seasonings = WorldBlockService.readJsonList(plugin, state, WorldBlockService.POT_SEASONINGS_KEY)
+        val grid = (ingredients.take(9) + List(9) { null }).take(9)
+        val recipe = cooking.recipeFor(grid) ?: cooking.recipeForShapeless(ingredients)
+        if (recipe == null) {
+            player.sendMessage(Component.text(
+                "No campfire pot recipe matches those ingredients.",
+                NamedTextColor.RED,
+            ))
+            return
+        }
+        val cooked = cooking.cook(recipe, seasonings)
+        WorldBlockService.writeJsonList(plugin, state, WorldBlockService.POT_INGREDIENTS_KEY, emptyList())
+        WorldBlockService.writeJsonList(plugin, state, WorldBlockService.POT_SEASONINGS_KEY, emptyList())
+        val item = createCookedItem(plugin, cooked)
+        if (item == null) {
+            player.sendMessage(Component.text("The cooked item could not be created.", NamedTextColor.RED))
+            return
+        }
+        WorldBlockService.dropOrGive(player, item)
+        player.sendMessage(Component.text(cookedMessage(plugin, cooked), NamedTextColor.GREEN))
+    }
+
+    fun createCookedItem(plugin: CobblemonPaperPlugin, cooked: CookedResult): ItemStack? {
+        val item: ItemStack = if (cooked.result.namespace == Identifier.MINECRAFT_NAMESPACE) {
+            val material = Material.matchMaterial(cooked.result.path) ?: Material.matchMaterial(
+                cooked.result.path.uppercase(Locale.ROOT),
+            )
+            if (material != null && material.isItem) {
+                ItemStack(material, cooked.count.coerceIn(1, 64))
+            } else {
+                GameItemStacks.create(plugin, cooked.result.toString(), cooked.count) ?: return null
+            }
+        } else {
+            GameItemStacks.create(plugin, cooked.result.toString(), cooked.count) ?: return null
+        }
+        val meta = item.itemMeta ?: return item
+        meta.persistentDataContainer.set(
+            key(plugin, COOKED_KEY), PersistentDataType.STRING, cooked.toJson().toString(),
+        )
+        val lore = mutableListOf<Component>()
+        lore.add(Component.text("Cooked with a Campfire Pot", NamedTextColor.GRAY))
+        lore.add(Component.text("Quality: ${plugin.games?.cooking?.quality(cooked) ?: "LOW"}", NamedTextColor.GRAY))
+        if (cooked.flavours.isNotEmpty()) {
+            lore.add(Component.text(
+                "Flavours: " + cooked.flavours.entries.joinToString(", ") { (flavour, value) ->
+                    "${flavour.name.lowercase()} $value"
+                },
+                NamedTextColor.GRAY,
+            ))
+        }
+        cooked.food?.let {
+            lore.add(Component.text("Food: hunger ${it.hunger}, saturation ${it.saturation}", NamedTextColor.GRAY))
+        }
+        if (cooked.rideBoosts.isNotEmpty()) {
+            lore.add(Component.text(
+                "Riding boosts: " + cooked.rideBoosts.entries.joinToString(", ") { (stat, value) ->
+                    "${stat.lowercase()} ${if (value > 0) "+$value" else "$value"}"
+                },
+                NamedTextColor.AQUA,
+            ))
+        }
+        if (cooked.mobEffects.isNotEmpty()) {
+            lore.add(Component.text(
+                "Effects: " + cooked.mobEffects.joinToString(", ") { it.effect.path },
+                NamedTextColor.GRAY,
+            ))
+        }
+        meta.lore(lore)
+        item.itemMeta = meta
+        return item
+    }
+
+    fun cookedMessage(plugin: CobblemonPaperPlugin, cooked: CookedResult): String {
+        val quality = plugin.games?.cooking?.quality(cooked) ?: "LOW"
+        val extras = buildList {
+            if (cooked.flavours.isNotEmpty()) {
+                add("flavours " + cooked.flavours.entries.joinToString(", ") { "${it.key.name.lowercase()} ${it.value}" })
+            }
+            if (cooked.rideBoosts.isNotEmpty()) {
+                add("riding boosts " + cooked.rideBoosts.entries.joinToString(", ") { "${it.key.lowercase()} ${it.value}" })
+            }
+        }
+        return "Cooked ${cooked.result.path} x${cooked.count} (quality $quality" +
+            (if (extras.isEmpty()) ")" else "; ${extras.joinToString("; ")})")
+    }
+
+    fun readCooked(plugin: CobblemonPaperPlugin, stack: ItemStack?): CookedResult? {
+        if (stack == null || stack.type.isAir) return null
+        val raw = stack.itemMeta?.persistentDataContainer
+            ?.get(key(plugin, COOKED_KEY), PersistentDataType.STRING) ?: return null
+        return try {
+            CookedResult.fromJson(com.google.gson.JsonParser.parseString(raw).asJsonObject)
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    /** Applies cooked riding boosts from the held item to a party Pokémon. */
+    fun applyCooked(plugin: CobblemonPaperPlugin, player: Player, slot: Int): Boolean {
+        val session = plugin.sessions?.session(player.uniqueId) ?: run {
+            player.sendMessage(Component.text("Your Pokémon data is not loaded yet.", NamedTextColor.YELLOW))
+            return false
+        }
+        val stack = player.inventory.itemInMainHand
+        val cooked = readCooked(plugin, stack) ?: run {
+            player.sendMessage(Component.text("Hold a cooked item in your main hand.", NamedTextColor.RED))
+            return false
+        }
+        if (cooked.rideBoosts.isEmpty()) {
+            player.sendMessage(Component.text("That cooked item has no riding boosts.", NamedTextColor.YELLOW))
+            return false
+        }
+        val pokemon = session.stores?.party?.get(slot) ?: run {
+            player.sendMessage(Component.text("That party slot is empty.", NamedTextColor.RED))
+            return false
+        }
+        for ((name, value) in cooked.rideBoosts) {
+            val stat = RidingStat.getByName(name) ?: continue
+            pokemon.addRideBoost(stat, value)
+        }
+        if (player.gameMode != org.bukkit.GameMode.CREATIVE) {
+            if (stack.amount <= 1) {
+                player.inventory.setItemInMainHand(ItemStack(Material.AIR))
+            } else {
+                stack.amount = stack.amount - 1
+                player.inventory.setItemInMainHand(stack)
+            }
+        }
+        session.markDirty()
+        plugin.sessions?.saveNow(session)
+        player.sendMessage(Component.text(
+            "Applied riding boosts to ${pokemon.describe()}: " +
+                cooked.rideBoosts.entries.joinToString(", ") { "${it.key.lowercase()} ${it.value}" },
+            NamedTextColor.GREEN,
+        ))
+        return true
+    }
+}

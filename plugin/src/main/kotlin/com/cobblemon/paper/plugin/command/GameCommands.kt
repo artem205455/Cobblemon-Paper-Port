@@ -849,6 +849,238 @@ object GameCommands {
                             )
                     )
             )
+            .then(
+                Commands.literal("giveblock")
+                    .requires { it.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+                    .then(
+                        Commands.argument("block", StringArgumentType.word())
+                            .suggests { _, builder ->
+                                val prefix = builder.remaining.lowercase()
+                                com.cobblemon.paper.plugin.blocks.WorldBlockService.DEFINITIONS.keys
+                                    .filter { it.startsWith(prefix) }
+                                    .sorted()
+                                    .forEach { builder.suggest(it) }
+                                java.util.concurrent.CompletableFuture.completedFuture(builder.build())
+                            }
+                            .executes { context -> giveBlockCommand(plugin, context, 1) }
+                            .then(
+                                Commands.argument("count", IntegerArgumentType.integer(1, 64))
+                                    .executes { context ->
+                                        giveBlockCommand(
+                                            plugin, context,
+                                            IntegerArgumentType.getInteger(context, "count"),
+                                        )
+                                    }
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("tmmachine")
+                    .requires { it.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+                    .executes { context ->
+                        val player = context.source.sender as? Player ?: return@executes 0
+                        val game = plugin.games ?: return@executes unavailable(player)
+                        GameGuis.openTmMachine(plugin, player, 0)
+                        Command.SINGLE_SUCCESS
+                    }
+            )
+            .then(
+                Commands.literal("cook")
+                    .requires { it.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+                    .then(
+                        Commands.argument("recipe", StringArgumentType.word())
+                            .suggests { _, builder ->
+                                val game = plugin.games
+                                if (game != null) {
+                                    val prefix = builder.remaining.lowercase()
+                                    game.cooking.recipes.map { it.id }
+                                        .filter { it.lowercase().startsWith(prefix) }
+                                        .sorted()
+                                        .take(50)
+                                        .forEach { builder.suggest(it) }
+                                }
+                                java.util.concurrent.CompletableFuture.completedFuture(builder.build())
+                            }
+                            .executes { context -> cookCommand(plugin, context, null) }
+                            .then(
+                                Commands.argument("seasonings", StringArgumentType.greedyString())
+                                    .executes { context ->
+                                        cookCommand(plugin, context, StringArgumentType.getString(context, "seasonings"))
+                                    }
+                            )
+                    )
+            )
+            .then(
+                Commands.literal("usecooked")
+                    .requires { it.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .executes { context ->
+                                val player = context.source.sender as? Player ?: return@executes 0
+                                com.cobblemon.paper.plugin.blocks.CampfirePotService.applyCooked(
+                                    plugin, player, IntegerArgumentType.getInteger(context, "slot") - 1,
+                                )
+                                Command.SINGLE_SUCCESS
+                            }
+                    )
+            )
+            .then(
+                Commands.literal("ride")
+                    .requires { it.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .executes { context ->
+                                val player = context.source.sender as? Player ?: return@executes 0
+                                val service = plugin.riding ?: return@executes unavailable(player)
+                                if (!plugin.isEngineReady) return@executes unavailable(player)
+                                if (service.ride(player, IntegerArgumentType.getInteger(context, "slot"))) {
+                                    Command.SINGLE_SUCCESS
+                                } else {
+                                    0
+                                }
+                            }
+                    )
+            )
+            .then(
+                Commands.literal("dismount")
+                    .requires { it.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+                    .executes { context ->
+                        val player = context.source.sender as? Player ?: return@executes 0
+                        val service = plugin.riding ?: return@executes unavailable(player)
+                        if (service.dismount(player)) Command.SINGLE_SUCCESS else 0
+                    }
+            )
+            .then(
+                Commands.literal("npc")
+                    .requires { it.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+                    .then(
+                        Commands.literal("spawn")
+                            .then(
+                                Commands.argument("npc", StringArgumentType.word())
+                                    .suggests { _, builder ->
+                                        val game = plugin.games
+                                        if (game != null) {
+                                            val prefix = builder.remaining.lowercase()
+                                            game.npcs.all().map { it.id.path }
+                                                .filter { it.startsWith(prefix) }
+                                                .sorted()
+                                                .forEach { builder.suggest(it) }
+                                        }
+                                        java.util.concurrent.CompletableFuture.completedFuture(builder.build())
+                                    }
+                                    .executes { context ->
+                                        val player = context.source.sender as? Player ?: return@executes 0
+                                        val service = plugin.worldNpcs ?: return@executes unavailable(player)
+                                        if (!plugin.isEngineReady) return@executes unavailable(player)
+                                        val placement = service.spawnAt(
+                                            player, StringArgumentType.getString(context, "npc"),
+                                        ) ?: return@executes 0
+                                        Command.SINGLE_SUCCESS
+                                    }
+                            )
+                    )
+                    .then(
+                        Commands.literal("list")
+                            .executes { context ->
+                                val sender = context.source.sender
+                                val service = plugin.worldNpcs ?: return@executes unavailable(sender)
+                                val placements = service.all()
+                                if (placements.isEmpty()) {
+                                    sender.sendMessage(Component.text(
+                                        "No world trainers are spawned.", NamedTextColor.GRAY,
+                                    ))
+                                } else {
+                                    for (placement in placements) {
+                                        sender.sendMessage(Component.text(
+                                            "${placement.id} ${placement.npcId} ${placement.name} @ " +
+                                                "${placement.world} ${"%.1f".format(placement.x)}, " +
+                                                "${"%.1f".format(placement.y)}, ${"%.1f".format(placement.z)}",
+                                            NamedTextColor.GRAY,
+                                        ))
+                                    }
+                                }
+                                Command.SINGLE_SUCCESS
+                            }
+                    )
+                    .then(
+                        Commands.literal("remove")
+                            .then(
+                                Commands.argument("trainer", StringArgumentType.greedyString())
+                                    .executes { context ->
+                                        val player = context.source.sender as? Player ?: return@executes 0
+                                        val service = plugin.worldNpcs ?: return@executes unavailable(player)
+                                        if (service.remove(
+                                                player, StringArgumentType.getString(context, "trainer"),
+                                            )
+                                        ) Command.SINGLE_SUCCESS else 0
+                                    }
+                            )
+                    )
+            )
+
+    private fun giveBlockCommand(
+        plugin: CobblemonPaperPlugin,
+        context: com.mojang.brigadier.context.CommandContext<CommandSourceStack>,
+        count: Int,
+    ): Int {
+        val player = context.source.sender as? Player ?: return 0
+        val raw = StringArgumentType.getString(context, "block")
+        val definition = com.cobblemon.paper.plugin.blocks.WorldBlockService.definition(raw)
+        if (definition == null) {
+            player.sendMessage(Component.text(
+                "Unknown block '$raw'. Available: " +
+                    com.cobblemon.paper.plugin.blocks.WorldBlockService.DEFINITIONS.keys.joinToString(", "),
+                NamedTextColor.RED,
+            ))
+            return 0
+        }
+        val item = com.cobblemon.paper.plugin.blocks.WorldBlockService.createBlockItem(plugin, definition.id, count)
+        if (item == null) {
+            player.sendMessage(Component.text("Could not create the block item.", NamedTextColor.RED))
+            return 0
+        }
+        give(player, item)
+        player.sendMessage(Component.text(
+            "Gave $count ${definition.displayName} (${definition.id}).", NamedTextColor.GREEN,
+        ))
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun cookCommand(
+        plugin: CobblemonPaperPlugin,
+        context: com.mojang.brigadier.context.CommandContext<CommandSourceStack>,
+        seasonings: String?,
+    ): Int {
+        val player = context.source.sender as? Player ?: return 0
+        val game = plugin.games ?: return unavailable(player)
+        val recipeId = StringArgumentType.getString(context, "recipe")
+        val recipe = game.cooking.recipe(recipeId) ?: run {
+            player.sendMessage(Component.text(
+                "Unknown campfire pot recipe '$recipeId'.", NamedTextColor.RED,
+            ))
+            return 0
+        }
+        val seasoningItems = mutableListOf<String>()
+        seasonings?.split(' ', ',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.forEach { raw ->
+            if (raw.equals("none", ignoreCase = true)) return@forEach
+            val definition = game.cooking.seasoningFor(raw) ?: run {
+                player.sendMessage(Component.text("Unknown seasoning '$raw'.", NamedTextColor.RED))
+                return 0
+            }
+            seasoningItems.add(raw)
+        }
+        val cooked = game.cooking.cook(recipe, seasoningItems)
+        val item = com.cobblemon.paper.plugin.blocks.CampfirePotService.createCookedItem(plugin, cooked) ?: run {
+            player.sendMessage(Component.text("Could not create the cooked item.", NamedTextColor.RED))
+            return 0
+        }
+        give(player, item)
+        player.sendMessage(Component.text(
+            com.cobblemon.paper.plugin.blocks.CampfirePotService.cookedMessage(plugin, cooked),
+            NamedTextColor.GREEN,
+        ))
+        return Command.SINGLE_SUCCESS
+    }
 
     private fun useGameItemCommand(
         plugin: CobblemonPaperPlugin,

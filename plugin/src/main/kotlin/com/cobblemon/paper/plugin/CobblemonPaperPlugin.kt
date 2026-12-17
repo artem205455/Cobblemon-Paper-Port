@@ -3,6 +3,7 @@ package com.cobblemon.paper.plugin
 import com.cobblemon.paper.engine.data.PokemonJsonCodec
 import com.cobblemon.paper.engine.data.SpeciesRegistry
 import com.cobblemon.paper.engine.storage.PokemonStoreRepository
+import com.cobblemon.paper.plugin.blocks.WorldBlockService
 import com.cobblemon.paper.plugin.command.GameCommands
 import com.cobblemon.paper.plugin.command.PokemonCommands
 import com.cobblemon.paper.plugin.config.ConfigException
@@ -11,11 +12,14 @@ import com.cobblemon.paper.plugin.config.ReloadResult
 import com.cobblemon.paper.plugin.config.ResourcePackSettings
 import com.cobblemon.paper.plugin.game.GameService
 import com.cobblemon.paper.plugin.gameplay.GameplayService
+import com.cobblemon.paper.plugin.gameplay.RidingService
 import com.cobblemon.paper.plugin.gameplay.RuntimeData
 import com.cobblemon.paper.plugin.gui.PokemonGuiListener
 import com.cobblemon.paper.plugin.listener.PlayerConnectionListener
 import com.cobblemon.paper.plugin.listener.PokemonEggListener
 import com.cobblemon.paper.plugin.listener.WildEntityListener
+import com.cobblemon.paper.plugin.listener.WorldMechanicsListener
+import com.cobblemon.paper.plugin.npc.WorldNpcService
 import com.cobblemon.paper.plugin.session.PlayerSessionService
 import com.cobblemon.paper.storage.mysql.MysqlPokemonStoreRepository
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
@@ -41,6 +45,8 @@ class CobblemonPaperPlugin : JavaPlugin() {
     @Volatile private var loadedCodec: PokemonJsonCodec? = null
     @Volatile private var runtimeData: RuntimeData? = null
     @Volatile private var gameplayService: GameplayService? = null
+    @Volatile private var worldNpcService: WorldNpcService? = null
+    @Volatile private var ridingService: RidingService? = null
     @Volatile private var saveIntervalSeconds: Int = 300
     @Volatile var spawnerEnabled: Boolean = true
         private set
@@ -73,15 +79,24 @@ class CobblemonPaperPlugin : JavaPlugin() {
     val sessions: PlayerSessionService? get() = sessionService
     val games: GameService? get() = gameService
     val codec: PokemonJsonCodec? get() = loadedCodec
+    val worldNpcs: WorldNpcService? get() = worldNpcService
+    val riding: RidingService? get() = ridingService
+    val blocks: WorldBlockService get() = WorldBlockService
 
     override fun onEnable() {
         acceptingTasks = true
         saveDefaultConfig()
         registerCommands()
+        val npcService = WorldNpcService(this)
+        worldNpcService = npcService
+        val rideService = RidingService(this)
+        ridingService = rideService
         server.pluginManager.registerEvents(PlayerConnectionListener(this), this)
         server.pluginManager.registerEvents(PokemonGuiListener(this), this)
         server.pluginManager.registerEvents(WildEntityListener(this), this)
         server.pluginManager.registerEvents(PokemonEggListener(this), this)
+        server.pluginManager.registerEvents(WorldMechanicsListener(this), this)
+        server.pluginManager.registerEvents(rideService, this)
 
         val config = try {
             PluginConfig.load(this)
@@ -195,6 +210,19 @@ class CobblemonPaperPlugin : JavaPlugin() {
 
         periodicSaveTask?.cancel()
         periodicSaveTask = null
+
+        try {
+            ridingService?.shutdown()
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to stop active rides", e)
+        }
+        ridingService = null
+        try {
+            worldNpcService?.save()
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to save world NPCs", e)
+        }
+        worldNpcService = null
 
         try {
             gameService?.shutdown()
@@ -321,6 +349,8 @@ class CobblemonPaperPlugin : JavaPlugin() {
         gameService = boot.game
         isEngineReady = true
         schedulePeriodicSave()
+        worldNpcService?.load()
+        ridingService?.start()
         boot.game.startTasks()
 
         logger.info(

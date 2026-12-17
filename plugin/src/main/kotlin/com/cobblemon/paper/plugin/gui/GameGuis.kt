@@ -3,8 +3,13 @@ package com.cobblemon.paper.plugin.gui
 import com.cobblemon.paper.engine.battles.ActorType
 import com.cobblemon.paper.engine.battles.BattleAction
 import com.cobblemon.paper.engine.battles.BattleActor
+import com.cobblemon.paper.engine.items.GameItems
+import com.cobblemon.paper.engine.moves.toShowdownId
 import com.cobblemon.paper.engine.pokedex.PokedexKey
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
+import com.cobblemon.paper.plugin.blocks.PastureService
+import com.cobblemon.paper.plugin.blocks.WorldBlockService
+import com.cobblemon.paper.plugin.game.GameItemStacks
 import com.cobblemon.paper.plugin.game.PokeballItems
 import com.cobblemon.paper.plugin.session.PlayerSession
 import net.kyori.adventure.text.Component
@@ -31,6 +36,8 @@ class GameGuiHolder(val kind: String, val data: String? = null) : InventoryHolde
 object GameGuis {
     const val KIND_BATTLE = "battle"
     const val KIND_POKEDEX = "pokedex"
+    const val KIND_TM_MACHINE = "tm_machine"
+    const val KIND_PASTURE = "pasture"
     private const val PAGE_SIZE = 45
 
     // ---------------------------------------------------------------------
@@ -286,6 +293,272 @@ object GameGuis {
         }
     }
 
+    // ---------------------------------------------------------------------
+    // TM Machine GUI
+    // ---------------------------------------------------------------------
+
+    fun openTmMachine(plugin: CobblemonPaperPlugin, player: Player, page: Int = 0) {
+        val tms = GameItems.tms.all().sortedBy { it.movePath }
+        val totalPages = ((tms.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
+        val currentPage = page.coerceIn(0, totalPages - 1)
+        val holder = GameGuiHolder(KIND_TM_MACHINE, currentPage.toString())
+        val inventory = Bukkit.createInventory(
+            holder, 54, Component.text("TM Machine (${currentPage + 1}/$totalPages)"),
+        )
+        holder.assign(inventory)
+        val start = currentPage * PAGE_SIZE
+        for (offset in 0 until PAGE_SIZE) {
+            val tm = tms.getOrNull(start + offset) ?: break
+            val missing = missingForTm(plugin, player, tm)
+            val ingredientNames = tm.recipe.joinToString(", ") { entry ->
+                "${GameItemStacks.displayName(GameItemStacks.normalize(entry.item.toString()))} x${entry.count}"
+            }
+            val lore = mutableListOf(
+                "${tm.type.path} TM for ${tm.movePath}",
+                "Recipe: blank_tm + $ingredientNames",
+                "Count: ${tm.recipe.size} ingredient types",
+            )
+            if (missing.isEmpty()) {
+                lore.add("Click to craft this TM.")
+            } else {
+                lore.add("Missing: ${missing.joinToString(", ")}")
+            }
+            inventory.setItem(offset, icon(
+                Material.BOOK,
+                "TM: ${GameItemStacks.displayName("tm:${tm.movePath}")}",
+                if (missing.isEmpty()) NamedTextColor.AQUA else NamedTextColor.GRAY,
+                lore,
+            ))
+        }
+        if (currentPage > 0) {
+            inventory.setItem(45, icon(Material.ARROW, "Previous page", NamedTextColor.YELLOW, emptyList()))
+        }
+        inventory.setItem(49, icon(
+            Material.PAPER,
+            "Blank TM",
+            NamedTextColor.GOLD,
+            listOf(
+                "Every TM recipe consumes one blank_tm.",
+                "Give one with /cobblemon givegameitem <player> blank_tm 1.",
+            ),
+        ))
+        if (currentPage + 1 < totalPages) {
+            inventory.setItem(50, icon(Material.ARROW, "Next page", NamedTextColor.YELLOW, emptyList()))
+        }
+        inventory.setItem(53, icon(Material.BARRIER, "Close", NamedTextColor.GRAY, emptyList()))
+        player.openInventory(inventory)
+    }
+
+    private fun missingForTm(
+        plugin: CobblemonPaperPlugin,
+        player: Player,
+        tm: com.cobblemon.paper.engine.items.TechnicalMachine,
+    ): List<String> {
+        val missing = mutableListOf<String>()
+        if (countItem(player, plugin, "blank_tm", forTm = true) < 1) missing.add("blank_tm")
+        for (entry in tm.recipe) {
+            val available = countItem(player, plugin, entry.item.toString(), forTm = false)
+            if (available < entry.count) {
+                missing.add("${GameItemStacks.displayName(GameItemStacks.normalize(entry.item.toString()))} x${entry.count - available}")
+            }
+        }
+        return missing
+    }
+
+    private fun countItem(
+        player: Player,
+        plugin: CobblemonPaperPlugin,
+        itemId: String,
+        forTm: Boolean,
+    ): Int {
+        val wanted = toShowdownId(GameItemStacks.normalize(itemId))
+        val contents = player.inventory.contents ?: return 0
+        var total = 0
+        for (stack in contents) {
+            if (stack == null || stack.type.isAir) continue
+            val identified = GameItemStacks.identify(plugin, stack)
+            val actual = if (identified != null) {
+                toShowdownId(GameItemStacks.normalize(identified))
+            } else {
+                toShowdownId(stack.type.key.toString())
+            }
+            if (actual == wanted) total += stack.amount
+        }
+        return total
+    }
+
+    private fun consumeItem(
+        player: Player,
+        plugin: CobblemonPaperPlugin,
+        itemId: String,
+        amount: Int,
+    ): Boolean {
+        val wanted = toShowdownId(GameItemStacks.normalize(itemId))
+        var remaining = amount
+        val contents = player.inventory.contents ?: return false
+        for (index in contents.indices) {
+            if (remaining <= 0) break
+            val stack = contents[index] ?: continue
+            if (stack.type.isAir) continue
+            val identified = GameItemStacks.identify(plugin, stack)
+            val actual = if (identified != null) {
+                toShowdownId(GameItemStacks.normalize(identified))
+            } else {
+                toShowdownId(stack.type.key.toString())
+            }
+            if (actual != wanted) continue
+            val take = minOf(remaining, stack.amount)
+            remaining -= take
+            if (take >= stack.amount) {
+                player.inventory.setItem(index, null)
+            } else {
+                stack.amount = stack.amount - take
+                player.inventory.setItem(index, stack)
+            }
+        }
+        return remaining <= 0
+    }
+
+    private fun craftTm(
+        plugin: CobblemonPaperPlugin,
+        player: Player,
+        page: Int,
+        rawSlot: Int,
+    ): Boolean {
+        val tms = GameItems.tms.all().sortedBy { it.movePath }
+        val tm = tms.getOrNull(page * PAGE_SIZE + rawSlot) ?: return false
+        val missing = missingForTm(plugin, player, tm)
+        if (missing.isNotEmpty()) {
+            player.sendMessage(Component.text(
+                "Missing for TM: ${missing.joinToString(", ")}", NamedTextColor.RED,
+            ))
+            return false
+        }
+        if (!consumeItem(player, plugin, "blank_tm", 1)) {
+            player.sendMessage(Component.text("Missing a blank TM.", NamedTextColor.RED))
+            return false
+        }
+        for (entry in tm.recipe) {
+            if (!consumeItem(player, plugin, entry.item.toString(), entry.count)) {
+                player.sendMessage(Component.text(
+                    "Missing ${entry.item.path} x${entry.count}.", NamedTextColor.RED,
+                ))
+                return false
+            }
+        }
+        val item = GameItemStacks.create(plugin, "tm:${tm.movePath}")
+        if (item == null) {
+            player.sendMessage(Component.text("Could not create the TM item.", NamedTextColor.RED))
+            return false
+        }
+        WorldBlockService.dropOrGive(player, item)
+        player.sendMessage(Component.text(
+            "Crafted TM: ${GameItemStacks.displayName("tm:${tm.movePath}")}.", NamedTextColor.GREEN,
+        ))
+        return true
+    }
+
+    private fun handleTmMachineClick(
+        plugin: CobblemonPaperPlugin,
+        player: Player,
+        holder: GameGuiHolder,
+        rawSlot: Int,
+    ) {
+        val page = holder.data?.toIntOrNull() ?: 0
+        val total = GameItems.tms.all().size
+        val totalPages = ((total + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
+        when (rawSlot) {
+            45 -> openTmMachine(plugin, player, (page - 1).coerceAtLeast(0))
+            50 -> openTmMachine(plugin, player, (page + 1).coerceAtMost(totalPages - 1))
+            53 -> player.closeInventory()
+            in 0 until PAGE_SIZE -> {
+                if (craftTm(plugin, player, page, rawSlot)) {
+                    openTmMachine(plugin, player, page)
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Pasture GUI
+    // ---------------------------------------------------------------------
+
+    fun openPasture(plugin: CobblemonPaperPlugin, player: Player, block: org.bukkit.block.Block) {
+        val session = plugin.sessions?.session(player.uniqueId) ?: run {
+            player.sendMessage(Component.text("Your Pokémon data is not loaded yet.", NamedTextColor.YELLOW))
+            return
+        }
+        if (session.stores == null) {
+            player.sendMessage(Component.text("Your Pokémon data is still loading.", NamedTextColor.YELLOW))
+            return
+        }
+        val stored = PastureService.read(plugin, block)
+        val holder = GameGuiHolder(KIND_PASTURE, PastureService.blockKey(block))
+        val inventory = Bukkit.createInventory(
+            holder, 54, Component.text("Pasture (${stored.size}/${PastureService.CAPACITY})"),
+        )
+        holder.assign(inventory)
+        val party = session.stores?.party
+        if (party != null) {
+            for (slot in 0 until 6) {
+                val pokemon = party.get(slot) ?: continue
+                inventory.setItem(slot, icon(
+                    Material.PLAYER_HEAD,
+                    "Party ${slot + 1}: ${pokemon.describe()}",
+                    if (pokemon.isFainted) NamedTextColor.DARK_GRAY else NamedTextColor.GREEN,
+                    listOf("Click to move to the Pasture."),
+                ))
+            }
+        }
+        stored.forEachIndexed { index, pokemon ->
+            inventory.setItem(9 + index, icon(
+                Material.PLAYER_HEAD,
+                "Pastured: ${pokemon.describe()}",
+                if (pokemon.shiny) NamedTextColor.GOLD else NamedTextColor.AQUA,
+                listOf("Click to withdraw to Party/PC."),
+            ))
+        }
+        inventory.setItem(49, icon(
+            Material.BARREL,
+            "Pasture ${stored.size}/${PastureService.CAPACITY}",
+            NamedTextColor.GOLD,
+            listOf(
+                "Deposit party Pokémon by clicking their party slot.",
+                "Withdraw a pastured Pokémon into Party/PC.",
+            ),
+        ))
+        inventory.setItem(53, icon(Material.BARRIER, "Close", NamedTextColor.GRAY, emptyList()))
+        player.openInventory(inventory)
+    }
+
+    fun handlePastureClick(
+        plugin: CobblemonPaperPlugin,
+        player: Player,
+        holder: GameGuiHolder,
+        rawSlot: Int,
+    ) {
+        if (rawSlot == 53) {
+            player.closeInventory()
+            return
+        }
+        val block = PastureService.blockFromKey(plugin, holder.data)
+        if (block == null) {
+            player.sendMessage(Component.text("That Pasture block is no longer there.", NamedTextColor.RED))
+            player.closeInventory()
+            return
+        }
+        when (rawSlot) {
+            in 0..5 -> {
+                PastureService.deposit(plugin, player, block, rawSlot)
+                openPasture(plugin, player, block)
+            }
+            in 9..24 -> {
+                PastureService.withdraw(plugin, player, block, rawSlot - 9)
+                if (block.state.type == Material.BARREL) openPasture(plugin, player, block)
+            }
+        }
+    }
+
     internal fun handleClick(plugin: CobblemonPaperPlugin, event: InventoryClickEvent, holder: GameGuiHolder) {
         val player = event.whoClicked as? Player ?: return
         val rawSlot = event.rawSlot
@@ -293,6 +566,8 @@ object GameGuis {
         when (holder.kind) {
             KIND_BATTLE -> handleBattleClick(plugin, player, rawSlot)
             KIND_POKEDEX -> handlePokedexClick(plugin, player, holder, rawSlot)
+            KIND_TM_MACHINE -> handleTmMachineClick(plugin, player, holder, rawSlot)
+            KIND_PASTURE -> handlePastureClick(plugin, player, holder, rawSlot)
         }
     }
 

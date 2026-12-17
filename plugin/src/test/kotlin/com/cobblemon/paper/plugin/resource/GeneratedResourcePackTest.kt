@@ -24,14 +24,22 @@ class GeneratedResourcePackTest {
         assertEquals(5, pack.items.size)
         assertTrue(Files.isRegularFile(output))
         assertEquals(40, pack.sha1.length)
-        assertEquals(1 + 5 * 2, pack.fileCount)
+        assertEquals(1 + 5 * 3, pack.fileCount)
 
         ZipFile(output.toFile()).use { zip ->
             val names = zip.entries().asSequence().map { it.name }.toSet()
             assertTrue("pack.mcmeta" in names)
             assertTrue("assets/cobblemonpaper/models/item/tm_thunderbolt.json" in names)
             assertTrue("assets/cobblemonpaper/textures/item/cheri_berry.png" in names)
+            // 1.21.4+ item model definitions bind each Paper item model key to its model.
+            assertTrue("assets/cobblemonpaper/items/tm_thunderbolt.json" in names)
             assertEquals(pack.fileCount, names.size)
+
+            val definition = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/items/tm_thunderbolt.json"),
+            ).readBytes().toString(Charsets.UTF_8)
+            assertTrue(definition.contains("minecraft:model"))
+            assertTrue(definition.contains("cobblemonpaper:item/tm_thunderbolt"))
 
             val model = zip.getInputStream(
                 zip.getEntry("assets/cobblemonpaper/models/item/tm_thunderbolt.json"),
@@ -77,6 +85,29 @@ class GeneratedResourcePackTest {
 
         val all = GeneratedResourcePack.generate(tempDir.resolve("all.zip"))
         assertTrue(all.items.size > 500, "Expected all game items, found ${all.items.size}")
-        assertTrue(all.fileCount > 1000, "Expected model and texture entries, found ${all.fileCount}")
+        assertTrue(all.fileCount > 1000, "Expected model, texture and item definition entries, found ${all.fileCount}")
+    }
+
+    @Test
+    fun `machine block items are bound to generated item models`() {
+        val output = tempDir.resolve("blocks.zip")
+        val pack = GeneratedResourcePack.generateForItems(
+            output,
+            listOf("tm_thunderbolt"),
+            GeneratedResourcePack.BLOCK_MODELS.keys,
+        )
+        assertEquals(1 + 3 + GeneratedResourcePack.BLOCK_MODELS.size * 2, pack.fileCount)
+        ZipFile(output.toFile()).use { zip ->
+            val pcDefinition = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/items/block_pc.json"),
+            ).readBytes().toString(Charsets.UTF_8)
+            assertTrue(pcDefinition.contains("cobblemonpaper:item/block_pc"))
+            val pcModel = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/models/item/block_pc.json"),
+            ).readBytes().toString(Charsets.UTF_8)
+            assertTrue(pcModel.contains("minecraft:block/ender_chest"))
+            assertTrue(zip.getEntry("assets/cobblemonpaper/items/block_campfire_pot.json") != null)
+            assertTrue(zip.getEntry("assets/cobblemonpaper/models/item/block_tm_machine.json") != null)
+        }
     }
 }

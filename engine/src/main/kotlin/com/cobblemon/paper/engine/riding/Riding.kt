@@ -7,7 +7,7 @@
  *
  * Riding settings, species riding behaviours and the ride stat formulas
  * from the original Cobblemon riding data:
- * - `ride_settings/*.json` holds the controller expressions
+ * - `ride_settings` JSON files hold the controller expressions
  * - species/forms hold `riding.behaviours` with a key and stat ranges
  * - `q.get_ride_stats('STAT', 'STYLE', max, min)` interpolates the stat
  *   between max and min using the species stat range plus ride boosts.

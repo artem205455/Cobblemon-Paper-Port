@@ -15,6 +15,7 @@ import com.cobblemon.paper.engine.battles.showdown.GraalShowdownService
 import com.cobblemon.paper.engine.battles.showdown.ShowdownArchive
 import com.cobblemon.paper.engine.catching.CaptureAttempt
 import com.cobblemon.paper.engine.catching.CaptureCalculator
+import com.cobblemon.paper.engine.cooking.CookingRegistry
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.data.GameDataLoader
 import com.cobblemon.paper.engine.data.PokemonJsonCodec
@@ -32,6 +33,7 @@ import com.cobblemon.paper.engine.pokedex.PokedexRegistry
 import com.cobblemon.paper.engine.pokemon.MoveSlot
 import com.cobblemon.paper.engine.pokemon.Pokemon
 import com.cobblemon.paper.engine.pokemon.PokemonFactory
+import com.cobblemon.paper.engine.riding.RideSettingsRegistry
 import com.cobblemon.paper.engine.spawning.SpawnContext
 import com.cobblemon.paper.engine.spawning.SpawnRegistry
 import com.cobblemon.paper.engine.storage.PcBoxes
@@ -72,6 +74,8 @@ class GameService private constructor(
     val spawnRegistry: SpawnRegistry,
     val tags: TagRegistry,
     val npcs: NpcRegistry = NpcRegistry.loadFromClasspath(),
+    val rideSettings: RideSettingsRegistry = RideSettingsRegistry.loadFromClasspath(),
+    val cooking: CookingRegistry = CookingRegistry.loadFromClasspath(GameItems.berries.all()),
 ) : BattleListener {
     @Volatile private var tasksStarted = false
     @Volatile private var shuttingDown = false
@@ -1092,6 +1096,9 @@ class GameService private constructor(
                 showdown.indicateSpeciesInitialized()
                 val data = GameDataLoader.load(showdown)
                 GameItems.preload()
+                val rideSettings = RideSettingsRegistry.loadFromClasspath()
+                val cooking = CookingRegistry.loadFromClasspath(GameItems.berries.all())
+                val npcs = NpcRegistry.loadFromClasspath()
                 val game = GameService(
                     plugin = plugin,
                     showdown = showdown,
@@ -1101,6 +1108,9 @@ class GameService private constructor(
                     pokedex = PokedexRegistry.loadFromClasspath(),
                     spawnRegistry = SpawnRegistry.loadFromClasspath(),
                     tags = TagRegistry.loadFromClasspath(),
+                    npcs = npcs,
+                    rideSettings = rideSettings,
+                    cooking = cooking,
                 )
                 BattleManager.install(
                     showdownService = showdown,
@@ -1112,7 +1122,9 @@ class GameService private constructor(
                     "Showdown ready: ${data.moves} moves, ${data.abilities} abilities, ${data.heldItems} held items, " +
                         "type chart ${data.typeChart.size} types, " +
                         "${GameItems.tms.size} TMs, ${GameItems.berries.size} berries, " +
-                        "${GameItems.fossils.size} fossils, ${game.npcs.size} NPC trainers" +
+                        "${GameItems.fossils.size} fossils, ${game.npcs.size} NPC trainers, " +
+                        "${cooking.recipes.size} cooking recipes, ${cooking.seasonings.size} seasonings, " +
+                        "${rideSettings.size} ride settings" +
                         (if (data.errors.isNotEmpty()) " (${data.errors.size} skipped: ${data.errors.first()})" else "")
                 )
                 return game
