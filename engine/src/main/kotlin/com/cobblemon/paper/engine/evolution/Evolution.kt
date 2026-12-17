@@ -695,3 +695,26 @@ object EvolutionJsonParser {
         }
     }
 }
+
+private fun JsonObject.string(key: String): String? =
+    get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+
+private fun JsonObject.int(key: String): Int? =
+    get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
+
+private fun JsonObject.double(key: String): Double? =
+    get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asDouble
+
+private fun JsonObject.bool(key: String): Boolean? =
+    get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
+
+private fun JsonObject.stringArray(key: String): List<String> {
+    val array = get(key)?.takeIf { it.isJsonArray }?.asJsonArray ?: return emptyList()
+    return array.mapNotNull { element ->
+        when {
+            element.isJsonPrimitive -> element.asString
+            element.isJsonObject -> element.asJsonObject.string("name")
+            else -> null
+        }
+    }
+}
