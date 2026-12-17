@@ -103,9 +103,15 @@ class CaptureCalculatorTest {
         assertEquals(1F / 3F, result.modifiedCatchRate, 0.001F)
     }
 
-    /** A Random that always produces the largest value, so every shake check fails. */
+    /**
+     * A Random whose bounded draws always return the largest allowed value, so
+     * every shake check fails. It overrides nextInt directly because a
+     * nextBits-only implementation returning all ones makes Kotlin's rejection
+     * sampling for non-power-of-two bounds spin forever.
+     */
     private object MaxRandom : Random() {
-        override fun nextBits(bitCount: Int): Int =
-            if (bitCount >= 32) -1 else (1 shl bitCount) - 1
+        override fun nextBits(bitCount: Int): Int = 0
+
+        override fun nextInt(until: Int): Int = until - 1
     }
 }

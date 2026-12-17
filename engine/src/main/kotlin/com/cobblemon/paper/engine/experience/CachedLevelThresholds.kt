@@ -35,6 +35,7 @@ class CachedLevelThresholds(
             }
             level++
         }
-        return 1
+        // Experience at or above the last cached threshold reaches the cap.
+        return levelLimit.coerceAtLeast(1)
     }
 }
