@@ -35,6 +35,7 @@ object SpawnSelector {
         registry: SpawnRegistry,
         context: SpawnContext,
     ): Boolean {
+        if (entry.positionType != context.positionType) return false
         if (!entry.condition.matches(context)) return false
         if (entry.anticondition?.matches(context) == true) return false
         for (presetName in entry.presets) {

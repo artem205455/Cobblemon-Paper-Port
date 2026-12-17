@@ -146,7 +146,7 @@ class SpawnRegistry private constructor(
                 ?: error("spawn $id has an invalid species '$pokemonText'")
             val aspects = tokens.drop(1).map { token ->
                 if (token.contains('=')) {
-                    val key = token.substringBefore('=').lowercase(Locale.ROOT)
+                    val key = token.substringBefore('=').lowercase(Locale.ROOT).replace('_', '-')
                     val value = token.substringAfter('=').lowercase(Locale.ROOT)
                     "$key-$value"
                 } else {

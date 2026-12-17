@@ -75,6 +75,7 @@ data class AbilityPool(val entries: List<String>) {
 
         fun normalize(entry: String): String = entry.removePrefix("h:").trim()
 
+        /** True when an ability list entry uses the original hidden `h:` prefix. */
         fun isHiddenEntry(entry: String): Boolean = entry.startsWith("h:")
     }
 }

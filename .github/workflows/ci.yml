@@ -110,8 +110,10 @@ jobs:
             echo "===== Kotlin diagnostics ====="
             grep -nE '^e: |^w: |What went wrong|Execution failed|> Task .* FAILED' /tmp/gradle-build.log | tail -120 || true
             echo "===== JUnit failures ====="
-            python3 scripts/print-test-failures.py || true
+            python3 scripts/print-test-failures.py > /tmp/junit-failures.txt 2>&1 || true
+            cat /tmp/junit-failures.txt
             echo "===== GitHub error annotations ====="
+            grep -E '^(FAILED:|MESSAGE:)' /tmp/junit-failures.txt | head -80 | sed 's/^/::error title=JUnit::/' || true
             grep '^e: ' /tmp/gradle-build.log | head -50 | sed 's/^/::error title=Kotlin compiler::/' || true
             echo "===== End of failure report ====="
             exit "$status"
