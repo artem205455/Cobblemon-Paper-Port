@@ -72,6 +72,8 @@ jobs:
             tail -25 /tmp/gradle-build.log || true
             echo "===== Kotlin diagnostics ====="
             grep -nE '^e: |^w: |What went wrong|Execution failed|> Task .* FAILED' /tmp/gradle-build.log | tail -120 || true
+            echo "===== JUnit failures ====="
+            python3 scripts/print-test-failures.py || true
             echo "===== GitHub error annotations ====="
             grep '^e: ' /tmp/gradle-build.log | head -50 | sed 's/^/::error title=Kotlin compiler::/' || true
             echo "===== End of failure report ====="
