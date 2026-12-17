@@ -24,6 +24,7 @@ EXPECTED = {
     },
     "plugin": {
         "com.cobblemon.paper.plugin.session.PlayerSessionTest": 4,
+        "com.cobblemon.paper.plugin.gameplay.GameplayServiceTest": 4,
     },
 }
 

@@ -1,12 +1,22 @@
 package com.cobblemon.paper.plugin
 
+import com.cobblemon.paper.engine.abilities.AbilityRegistry
 import com.cobblemon.paper.engine.data.PokemonJsonCodec
 import com.cobblemon.paper.engine.data.SpeciesRegistry
+import com.cobblemon.paper.engine.evolution.EvolutionService
+import com.cobblemon.paper.engine.items.ItemRegistry
+import com.cobblemon.paper.engine.moves.MoveRegistry
+import com.cobblemon.paper.engine.pokedex.PokedexRegistry
+import com.cobblemon.paper.engine.pokedex.PokedexService
+import com.cobblemon.paper.engine.spawning.SpawnRegistry
+import com.cobblemon.paper.engine.spawning.SpawnSelector
 import com.cobblemon.paper.engine.storage.PokemonStoreRepository
 import com.cobblemon.paper.plugin.command.PokemonCommands
 import com.cobblemon.paper.plugin.config.ConfigException
 import com.cobblemon.paper.plugin.config.PluginConfig
 import com.cobblemon.paper.plugin.config.ReloadResult
+import com.cobblemon.paper.plugin.gameplay.GameplayService
+import com.cobblemon.paper.plugin.gameplay.RuntimeData
 import com.cobblemon.paper.plugin.gui.PokemonGuiListener
 import com.cobblemon.paper.plugin.listener.PlayerConnectionListener
 import com.cobblemon.paper.plugin.session.PlayerSessionService
@@ -25,7 +35,8 @@ import java.util.logging.Level
 class CobblemonPaperPlugin : JavaPlugin() {
     @Volatile private var repository: PokemonStoreRepository? = null
     @Volatile private var pendingRepository: PokemonStoreRepository? = null
-    @Volatile private var registry: SpeciesRegistry? = null
+    @Volatile private var runtimeData: RuntimeData? = null
+    @Volatile private var gameplayService: GameplayService? = null
     @Volatile private var sessionService: PlayerSessionService? = null
     @Volatile private var saveIntervalSeconds: Int = 300
     private var periodicSaveTask: BukkitTask? = null
@@ -39,7 +50,9 @@ class CobblemonPaperPlugin : JavaPlugin() {
         private set
 
     val isAcceptingTasks: Boolean get() = acceptingTasks
-    val species: SpeciesRegistry? get() = registry
+    val runtime: RuntimeData? get() = runtimeData
+    val game: GameplayService? get() = gameplayService
+    val species: SpeciesRegistry? get() = runtimeData?.species
     val sessions: PlayerSessionService? get() = sessionService
 
     override fun onEnable() {
@@ -72,15 +85,33 @@ class CobblemonPaperPlugin : JavaPlugin() {
         }
         speciesExecutor = speciesPool
 
-        val speciesFuture = CompletableFuture.supplyAsync(
-            { SpeciesRegistry.loadFromClasspath() },
+        val dataFuture = CompletableFuture.supplyAsync(
+            {
+                val loadedSpecies = SpeciesRegistry.loadFromClasspath()
+                val loadedMoves = MoveRegistry.loadFromSpecies(loadedSpecies)
+                val loadedAbilities = AbilityRegistry.fromSpecies(loadedSpecies)
+                val loadedItems = ItemRegistry.fromSpecies(loadedSpecies)
+                val loadedPokedex = PokedexRegistry.loadFromClasspath()
+                val loadedSpawns = SpawnRegistry.loadFromClasspath()
+                RuntimeData(
+                    species = loadedSpecies,
+                    moves = loadedMoves,
+                    abilities = loadedAbilities,
+                    items = loadedItems,
+                    evolutions = EvolutionService(loadedSpecies),
+                    pokedex = loadedPokedex,
+                    pokedexService = PokedexService(loadedPokedex),
+                    spawns = loadedSpawns,
+                    spawnSelector = SpawnSelector(loadedSpawns),
+                )
+            },
             speciesPool,
         )
         val storageFuture = MysqlPokemonStoreRepository.open(config.toMysqlConfig())
 
         storageFuture
-            .thenCombine(speciesFuture) { repo, loadedRegistry -> repo to loadedRegistry }
-            .thenApply { (repo, loadedRegistry) ->
+            .thenCombine(dataFuture) { repo, loadedData -> repo to loadedData }
+            .thenApply { (repo, loadedData) ->
                 if (!isAcceptingTasks) {
                     repo.close()
                     return@thenApply
@@ -89,10 +120,10 @@ class CobblemonPaperPlugin : JavaPlugin() {
                     repo.close()
                     return@thenApply
                 }
-                val loadedCodec = PokemonJsonCodec(loadedRegistry)
+                val loadedCodec = PokemonJsonCodec(loadedData.species)
                 pendingRepository = repo
                 val scheduled = runMain {
-                    installEngine(repo, loadedRegistry, loadedCodec)
+                    installEngine(repo, loadedData, loadedCodec)
                 }
                 if (!scheduled && pendingRepository === repo) {
                     // onDisable has not closed this repository yet.
@@ -140,7 +171,8 @@ class CobblemonPaperPlugin : JavaPlugin() {
             logger.log(Level.SEVERE, "Failed to finish Pokémon saves during shutdown", e)
         }
         sessionService = null
-        registry = null
+        runtimeData = null
+        gameplayService = null
 
         repository?.let { repo ->
             repository = null
@@ -194,7 +226,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
 
     private fun installEngine(
         repo: PokemonStoreRepository,
-        loadedRegistry: SpeciesRegistry,
+        loadedData: RuntimeData,
         loadedCodec: PokemonJsonCodec,
     ) {
         if (pendingRepository !== repo) {
@@ -208,14 +240,18 @@ class CobblemonPaperPlugin : JavaPlugin() {
         }
 
         val service = PlayerSessionService(this, repo, loadedCodec)
-        registry = loadedRegistry
+        runtimeData = loadedData
+        gameplayService = GameplayService(loadedData)
         repository = repo
         sessionService = service
         isEngineReady = true
         schedulePeriodicSave()
 
         logger.info(
-            "Cobblemon engine ready: ${loadedRegistry.size} species loaded, MySQL storage connected."
+            "Cobblemon engine ready: ${loadedData.species.size} species, " +
+                "${loadedData.moves.size} moves, ${loadedData.abilities.size} abilities, " +
+                "${loadedData.items.size} items, ${loadedData.pokedex.size} dexes, " +
+                "${loadedData.spawns.size} spawn details loaded, MySQL storage connected."
         )
         for (player in server.onlinePlayers) {
             service.onJoin(player)
