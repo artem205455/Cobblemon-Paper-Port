@@ -72,6 +72,159 @@ def stop_mysql() -> None:
     )
 
 
+def run_restart_check(env: dict[str, str]) -> tuple[bool, str, str]:
+    log("Restarting Paper 1.21.11 on the same world and MySQL database")
+    client_env = env.copy()
+    client_env.update(
+        {"MC_HOST": "127.0.0.1", "MC_PORT": "25565", "MC_USER": CLIENT_USER}
+    )
+    process = subprocess.Popen(
+        ["java", "-Xms512M", "-Xmx1G", "-jar", "paper.jar", "--nogui"],
+        cwd=WORK_DIR,
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines: list[str] = []
+    queue_lines: queue.Queue[str | None] = queue.Queue()
+
+    def reader() -> None:
+        assert process.stdout is not None
+        for line in process.stdout:
+            queue_lines.put(line.rstrip("\n"))
+        queue_lines.put(None)
+
+    threading.Thread(target=reader, daemon=True).start()
+
+    done = False
+    engine_ready = False
+    showdown_ready = False
+    host_started = False
+    reused = False
+    sent_op = False
+    started_client = False
+    sent_stop = False
+    client_process = None
+    client_lines: list[str] = []
+    client_returncode = None
+    deadline = time.time() + 240
+    while time.time() < deadline:
+        try:
+            line = queue_lines.get(timeout=0.5)
+        except queue.Empty:
+            if process.poll() is not None and queue_lines.empty():
+                break
+            if client_process is not None and client_process.poll() is not None and not sent_stop:
+                if process.stdin is not None:
+                    try:
+                        process.stdin.write("stop\n")
+                        process.stdin.flush()
+                        sent_stop = True
+                        client_returncode = client_process.returncode
+                        log("Restart bot finished; sent /stop to the restarted server")
+                    except Exception:
+                        pass
+            continue
+        if line is None:
+            break
+        lines.append(line)
+        print(line, flush=True)
+        if "Done (" in line:
+            done = True
+        if "Cobblemon engine ready:" in line:
+            engine_ready = True
+        if "Showdown ready:" in line:
+            showdown_ready = True
+        if "Built-in resource pack host started" in line:
+            host_started = True
+        if "Reusing generated resource pack" in line:
+            reused = True
+        if f"{CLIENT_USER} joined the game" in line and not sent_op:
+            if process.stdin is not None:
+                try:
+                    process.stdin.write(f"op {CLIENT_USER}\n")
+                    process.stdin.flush()
+                    sent_op = True
+                except Exception:
+                    pass
+        if done and engine_ready and showdown_ready and host_started and not started_client:
+            log("Starting restart verification bot")
+            client_process = subprocess.Popen(
+                ["node", "scripts/restart-smoke.mjs"],
+                env=client_env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+            started_client = True
+
+            def client_reader(proc=client_process, collected=client_lines) -> None:
+                assert proc.stdout is not None
+                for client_line in proc.stdout:
+                    clean = client_line.rstrip("\n")
+                    collected.append(clean)
+                    print(f"[restart-client] {clean}", flush=True)
+                proc.wait()
+
+            threading.Thread(target=client_reader, daemon=True).start()
+        if client_process is not None and client_process.poll() is not None and not sent_stop:
+            if process.stdin is not None:
+                try:
+                    process.stdin.write("stop\n")
+                    process.stdin.flush()
+                    sent_stop = True
+                    client_returncode = client_process.returncode
+                    log("Restart bot finished; sent /stop to the restarted server")
+                except Exception:
+                    pass
+        if sent_stop and process.poll() is not None:
+            break
+    if client_process is not None and client_process.poll() is None:
+        client_process.kill()
+        client_process.wait(timeout=10)
+    if client_process is not None:
+        client_returncode = client_process.returncode
+    if process.poll() is None:
+        try:
+            if process.stdin is not None and not sent_stop:
+                process.stdin.write("stop\n")
+                process.stdin.flush()
+        except Exception:
+            pass
+        try:
+            process.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=10)
+    output = "\n".join(lines)
+    client_output = "\n".join(client_lines)
+    ok = True
+    if not done or not engine_ready or not showdown_ready or not host_started:
+        log("ERROR: restarted Paper did not become ready")
+        ok = False
+    if not reused:
+        log("ERROR: restarted pack host did not reuse the generated resource pack")
+        ok = False
+    if client_returncode != 0 or "RESTART_SMOKE_RESULT PASSED" not in client_output:
+        log(f"ERROR: restart client verification failed (exit {client_returncode})")
+        ok = False
+    for marker in (
+        "Invalid Pokémon payload",
+        "Invalid Pokédex payload",
+        "Invalid PC box payload",
+        "Could not load world NPCs",
+    ):
+        if marker in output:
+            log(f"ERROR: restarted server reported saved data load errors: {marker}")
+            ok = False
+    return ok, output, client_output
+
+
 def run_server() -> int:
     if not PLUGIN_JAR.is_file():
         print(f"ERROR: missing plugin JAR {PLUGIN_JAR}", file=sys.stderr)
@@ -341,11 +494,15 @@ def run_server() -> int:
             print(client_output, file=sys.stderr)
         failed = True
     if not failed:
+        restart_ok, _, _ = run_restart_check(env)
+        if not restart_ok:
+            failed = True
+    if not failed:
         log("Paper 1.21.11 runtime smoke test passed")
         log(
             "Real client verification passed (GUI, search, drag/drop, detail, doubles, "
             "world blocks, NPCs, entity riding, cooking, capture, spawns, migration, "
-            "original models/textures/sounds and embedded pack host)"
+            "original models/textures/sounds, embedded pack host and restart persistence)"
         )
     return 1 if failed else 0
 

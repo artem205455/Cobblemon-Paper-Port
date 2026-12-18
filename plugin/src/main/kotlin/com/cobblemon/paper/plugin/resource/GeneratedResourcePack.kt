@@ -193,7 +193,7 @@ object GeneratedResourcePack {
                 // and CI pack generation short while still compressing JSON.
                 zip.setLevel(java.util.zip.Deflater.BEST_SPEED)
                 fun put(name: String, bytes: ByteArray) {
-                    zip.putNextEntry(ZipEntry(name))
+                    zip.putNextEntry(ZipEntry(name).apply { time = 0L })
                     zip.write(bytes)
                     zip.closeEntry()
                     fileCount++
@@ -201,7 +201,7 @@ object GeneratedResourcePack {
                 fun putResource(name: String) {
                     val resource = GeneratedResourcePack::class.java.classLoader
                         .getResourceAsStream(ORIGINAL_RESOURCE_ROOT + name) ?: return
-                    zip.putNextEntry(ZipEntry(name))
+                    zip.putNextEntry(ZipEntry(name).apply { time = 0L })
                     resource.use { it.copyTo(zip) }
                     zip.closeEntry()
                     fileCount++
