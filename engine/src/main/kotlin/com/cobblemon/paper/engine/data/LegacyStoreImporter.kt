@@ -107,6 +107,14 @@ class LegacyStoreImporter(
         return importLines(trimmed) { element -> importElement(element) }
     }
 
+    /** Imports a binary NBT (`.dat`/`.nbt`) PartyStore/PCStore or Pokémon file. */
+    fun importBinaryFile(bytes: ByteArray): List<Pokemon> {
+        val json = LegacyBinaryNbt.readObject(bytes)
+        val store = importStore(json)
+        if (store.isNotEmpty()) return store
+        return listOf(importer.importJsonObject(json))
+    }
+
     /** Imports exported MongoDB Extended JSON documents (single, array or NDJSON). */
     fun importMongoDocuments(text: String): List<Pokemon> {
         val trimmed = text.trim()

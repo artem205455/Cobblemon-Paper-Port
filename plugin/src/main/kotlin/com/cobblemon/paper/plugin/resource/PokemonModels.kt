@@ -11,18 +11,27 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Converts the original Cobblemon bedrock Pokémon geometry into vanilla Java
- * item models. Bedrock box UVs and per-face UVs are translated into Java face
- * UVs and the original Pokémon textures are referenced from the generated pack,
- * so a vanilla Paper client renders Pokémon without the Cobblemon mod.
+ * Converts the original Cobblemon bedrock geometry (Pokémon and NPC models)
+ * into vanilla Java item models. Bedrock box UVs and per-face UVs are
+ * translated into Java face UVs and the original textures are referenced from
+ * the generated pack, so a vanilla Paper client renders Pokémon, forms, shiny
+ * variants, NPCs and machine blocks without the Cobblemon mod.
  */
 object PokemonModels {
     const val NAMESPACE = GeneratedResourcePack.NAMESPACE
     const val DISPLAY_TAG = "cobblemonpaper_pokemon"
+    const val NPC_DISPLAY_TAG = "cobblemonpaper_npc"
     private const val MODELS_PREFIX = "assets/cobblemon/bedrock/pokemon/models/"
     private const val TEXTURES_PREFIX = "assets/cobblemon/textures/pokemon/"
+    private const val NPC_MODELS_PREFIX = "assets/cobblemon/bedrock/npcs/models/"
+    private const val NPC_TEXTURES_PREFIX = "assets/cobblemon/textures/npcs/"
     private const val ORIGINAL_RESOURCE_ROOT = "data/cobblemon/port-assets/"
     private val FACES = listOf("north", "south", "east", "west", "up", "down")
+    private val GENERIC_FORM_TOKENS = setOf(
+        "normal", "form", "bias", "region", "customized", "official", "default", "base",
+        "standard", "male", "female", "genderless", "cobblemon", "gen1", "gen2", "gen3",
+        "gen4", "gen5", "gen6", "gen7", "gen8", "gen9",
+    )
 
     data class Model(
         /** Item model definition key used by ItemMeta#setItemModel. */
@@ -50,9 +59,30 @@ object PokemonModels {
         val height: Double,
     )
 
+    private class GeoFile(
+        val entry: String,
+        val base: String,
+        val tokens: Set<String>,
+    )
+
+    private class TextureSet(
+        val baseName: String,
+        val baseEntry: String,
+        val shinyEntry: String?,
+        val tokens: Set<String>,
+    ) {
+        val hasShiny: Boolean get() = shinyEntry != null && shinyEntry != baseEntry
+    }
+
+    private class SpeciesAssets(
+        val dir: String,
+        val geometries: List<GeoFile>,
+        val textures: List<TextureSet>,
+    )
+
     private val entries: List<String> = GeneratedResourcePack.originalAssetEntries()
-    private val entrySet: Set<String> = entries.toSet()
     private val modelEntries: List<String> = GeneratedResourcePack.pokemonModelEntries()
+    private val entrySet: Set<String> = entries.toSet()
     private val modelEntrySet: Set<String> = modelEntries.toSet()
 
     private val dirsBySpecies: Map<String, String> by lazy {
@@ -72,6 +102,53 @@ object PokemonModels {
         map
     }
 
+    private val assetsBySpecies: Map<String, SpeciesAssets> by lazy {
+        val geosByDir = linkedMapOf<String, MutableList<String>>()
+        for (entry in modelEntries) {
+            if (!entry.startsWith(MODELS_PREFIX) || !entry.endsWith(".geo.json")) continue
+            val rest = entry.removePrefix(MODELS_PREFIX)
+            val dir = rest.substringBefore('/')
+            if (dir.isBlank() || dir == rest) continue
+            geosByDir.getOrPut(dir) { mutableListOf() }.add(entry)
+        }
+        val texturesByDir = linkedMapOf<String, MutableList<String>>()
+        for (entry in entries) {
+            if (!entry.startsWith(TEXTURES_PREFIX) || !entry.endsWith(".png")) continue
+            val rest = entry.removePrefix(TEXTURES_PREFIX)
+            val dir = rest.substringBefore('/')
+            if (dir.isBlank() || dir == rest) continue
+            val file = rest.substringAfter('/')
+            if (file.contains("_alpha") || file.contains("_flame") || file.contains("_emissive")) continue
+            texturesByDir.getOrPut(dir) { mutableListOf() }.add(entry)
+        }
+        val result = linkedMapOf<String, SpeciesAssets>()
+        for ((species, dir) in dirsBySpecies) {
+            val geos = geosByDir[dir].orEmpty().sorted().mapNotNull { entry ->
+                val base = entry.substringAfterLast('/').removeSuffix(".geo.json").lowercase(Locale.ROOT)
+                if (base.isBlank()) null else GeoFile(entry, safeId(base), tokensFor(base, species))
+            }
+            val byBase = linkedMapOf<String, Pair<String?, String?>>()
+            for (entry in texturesByDir[dir].orEmpty().sorted()) {
+                val fileName = entry.substringAfterLast('/').removeSuffix(".png").lowercase(Locale.ROOT)
+                if (fileName.isBlank()) continue
+                val shiny = fileName.endsWith("_shiny")
+                val base = if (shiny) fileName.removeSuffix("_shiny") else fileName
+                if (base.isBlank()) continue
+                val previous = byBase[base] ?: (null to null)
+                byBase[base] = if (shiny) previous.first to entry else entry to previous.second
+            }
+            val textures = byBase.mapNotNull { (base, pair) ->
+                val baseEntry = pair.first ?: pair.second ?: return@mapNotNull null
+                val shinyEntry = pair.second?.takeIf { pair.first != null }
+                TextureSet(base, baseEntry, shinyEntry, tokensFor(base, species))
+            }.sortedBy { it.baseName }
+            if (geos.isNotEmpty() && textures.isNotEmpty()) {
+                result[species] = SpeciesAssets(dir, geos, textures)
+            }
+        }
+        result
+    }
+
     private val geometryCache = ConcurrentHashMap<String, Geometry>()
 
     private fun geometry(entry: String): Geometry? {
@@ -85,147 +162,262 @@ object PokemonModels {
         return parsed
     }
 
-    private class VariantFiles(
-        val male: String?,
-        val female: String?,
-        val neutral: String?,
-    )
-
-    private fun modelEntry(dir: String, fileName: String): String? {
-        val entry = "$MODELS_PREFIX$dir/$fileName"
-        return entry.takeIf { it in modelEntrySet }
+    private fun normalTokens(value: String): List<String> {
+        val normalized = value.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), "_")
+            .trim('_')
+        return normalized.split('_').filter { it.isNotEmpty() }
     }
 
-    private fun filesFor(dir: String): VariantFiles {
-        val base = dir.substringAfter('_', dir)
-        val neutral = listOf(
-            "$base.geo.json",
-            "${base}_male_female.geo.json",
-            "${base}_female_male.geo.json",
-        ).firstNotNullOfOrNull { modelEntry(dir, it) }
-        return VariantFiles(
-            male = modelEntry(dir, "${base}_male.geo.json"),
-            female = modelEntry(dir, "${base}_female.geo.json"),
-            neutral = neutral,
-        )
+    private fun aliasToken(token: String): String = when (token) {
+        "alolan" -> "alola"
+        "galarian" -> "galar"
+        "hisuian" -> "hisui"
+        "paldean" -> "paldea"
+        "gigantamax" -> "gmax"
+        else -> token
     }
 
-    private fun textureEntry(dir: String, species: String, shiny: Boolean): String? {
-        val prefix = "$TEXTURES_PREFIX$dir/"
-        val exact = prefix + species + (if (shiny) "_shiny.png" else ".png")
-        if (exact in entrySet) return exact
-        val pngs = entries.filter {
-            it.startsWith(prefix) && it.endsWith(".png") &&
-                !it.contains("_emissive") && !it.contains("gigantamax")
-        }
-        return if (shiny) {
-            pngs.firstOrNull { it.endsWith("_shiny.png") }
+    private fun tokensFor(value: String, species: String): Set<String> {
+        val parts = normalTokens(value)
+        val speciesParts = normalTokens(species)
+        val relative = if (parts.size >= speciesParts.size &&
+            parts.subList(0, speciesParts.size) == speciesParts
+        ) {
+            parts.drop(speciesParts.size)
         } else {
-            pngs.firstOrNull { !it.endsWith("_shiny.png") && !it.endsWith("_alpha.png") }
+            parts
+        }
+        return relative.map(::aliasToken).toSet()
+    }
+
+    private fun formTokens(formName: String, aspects: Set<String>): Set<String> {
+        val result = linkedSetOf<String>()
+        for (source in listOf(formName) + aspects) {
+            for (token in normalTokens(source)) {
+                if (token in GENERIC_FORM_TOKENS) continue
+                result.add(aliasToken(token))
+            }
+        }
+        return result
+    }
+
+    private fun geometryScore(geo: GeoFile, gender: Gender, forms: Set<String>): Int {
+        var score = 0
+        val tokens = geo.tokens
+        val hasMale = "male" in tokens
+        val hasFemale = "female" in tokens
+        when (gender) {
+            Gender.MALE -> when {
+                hasMale && !hasFemale -> score += 6
+                hasMale -> score += 2
+                hasFemale -> score -= 8
+            }
+            Gender.FEMALE -> when {
+                hasFemale && !hasMale -> score += 6
+                hasFemale -> score += 2
+                hasMale -> score -= 8
+            }
+            Gender.GENDERLESS -> when {
+                hasMale && hasFemale -> score += 4
+                !hasMale && !hasFemale -> score += 2
+                else -> score -= 2
+            }
+        }
+        score += tokens.count { it in forms } * 10
+        score -= tokens.count { it !in forms && it != "male" && it != "female" }
+        return score
+    }
+
+    private fun textureScore(texture: TextureSet, forms: Set<String>): Int {
+        var score = texture.tokens.count { it in forms } * 10
+        score -= texture.tokens.count { it !in forms }
+        if (forms.isEmpty() && texture.tokens.isEmpty()) score += 5
+        return score
+    }
+
+    private fun textureSuffix(baseName: String, species: String): String {
+        val base = baseName.lowercase(Locale.ROOT)
+        val normalizedSpecies = species.lowercase(Locale.ROOT)
+        return when {
+            base == normalizedSpecies -> ""
+            base.startsWith("${normalizedSpecies}_") ->
+                safeId(base.removePrefix("${normalizedSpecies}_"))
+            else -> safeId(base)
         }
     }
 
     private fun textureId(entry: String): String =
         "cobblemon:" + entry.removePrefix("assets/cobblemon/textures/").removeSuffix(".png")
 
+    private fun definitionJson(model: String): String =
+        """{"model":{"type":"minecraft:model","model":"$model"}}"""
+
+    private fun childModel(parent: String, texture: String): JsonObject = JsonObject().apply {
+        addProperty("parent", parent)
+        add("textures", JsonObject().apply {
+            addProperty("layer0", texture)
+            addProperty("particle", texture)
+        })
+    }
+
+    private fun bestGeometry(assets: SpeciesAssets, gender: Gender, forms: Set<String>): GeoFile? =
+        assets.geometries.sortedWith(
+            compareByDescending<GeoFile> { geometryScore(it, gender, forms) }
+                .thenBy { it.base.length }
+                .thenBy { it.base },
+        ).firstOrNull()
+
+    private fun bestTexture(
+        textures: List<TextureSet>,
+        forms: Set<String>,
+        requireShiny: Boolean,
+    ): TextureSet? = textures.asSequence()
+        .filter { !requireShiny || it.hasShiny }
+        .sortedWith(
+            compareByDescending<TextureSet> { textureScore(it, forms) }
+                .thenBy { it.baseName.length }
+                .thenBy { it.baseName },
+        ).firstOrNull()
+
     /**
-     * The item model for a Pokémon species, gender and shininess. Returns null
-     * when no original geometry and texture exist for the species.
+     * The item model for a Pokémon species, form, gender and shininess. Returns
+     * null when no original geometry and texture exist for the species.
      */
-    fun modelFor(speciesId: String, gender: Gender, shiny: Boolean): Model? {
+    fun modelFor(
+        speciesId: String,
+        formName: String = "Normal",
+        aspects: Set<String> = emptySet(),
+        gender: Gender = Gender.GENDERLESS,
+        shiny: Boolean = false,
+    ): Model? {
         val species = speciesId.trim().lowercase(Locale.ROOT).substringAfter(':')
-        val dir = dirsBySpecies[species] ?: return null
-        val files = filesFor(dir)
-        val variant = when (gender) {
-            Gender.FEMALE -> when {
-                files.female != null -> "female" to files.female
-                files.neutral != null -> "neutral" to files.neutral
-                files.male != null -> "male" to files.male
-                else -> return null
-            }
-            Gender.MALE -> when {
-                files.male != null -> "male" to files.male
-                files.neutral != null -> "neutral" to files.neutral
-                files.female != null -> "female" to files.female
-                else -> return null
-            }
-            Gender.GENDERLESS -> when {
-                files.neutral != null -> "neutral" to files.neutral
-                files.male != null -> "male" to files.male
-                files.female != null -> "female" to files.female
-                else -> return null
+        val assets = assetsBySpecies[species] ?: return null
+        val forms = formTokens(formName, aspects)
+        val geo = bestGeometry(assets, gender, forms) ?: return null
+        val selected = bestTexture(assets.textures, forms, requireShiny = false) ?: return null
+        var texture = selected
+        var shinyUsed = false
+        if (shiny && selected.hasShiny) {
+            shinyUsed = true
+        } else if (shiny) {
+            val shinySet = bestTexture(assets.textures, forms, requireShiny = true)
+            if (shinySet != null && textureScore(shinySet, forms) >= textureScore(selected, forms)) {
+                texture = shinySet
+                shinyUsed = true
             }
         }
-        val key = "${species}_${variant.first}"
-        val baseTexture = textureEntry(dir, species, false)
-        val shinyTexture = if (shiny) textureEntry(dir, species, true) else null
-        if (baseTexture == null && shinyTexture == null) return null
-        val chosenTexture = shinyTexture ?: baseTexture ?: return null
-        val shinyModel = shinyTexture != null && shinyTexture != baseTexture
-        val geometry = geometry(variant.second)
-        if (geometry == null || geometry.cubes.isEmpty()) return null
-        val suffix = if (shinyModel) "_shiny" else ""
-        return Model(
-            definitionKey = "poke_$key$suffix",
-            modelPath = "poke/$key$suffix",
-            height = geometry.height,
-        )
+        val suffix = textureSuffix(texture.baseName, species)
+        val keyBase = if (suffix.isEmpty()) geo.base else "${geo.base}__$suffix"
+        val modelPath = if (shinyUsed) "${keyBase}_shiny" else keyBase
+        val geometry = geometry(geo.entry) ?: return null
+        if (geometry.cubes.isEmpty()) return null
+        return Model("poke_$modelPath", modelPath, geometry.height)
     }
 
     /** Emits the converted models of every original Pokémon species through [emit]. */
     fun generateModels(emit: (String, ByteArray) -> Unit) {
-        for ((species, dir) in dirsBySpecies) {
-            val filesInfo = filesFor(dir)
-            val variants = linkedMapOf(
-                "male" to filesInfo.male,
-                "female" to filesInfo.female,
-                "neutral" to filesInfo.neutral,
-            )
-            val baseTexture = textureEntry(dir, species, false)
-            val shinyTexture = textureEntry(dir, species, true)
-            for ((variant, entry) in variants) {
-                if (entry == null) continue
-                // Do not cache during pack generation: geometry for every species
-                // would otherwise stay in memory for the whole build.
+        for ((species, assets) in assetsBySpecies) {
+            val baseTexture = assets.textures.firstOrNull { it.tokens.isEmpty() }
+                ?: assets.textures.firstOrNull() ?: continue
+            val defaultTextureId = textureId(baseTexture.baseEntry)
+            val geometryBases = linkedSetOf<String>()
+            for (geo in assets.geometries) {
                 val geometry = try {
-                    parseGeometry(entry)
+                    parseGeometry(geo.entry)
                 } catch (_: RuntimeException) {
                     null
                 } ?: continue
                 if (geometry.cubes.isEmpty()) continue
-                val key = "${species}_$variant"
-                val modelPath = "poke/$key"
-                val texture = baseTexture ?: shinyTexture ?: continue
-                val model = buildModelJson(geometry, textureId(texture))
+                geometryBases.add(geo.base)
+                val model = buildModelJson(geometry, defaultTextureId)
                 emit(
-                    "assets/$NAMESPACE/models/$modelPath.json",
+                    "assets/$NAMESPACE/models/poke/${geo.base}.json",
                     model.toString().toByteArray(Charsets.UTF_8),
                 )
-                emit(
-                    "assets/$NAMESPACE/items/poke_$key.json",
-                    """{"model":{"type":"minecraft:model","model":"$NAMESPACE:$modelPath"}}"""
-                        .toByteArray(Charsets.UTF_8),
-                )
-                if (shinyTexture != null && shinyTexture != baseTexture) {
-                    val shinyModel = JsonObject().apply {
-                        addProperty("parent", "$NAMESPACE:$modelPath")
-                        add("textures", JsonObject().apply {
-                            addProperty("layer0", textureId(shinyTexture))
-                            addProperty("particle", textureId(shinyTexture))
-                        })
+            }
+            for (geo in assets.geometries) {
+                if (geo.base !in geometryBases) continue
+                for (texture in assets.textures) {
+                    val suffix = textureSuffix(texture.baseName, species)
+                    val keyBase = if (suffix.isEmpty()) geo.base else "${geo.base}__$suffix"
+                    if (suffix.isNotEmpty()) {
+                        emit(
+                            "assets/$NAMESPACE/models/poke/$keyBase.json",
+                            childModel("$NAMESPACE:poke/${geo.base}", textureId(texture.baseEntry))
+                                .toString().toByteArray(Charsets.UTF_8),
+                        )
                     }
                     emit(
-                        "assets/$NAMESPACE/models/poke/${key}_shiny.json",
-                        shinyModel.toString().toByteArray(Charsets.UTF_8),
+                        "assets/$NAMESPACE/items/poke_$keyBase.json",
+                        definitionJson("$NAMESPACE:poke/$keyBase").toByteArray(Charsets.UTF_8),
                     )
-                    emit(
-                        "assets/$NAMESPACE/items/poke_${key}_shiny.json",
-                        """{"model":{"type":"minecraft:model","model":"$NAMESPACE:poke/${key}_shiny"}}"""
-                            .toByteArray(Charsets.UTF_8),
-                    )
+                    if (texture.hasShiny) {
+                        val shinyKey = "${keyBase}_shiny"
+                        emit(
+                            "assets/$NAMESPACE/models/poke/$shinyKey.json",
+                            childModel("$NAMESPACE:poke/$keyBase", textureId(texture.shinyEntry!!))
+                                .toString().toByteArray(Charsets.UTF_8),
+                        )
+                        emit(
+                            "assets/$NAMESPACE/items/poke_$shinyKey.json",
+                            definitionJson("$NAMESPACE:poke/$shinyKey").toByteArray(Charsets.UTF_8),
+                        )
+                    }
                 }
             }
         }
+    }
+
+    /** Emits converted original NPC models (trainer/alex/steve/sacchi) through [emit]. */
+    fun generateNpcModels(emit: (String, ByteArray) -> Unit) {
+        val npcGeometries = modelEntries.filter {
+            it.startsWith(NPC_MODELS_PREFIX) && it.endsWith(".geo.json")
+        }.sorted()
+        for (entry in npcGeometries) {
+            val name = safeId(entry.substringAfterLast('/').removeSuffix(".geo.json").lowercase(Locale.ROOT))
+            if (name.isBlank()) continue
+            val geometry = try {
+                parseGeometry(entry)
+            } catch (_: RuntimeException) {
+                null
+            } ?: continue
+            if (geometry.cubes.isEmpty()) continue
+            val texture = npcTexture(name) ?: continue
+            emit(
+                "assets/$NAMESPACE/models/npc/$name.json",
+                buildModelJson(geometry, textureId(texture)).toString().toByteArray(Charsets.UTF_8),
+            )
+            emit(
+                "assets/$NAMESPACE/items/npc_$name.json",
+                definitionJson("$NAMESPACE:npc/$name").toByteArray(Charsets.UTF_8),
+            )
+        }
+    }
+
+    private fun npcTexture(name: String): String? {
+        val preferred = when (name) {
+            "trainer" -> "assets/cobblemon/textures/npcs/standard/trainer.png"
+            "sacchi" -> "assets/cobblemon/textures/npcs/sacchi/sacchi.png"
+            else -> null
+        }
+        if (preferred != null && preferred in entrySet) return preferred
+        val candidates = entries.filter {
+            it.startsWith(NPC_TEXTURES_PREFIX) && it.endsWith(".png") && !it.contains("_emissive")
+        }.sorted()
+        return candidates.firstOrNull { it.endsWith("/$name.png") }
+            ?: candidates.firstOrNull { it == "assets/cobblemon/textures/npcs/default.png" }
+            ?: candidates.firstOrNull()
+    }
+
+    /** Item model definition key for a world NPC id, or null when assets are absent. */
+    fun npcDefinitionKey(npcId: String): String? {
+        val normalized = npcId.trim().lowercase(Locale.ROOT).substringAfter(':')
+        for (candidate in listOf(normalized, normalized.substringBefore('_'))) {
+            val entry = "$NPC_MODELS_PREFIX$candidate.geo.json"
+            if (entry in modelEntrySet) return "npc_${safeId(candidate)}"
+        }
+        return if ("${NPC_MODELS_PREFIX}trainer.geo.json" in modelEntrySet) "npc_trainer" else null
     }
 
     private fun parseGeometry(entry: String): Geometry? {

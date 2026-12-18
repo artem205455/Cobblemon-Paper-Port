@@ -8,6 +8,7 @@ import mineflayer from 'mineflayer'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
@@ -25,6 +26,31 @@ function log(message) {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function nbtString(value) {
+  const text = Buffer.from(value, 'utf8')
+  const length = Buffer.alloc(2)
+  length.writeUInt16BE(text.length)
+  return Buffer.concat([length, text])
+}
+
+function nbtInt(value) {
+  const bytes = Buffer.alloc(4)
+  bytes.writeInt32BE(value)
+  return bytes
+}
+
+function legacyPokemonNbt() {
+  const uuid = Buffer.concat([nbtInt(4), ...[9, 10, 11, 12].map(nbtInt)])
+  const body = Buffer.concat([
+    Buffer.from([0x0b]), nbtString('UUID'), uuid,
+    Buffer.from([0x08]), nbtString('Species'), nbtString('cobblemon:charmander'),
+    Buffer.from([0x03]), nbtString('Level'), nbtInt(12),
+    Buffer.from([0x00]),
+  ])
+  const root = Buffer.concat([Buffer.from([0x0a]), nbtString(''), body])
+  return zlib.gzipSync(root)
+}
 
 function withTimeout(promise, timeoutMs, label) {
   let timer
@@ -856,6 +882,12 @@ async function main() {
       'assets/cobblemonpaper/items/poke_pikachu_male_shiny.json',
       'assets/cobblemonpaper/models/poke/pikachu_male.json',
       'assets/cobblemonpaper/models/poke/pikachu_male_shiny.json',
+      'assets/cobblemonpaper/items/poke_pikachu_cap_male__cap_partner.json',
+      'assets/cobblemonpaper/items/poke_pikachu_male__gigantamax.json',
+      'assets/cobblemon/models/item/tm/electric_tm.json',
+      'assets/cobblemon/textures/npcs/standard/trainer.png',
+      'assets/cobblemonpaper/items/npc_trainer.json',
+      'assets/cobblemonpaper/models/npc/trainer.json',
     ]) {
       if (!entries.includes(entry)) {
         throw new Error(`Resource pack is missing ${entry}`)
@@ -863,6 +895,9 @@ async function main() {
     }
     if (entries.includes('assets/cobblemon/bedrock/pokemon/models/0025_pikachu/pikachu_male.geo.json')) {
       throw new Error('Resource pack should ship converted Java models, not raw bedrock geometry')
+    }
+    if (entries.includes('assets/cobblemon/bedrock/npcs/models/trainer.geo.json')) {
+      throw new Error('Resource pack should ship converted NPC models, not raw NPC bedrock geometry')
     }
   })
 
@@ -937,6 +972,9 @@ async function main() {
     if (!mountText.includes('Garchomp Lv.50') || !mountText.includes('(LAND)')) {
       throw new Error(`Horse mount is missing the Pokémon custom name: ${mountText.slice(0, 300)}`)
     }
+    const mountDisplay = await waitForItemDisplay(mount.position, 3)
+    if (!mountDisplay) throw new Error('Riding mount has no visible Pokémon ItemDisplay model')
+    const mountDisplayId = mountDisplay.id
     await sleep(700)
     const selector = '@e[type=horse,limit=1]'
     const before = await entityPosition(selector)
@@ -970,6 +1008,11 @@ async function main() {
       () => Object.values(bot.entities).every((entity) => entity.name !== 'horse'),
       5000,
       'the horse mount entity to be removed',
+    )
+    await waitUntil(
+      () => !bot.entities[mountDisplayId],
+      5000,
+      'the riding Pokémon ItemDisplay to be removed',
     )
     // The controlled mount moved server-side while the bot's own physics was
     // paused, so put the client back at the horse's verified position.
@@ -1273,6 +1316,8 @@ async function main() {
     await command('/cobblemon npc spawn standard', 'Spawned trainer')
     const npc = await waitForArmorStand((entity) => entityText(entity).includes('Trainer'))
     if (!npc) throw new Error('Interactive NPC ArmorStand was not spawned in the world')
+    const npcDisplay = await waitForItemDisplay(npc.position, 3)
+    if (!npcDisplay) throw new Error('NPC trainer has no visible trainer ItemDisplay model')
     await tpNear(npc, 2.0)
     clearChat()
     await activateEntity(npc)
@@ -1400,10 +1445,6 @@ async function main() {
     }
     fs.writeFileSync(path.join(partyDir, `${playerUuid}.json`), JSON.stringify(partyStore))
     fs.writeFileSync(path.join(pcDir, `${playerUuid}.json`), JSON.stringify(pcStore))
-    fs.writeFileSync(
-      path.join(legacyDir, 'pokemon', 'legacy.dat'),
-      Buffer.from([0x0a, 0x00, 0x00, 0x01]),
-    )
     const mongoFile = path.join(legacyRoot, 'mongo-export.jsonl')
     fs.writeFileSync(
       mongoFile,
@@ -1414,23 +1455,26 @@ async function main() {
         Ability: { AbilityName: 'torrent' },
       }) + '\n',
     )
+    fs.writeFileSync(
+      path.join(legacyDir, 'pokemon', 'zzlegacy.dat'),
+      legacyPokemonNbt(),
+    )
     await command(
       `/cobblemon migrate world ${legacyDir}`,
-      'Migration finished: 3 files, 2 Pokémon found, 2 imported',
+      'Migration finished: 3 files, 3 Pokémon found, 3 imported',
       15000,
     )
-    await waitForChat('binary NBT is not supported')
     await command(
       `/cobblemon migrate world ${legacyDir}`,
-      'Migration finished: 3 files, 2 Pokémon found, 0 imported',
+      'Migration finished: 3 files, 3 Pokémon found, 0 imported',
       15000,
     )
-    await waitForChat('1 skipped')
     await command(
       `/cobblemon migrate db CobbleBot ${mongoFile}`,
       'Migration finished: 1 files, 1 Pokémon found, 1 imported',
       15000,
     )
+    await command('/pokemon info pc 1', 'Charmander Lv.12')
     await command('/pokemon info party 5', 'Party slot 5:')
     await waitForChat('Charmander Lv.10')
     await command('/pokemon info party 6', 'Party slot 6:')

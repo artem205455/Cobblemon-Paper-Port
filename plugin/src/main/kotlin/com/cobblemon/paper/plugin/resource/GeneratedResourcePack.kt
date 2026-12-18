@@ -217,6 +217,7 @@ object GeneratedResourcePack {
                     // so the full 100+ MB pack never sits in memory twice.
                     for (entry in originalEntries) putResource(entry)
                     PokemonModels.generateModels { name, bytes -> put(name, bytes) }
+                    PokemonModels.generateNpcModels { name, bytes -> put(name, bytes) }
                     put(
                         "COBBLEMON_PAPER_PORT_NOTICE.txt",
                         (

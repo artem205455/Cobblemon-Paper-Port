@@ -6,6 +6,7 @@ import com.cobblemon.paper.engine.riding.RideSettingsRegistry
 import com.cobblemon.paper.engine.riding.RidingStyle
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
 import com.cobblemon.paper.plugin.audio.CobblemonSounds
+import com.cobblemon.paper.plugin.game.PokemonDisplay
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Location
@@ -53,6 +54,7 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
         var speed: Double,
         var jump: Double,
         var lastLocation: Location,
+        var displayId: UUID? = null,
         var movingTicks: Int = 0,
         var startedAt: Long = System.currentTimeMillis(),
     )
@@ -146,6 +148,7 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
             speed = speed,
             jump = jump,
             lastLocation = mount.location.clone(),
+            displayId = PokemonDisplay.spawnVisual(plugin, mount.location, pokemon),
         )
         rides[player.uniqueId] = ride
         playRideSound(player, style)
@@ -162,6 +165,8 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
 
     fun dismount(playerId: UUID, styleChange: Boolean): Boolean {
         val ride = rides.remove(playerId) ?: return false
+        PokemonDisplay.removeById(ride.displayId)
+        ride.displayId = null
         val player = plugin.server.getPlayer(playerId)
         val mount = plugin.server.getEntity(ride.mountId)
         if (mount != null && player != null) {
@@ -296,6 +301,8 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
         val jump = RideService.compute(ride.pokemon, registry, style, "jumpExpr") ?: 0.0
         val infinite = RideService.boolean(ride.pokemon, registry, style, "infiniteStamina", false)
         val oldMount = plugin.server.getEntity(ride.mountId)
+        PokemonDisplay.removeById(ride.displayId)
+        ride.displayId = null
         if (oldMount != null && player.vehicle?.uniqueId == oldMount.uniqueId) {
             oldMount.removePassenger(player)
         }
@@ -308,6 +315,7 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
         }
         oldMount?.remove()
         ride.mountId = newMount.uniqueId
+        ride.displayId = PokemonDisplay.spawnVisual(plugin, newMount.location, ride.pokemon)
         ride.style = style
         ride.speed = speed
         ride.maxStamina = if (infinite) 1.0 else maxOf(stamina, 1.0)
@@ -361,6 +369,7 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
             return
         }
         val mountLocation = mount.location
+        ride.displayId = PokemonDisplay.syncVisual(plugin, ride.displayId, mountLocation, ride.pokemon)
         val inWater = player.isInWater || mount.isInWater || mountLocation.block.type == Material.WATER
         val flying = ride.style == RidingStyle.AIR && !mount.isOnGround
         val desired = RideService.bestStyle(ride.pokemon, inWater = inWater, flying = flying)

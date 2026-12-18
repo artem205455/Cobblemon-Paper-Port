@@ -141,7 +141,11 @@ class WorldNpcService(private val plugin: CobblemonPaperPlugin) {
             player.sendMessage(Component.text("No world trainer matches '$query'.", NamedTextColor.RED))
             return false
         }
-        findEntity(placement)?.remove()
+        val entity = findEntity(placement)
+        if (entity != null) {
+            com.cobblemon.paper.plugin.game.PokemonDisplay.removeNpc(plugin, entity)
+            entity.remove()
+        }
         placements.remove(placement.id)
         save()
         player.sendMessage(Component.text(
@@ -153,7 +157,11 @@ class WorldNpcService(private val plugin: CobblemonPaperPlugin) {
     fun spawnIfMissing(placement: Placement) {
         val world = plugin.server.getWorld(placement.world) ?: return
         if (!world.isChunkLoaded(placement.x.toInt() shr 4, placement.z.toInt() shr 4)) return
-        if (findEntity(placement) != null) return
+        val existing = findEntity(placement)
+        if (existing != null) {
+            com.cobblemon.paper.plugin.game.PokemonDisplay.attachNpc(plugin, existing, placement.npcId)
+            return
+        }
         spawnMarker(placement, world)
     }
 
@@ -188,8 +196,7 @@ class WorldNpcService(private val plugin: CobblemonPaperPlugin) {
         val stand = world.spawn(location, ArmorStand::class.java)
         stand.setMarker(false)
         stand.setBasePlate(false)
-        stand.setVisible(true)
-        stand.setArms(true)
+        stand.setVisible(false)
         stand.setGravity(false)
         stand.setInvulnerable(true)
         stand.setPersistent(true)
@@ -201,6 +208,7 @@ class WorldNpcService(private val plugin: CobblemonPaperPlugin) {
         stand.persistentDataContainer.set(
             key(NPC_ENTITY_KEY), PersistentDataType.STRING, placement.id.toString(),
         )
+        com.cobblemon.paper.plugin.game.PokemonDisplay.attachNpc(plugin, stand, placement.npcId)
     }
 
     fun isNpc(entity: org.bukkit.entity.Entity): Boolean =

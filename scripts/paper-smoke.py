@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from pathlib import Path
 import queue
@@ -11,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 
 PAPER_URL = (
     "https://fill-data.papermc.io/v1/objects/"
@@ -223,6 +226,114 @@ def run_restart_check(env: dict[str, str]) -> tuple[bool, str, str]:
             log(f"ERROR: restarted server reported saved data load errors: {marker}")
             ok = False
     return ok, output, client_output
+
+
+def verify_generated_pack() -> bool:
+    path = WORK_DIR / "plugins/Cobblemon/resourcepack/cobblemon-paper-generated.zip"
+    if not path.is_file():
+        log("ERROR: generated resource pack is missing")
+        return False
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    sha256 = digest.hexdigest()
+    log(f"Generated pack: bytes={path.stat().st_size} sha256={sha256}")
+    required = {
+        "pack.mcmeta",
+        "COBBLEMON_PAPER_PORT_NOTICE.txt",
+        "assets/cobblemon/textures/pokemon/0025_pikachu/pikachu.png",
+        "assets/cobblemon/textures/pokemon/0025_pikachu/pikachu_shiny.png",
+        "assets/cobblemon/textures/npcs/standard/trainer.png",
+        "assets/cobblemonpaper/items/poke_pikachu_male.json",
+        "assets/cobblemonpaper/items/poke_pikachu_male_shiny.json",
+        "assets/cobblemonpaper/models/poke/pikachu_male.json",
+        "assets/cobblemonpaper/models/poke/pikachu_male_shiny.json",
+        "assets/cobblemonpaper/items/poke_pikachu_cap_male__cap_partner.json",
+        "assets/cobblemonpaper/items/poke_pikachu_male__gigantamax.json",
+        "assets/cobblemonpaper/models/npc/trainer.json",
+        "assets/cobblemonpaper/items/npc_trainer.json",
+        "assets/cobblemonpaper/items/block_pc.json",
+        "assets/cobblemonpaper/items/poke_pikachu_male.json",
+    }
+    try:
+        with zipfile.ZipFile(path) as archive:
+            bad = archive.testzip()
+            if bad is not None:
+                log(f"ERROR: corrupted resource pack entry: {bad}")
+                return False
+            names = archive.namelist()
+            if len(names) != len(set(names)):
+                log("ERROR: resource pack contains duplicate entry names")
+                return False
+            name_set = set(names)
+            for entry in sorted(required):
+                if entry not in name_set:
+                    log(f"ERROR: resource pack is missing {entry}")
+                    return False
+            for entry in names:
+                if entry.startswith("assets/cobblemon/bedrock/"):
+                    log(f"ERROR: raw bedrock geometry leaked into pack: {entry}")
+                    return False
+            item_count = 0
+            model_count = 0
+            for name in names:
+                if name.startswith("assets/cobblemonpaper/items/") and name.endswith(".json"):
+                    item_count += 1
+                    try:
+                        data = json.loads(archive.read(name).decode("utf-8"))
+                    except Exception as error:
+                        log(f"ERROR: invalid item definition {name}: {error}")
+                        return False
+                    model = data.get("model", {}).get("model") if isinstance(data, dict) else None
+                    if isinstance(model, str) and model.startswith("cobblemonpaper:"):
+                        expected = "assets/cobblemonpaper/models/" + model.split(":", 1)[1] + ".json"
+                        if expected not in name_set:
+                            log(f"ERROR: {name} references missing model {expected}")
+                            return False
+                elif name.startswith("assets/cobblemonpaper/models/") and name.endswith(".json"):
+                    model_count += 1
+                    try:
+                        data = json.loads(archive.read(name).decode("utf-8"))
+                    except Exception as error:
+                        log(f"ERROR: invalid model {name}: {error}")
+                        return False
+                    if not isinstance(data, dict):
+                        log(f"ERROR: model {name} is not a JSON object")
+                        return False
+                    parent = data.get("parent")
+                    if isinstance(parent, str) and ":" in parent:
+                        namespace, parent_path = parent.split(":", 1)
+                        base = {
+                            "cobblemonpaper": "assets/cobblemonpaper/models/",
+                            "cobblemon": "assets/cobblemon/models/",
+                        }.get(namespace)
+                        if base is not None and base + parent_path + ".json" not in name_set:
+                            log(f"ERROR: model {name} references missing parent {parent}")
+                            return False
+                    textures = data.get("textures", {})
+                    if isinstance(textures, dict):
+                        for value in textures.values():
+                            if not isinstance(value, str) or value.startswith("#"):
+                                continue
+                            if ":" not in value:
+                                continue
+                            namespace, texture_path = value.split(":", 1)
+                            base = {
+                                "cobblemonpaper": "assets/cobblemonpaper/textures/",
+                                "cobblemon": "assets/cobblemon/textures/",
+                            }.get(namespace)
+                            if base is not None and base + texture_path + ".png" not in name_set:
+                                log(f"ERROR: model {name} references missing texture {value}")
+                                return False
+            log(
+                f"Resource pack integrity verified: files={len(names)} "
+                f"item_definitions={item_count} models={model_count} sha256={sha256}"
+            )
+            return True
+    except zipfile.BadZipFile as error:
+        log(f"ERROR: resource pack is not a valid ZIP: {error}")
+        return False
 
 
 def run_server() -> int:
@@ -498,6 +609,8 @@ def run_server() -> int:
         restart_ok, _, _ = run_restart_check(env)
         if not restart_ok:
             failed = True
+    if not failed and not verify_generated_pack():
+        failed = True
     if not failed:
         log("Paper 1.21.11 runtime smoke test passed")
         log(

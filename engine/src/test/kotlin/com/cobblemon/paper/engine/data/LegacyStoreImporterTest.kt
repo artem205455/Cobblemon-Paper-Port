@@ -5,7 +5,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.util.UUID
+import java.util.zip.GZIPOutputStream
 
 class LegacyStoreImporterTest {
     companion object {
@@ -159,5 +162,32 @@ class LegacyStoreImporterTest {
         assertTrue(pokemon.any { it.species.id.path == "pikachu" })
         assertTrue(pokemon.any { it.species.id.path == "bulbasaur" })
         assertEquals(2, pokemon.map { it.uuid }.toSet().size)
+    }
+
+    @Test
+    fun `binary gzip NBT Pokemon file imports through the binary reader`() {
+        val output = ByteArrayOutputStream()
+        GZIPOutputStream(output).use { gzip ->
+            DataOutputStream(gzip).use { out ->
+                out.writeByte(10) // root compound
+                out.writeUTF("") // root name (short, empty)
+                out.writeByte(11) // UUID int array
+                out.writeUTF("UUID")
+                out.writeInt(4)
+                listOf(9, 10, 11, 12).forEach(out::writeInt)
+                out.writeByte(8) // Species string
+                out.writeUTF("Species")
+                out.writeUTF("cobblemon:charmander")
+                out.writeByte(3) // Level int
+                out.writeUTF("Level")
+                out.writeInt(12)
+                out.writeByte(0) // end root compound
+            }
+        }
+        val pokemon = importer.importBinaryFile(output.toByteArray())
+        assertEquals(1, pokemon.size)
+        assertEquals("charmander", pokemon[0].species.id.path)
+        assertEquals(12, pokemon[0].level)
+        assertEquals(UUID.fromString("00000009-0000-000a-0000-000b0000000c"), pokemon[0].uuid)
     }
 }

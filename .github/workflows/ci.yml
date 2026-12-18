@@ -91,6 +91,8 @@ jobs:
           common/src/main/resources/assets/cobblemon/sounds.json
           common/src/main/resources/assets/cobblemon/bedrock/pokemon/models/
           common/src/main/resources/assets/cobblemon/textures/pokemon/
+          common/src/main/resources/assets/cobblemon/bedrock/npcs/models/
+          common/src/main/resources/assets/cobblemon/textures/npcs/
           EOF
           git fetch --depth 1 --filter=blob:none origin "$COBBLEMON_COMMIT"
           git checkout --detach FETCH_HEAD
@@ -199,11 +201,17 @@ jobs:
         working-directory: cobblemon-paper
         run: bash scripts/verify-jar.sh
 
+      - name: Verify resource integrity and SHA-256 digests
+        working-directory: cobblemon-paper
+        run: python3 scripts/verify-integrity.py
+
       - name: Paper 1.21.11 runtime smoke test with real client bot
         working-directory: cobblemon-paper
         run: python3 scripts/paper-smoke.py
 
       - name: Upload-free summary
+        working-directory: cobblemon-paper
         run: |
+          sha256sum plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar
           echo "Build, tests and JAR verification succeeded."
           echo "Artifacts are intentionally not uploaded or published by this workflow."

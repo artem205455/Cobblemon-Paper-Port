@@ -207,6 +207,12 @@ class LegacyPokemonImporter(
         return codec.decode(canonical)
     }
 
+    /** Imports binary NBT (gzip or raw) from old `.dat`/`.nbt` Pokémon files. */
+    fun importBinaryNbt(bytes: ByteArray): Pokemon {
+        val canonical = legacyToCanonical(LegacyBinaryNbt.readObject(bytes))
+        return codec.decode(canonical)
+    }
+
     /** Imports a MongoDB Extended JSON document (or a wrapper containing `pokemon`). */
     fun importMongo(text: String): Pokemon {
         val parsed = JsonParser.parseString(text)

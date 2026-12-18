@@ -61,18 +61,44 @@ class GeneratedResourcePackTest {
                 zip.getEntry("assets/cobblemonpaper/models/poke/pikachu_male_shiny.json"),
             ).readBytes().toString(Charsets.UTF_8)
             assertTrue(shinyModel.contains("pikachu_shiny"))
-            val pikachuMale = PokemonModels.modelFor("pikachu", Gender.MALE, shiny = false)
+            val pikachuMale = PokemonModels.modelFor(
+                "pikachu", "Normal", emptySet(), Gender.MALE, shiny = false,
+            )
             assertEquals("poke_pikachu_male", pikachuMale?.definitionKey)
             assertTrue((pikachuMale?.height ?: 0.0) > 1.0)
             assertEquals(
                 "poke_pikachu_female",
-                PokemonModels.modelFor("pikachu", Gender.FEMALE, shiny = false)?.definitionKey,
+                PokemonModels.modelFor(
+                    "pikachu", "Normal", emptySet(), Gender.FEMALE, shiny = false,
+                )?.definitionKey,
             )
             assertEquals(
                 "poke_pikachu_male_shiny",
-                PokemonModels.modelFor("pikachu", Gender.MALE, shiny = true)?.definitionKey,
+                PokemonModels.modelFor(
+                    "pikachu", "Normal", emptySet(), Gender.MALE, shiny = true,
+                )?.definitionKey,
             )
-            assertTrue(PokemonModels.modelFor("missingno", Gender.MALE, shiny = false) == null)
+            assertTrue(
+                PokemonModels.modelFor(
+                    "missingno", "Normal", emptySet(), Gender.MALE, shiny = false,
+                ) == null,
+            )
+            val partner = PokemonModels.modelFor(
+                "pikachu", "Partner", setOf("partner-cap"), Gender.MALE, shiny = false,
+            )
+            assertTrue(partner?.definitionKey?.contains("cap_partner") == true, "Partner form model: $partner")
+            assertTrue("assets/cobblemonpaper/items/${partner?.definitionKey}.json" in names)
+            assertTrue("assets/cobblemonpaper/models/${partner?.modelPath}.json" in names)
+            val gmax = PokemonModels.modelFor(
+                "pikachu", "Gmax", setOf("gmax"), Gender.MALE, shiny = false,
+            )
+            assertTrue(gmax?.definitionKey?.contains("gigantamax") == true, "Gmax form model: $gmax")
+            assertTrue("assets/cobblemonpaper/items/${gmax?.definitionKey}.json" in names)
+            assertTrue("assets/cobblemon/textures/npcs/standard/trainer.png" in names)
+            assertTrue("assets/cobblemonpaper/models/npc/trainer.json" in names)
+            assertTrue("assets/cobblemonpaper/items/npc_trainer.json" in names)
+            assertEquals("npc_trainer", PokemonModels.npcDefinitionKey("standard"))
+            assertEquals("npc_sacchi", PokemonModels.npcDefinitionKey("cobblemon:sacchi"))
 
             val tmDefinition = zip.getInputStream(
                 zip.getEntry("assets/cobblemonpaper/items/tm_thunderbolt.json"),

@@ -85,18 +85,24 @@ class LegacyMigrationService(
                         errors.add("${path.fileName}: ${e.message}")
                         continue
                     }
-                    if (bytes.any { it.toInt() == 0 }) {
-                        // Binary NBT is not a text SNBT/JSON store; add a clear diagnostic.
-                        skipped++
-                        errors.add("${path.fileName}: binary NBT is not supported, export the store as JSON/SNBT")
-                        continue
-                    }
-                    val text = String(bytes, StandardCharsets.UTF_8)
-                    val pokemon = try {
-                        importer.importAnyFile(text)
-                    } catch (e: RuntimeException) {
-                        errors.add("${path.fileName}: ${e.message}")
-                        emptyList()
+                    val isBinaryName = name.endsWith(".dat") || name.endsWith(".nbt")
+                    val gzip = bytes.size >= 2 &&
+                        bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()
+                    val pokemon = if (isBinaryName || gzip || bytes.any { it.toInt() == 0 }) {
+                        try {
+                            importer.importBinaryFile(bytes)
+                        } catch (e: RuntimeException) {
+                            errors.add("${path.fileName}: ${e.message}")
+                            emptyList()
+                        }
+                    } else {
+                        val text = String(bytes, StandardCharsets.UTF_8)
+                        try {
+                            importer.importAnyFile(text)
+                        } catch (e: RuntimeException) {
+                            errors.add("${path.fileName}: ${e.message}")
+                            emptyList()
+                        }
                     }
                     if (pokemon.isEmpty()) {
                         skipped++
