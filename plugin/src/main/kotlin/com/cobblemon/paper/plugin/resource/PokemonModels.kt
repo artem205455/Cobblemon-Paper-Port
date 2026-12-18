@@ -312,7 +312,7 @@ object PokemonModels {
         val modelPath = if (shinyUsed) "${keyBase}__shiny" else keyBase
         val geometry = geometry(geo.entry) ?: return null
         if (geometry.cubes.isEmpty()) return null
-        return Model("poke_$modelPath", modelPath, geometry.height)
+        return Model("poke_$modelPath", "poke/$modelPath", geometry.height)
     }
 
     /** Emits the converted models of every original Pokémon species through [emit]. */
