@@ -33,8 +33,27 @@ class ResourcePackHost(private val plugin: CobblemonPaperPlugin) {
         if (!settings.enabled) return false
         if (server != null) return true
         val output = plugin.dataFolder.toPath().resolve("resourcepack/cobblemon-paper-generated.zip")
+        val fingerprintFile = output.resolveSibling("cobblemon-paper-generated.fingerprint")
+        val fingerprint = try {
+            GeneratedResourcePack.fingerprint()
+        } catch (e: RuntimeException) {
+            plugin.logger.log(Level.SEVERE, "Could not describe the resource pack contents", e)
+            return false
+        }
         val pack = try {
-            GeneratedResourcePack.generate(output)
+            val cached = cachedPack(output, fingerprintFile, fingerprint)
+            if (cached != null) {
+                plugin.logger.info("Reusing generated resource pack ${output.fileName} ($fingerprint)")
+                cached
+            } else {
+                val generated = GeneratedResourcePack.generate(output)
+                try {
+                    Files.writeString(fingerprintFile, fingerprint + "\n" + generated.fileCount, Charsets.UTF_8)
+                } catch (e: Exception) {
+                    plugin.logger.log(Level.WARNING, "Could not save the resource pack fingerprint", e)
+                }
+                generated
+            }
         } catch (e: RuntimeException) {
             plugin.logger.log(Level.SEVERE, "Could not generate the resource pack for the built-in host", e)
             return false
@@ -89,7 +108,38 @@ class ResourcePackHost(private val plugin: CobblemonPaperPlugin) {
         }
         isRunning = false
         url = ""
+        sha1 = ""
         packFile = null
+    }
+
+    private fun cachedPack(output: Path, fingerprintFile: Path, fingerprint: String): GeneratedPack? {
+        if (!Files.isRegularFile(output) || !Files.isRegularFile(fingerprintFile)) return null
+        val lines = try {
+            Files.readAllLines(fingerprintFile, Charsets.UTF_8)
+        } catch (_: Exception) {
+            return null
+        }
+        if (lines.getOrNull(0) != fingerprint) return null
+        val count = lines.getOrNull(1)?.toIntOrNull() ?: return null
+        val sha1 = try {
+            sha1Of(output)
+        } catch (_: Exception) {
+            return null
+        }
+        return GeneratedPack(output, sha1, count, emptyList())
+    }
+
+    private fun sha1Of(path: Path): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-1")
+        Files.newInputStream(path).use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun handle(exchange: HttpExchange, path: Path) {

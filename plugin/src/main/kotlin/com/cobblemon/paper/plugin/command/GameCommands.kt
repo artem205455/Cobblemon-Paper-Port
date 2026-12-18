@@ -1261,6 +1261,7 @@ object GameCommands {
         }
         val block = origin.block
         val surfaceY = world.getHighestBlockYAt(origin.blockX, origin.blockZ)
+        val surfaceBlock = world.getBlockAt(origin.blockX, surfaceY, origin.blockZ)
         // Fishing spawns at the water surface above the targeted column, never at
         // the player's feet (which may be on the shore or inside the water).
         val spawnLocation = origin.clone().apply {
@@ -1271,11 +1272,11 @@ object GameCommands {
         val base = SpawnContext(
             positionType = "fishing",
             biomeMatches = { spec -> game.matchesBiome(world.getBiome(origin), spec) },
-            baseBlockMatches = { spec -> game.blockMatches(block.type, spec) },
-            nearbyBlockMatches = { spec -> game.blockMatches(block.type, spec) },
+            baseBlockMatches = { spec -> game.blockMatches(surfaceBlock.type, spec) },
+            nearbyBlockMatches = { spec -> game.blockMatches(surfaceBlock.type, spec) },
             structureMatches = { spec -> game.structureMatches(world, origin, spec) },
-            skyLight = block.lightFromSky.toInt(),
-            blockLight = block.lightFromBlocks.toInt(),
+            skyLight = surfaceBlock.lightFromSky.toInt(),
+            blockLight = surfaceBlock.lightFromBlocks.toInt(),
             y = spawnLocation.blockY,
             depth = (world.seaLevel - spawnLocation.blockY).coerceAtLeast(0),
             timeOfDay = (world.time % 24000).toInt(),
@@ -1284,13 +1285,13 @@ object GameCommands {
             isPokeSnack = false,
             isFishing = true,
             dimension = game.dimensionOf(world),
-            canSeeSky = surfaceY <= origin.blockY,
+            canSeeSky = true,
             lureLevel = lureLevel,
             fluidMatches = { spec ->
                 val id = toShowdownId(spec)
                 when {
-                    id.contains("water") -> block.type == Material.WATER || player.isInWater
-                    id.contains("lava") -> block.type == Material.LAVA
+                    id.contains("water") -> surfaceBlock.type == Material.WATER || player.isInWater
+                    id.contains("lava") -> surfaceBlock.type == Material.LAVA
                     else -> false
                 }
             },

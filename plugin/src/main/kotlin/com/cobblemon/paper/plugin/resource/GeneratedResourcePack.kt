@@ -32,6 +32,7 @@ data class GeneratedPack(
  */
 object GeneratedResourcePack {
     const val NAMESPACE = "cobblemonpaper"
+    const val PACK_VERSION = 2
     private const val ORIGINAL_NAMESPACE = "cobblemon"
     private const val PACK_FORMAT = 34
     private const val ORIGINAL_INDEX_PATH = "META-INF/cobblemon/paper/original-asset-files.txt"
@@ -125,7 +126,11 @@ object GeneratedResourcePack {
      * poke rods and medicines. Returns the file hash and entry count so a
      * server owner can place it behind the URLs in [com.cobblemon.paper.plugin.config.ResourcePackSettings].
      */
-    fun generate(output: Path, extraItems: Collection<String> = emptyList()): GeneratedPack {
+    fun generate(output: Path, extraItems: Collection<String> = emptyList()): GeneratedPack =
+        generateForItems(output, collectItemIds(extraItems), BLOCK_MODELS.keys)
+
+    /** All generated item ids for the current original game data and [extraItems]. */
+    fun collectItemIds(extraItems: Collection<String> = emptyList()): List<String> {
         val itemIds = linkedSetOf<String>()
         GameItems.tms.all().forEach { tm ->
             itemIds.add("tm_${tm.movePath}")
@@ -153,7 +158,21 @@ object GeneratedResourcePack {
         itemIds.addAll(
             extraItems.map { it.trim().lowercase(Locale.ROOT).removePrefix("cobblemon:").replace(':', '_') },
         )
-        return generateForItems(output, itemIds, BLOCK_MODELS.keys)
+        return itemIds.map { it.trim().lowercase(Locale.ROOT) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+    }
+
+    /**
+     * Identifies the pack contents so the built-in host can reuse an existing
+     * ZIP across /pokemon reload and server restarts without regenerating it.
+     */
+    fun fingerprint(extraItems: Collection<String> = emptyList()): String {
+        val payload = "v$PACK_VERSION|$ORIGINAL_COMMIT|" +
+            BLOCK_MODELS.keys.sorted().joinToString(",") + "|" +
+            collectItemIds(extraItems).sorted().joinToString(",")
+        val digest = MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     fun generateForItems(
