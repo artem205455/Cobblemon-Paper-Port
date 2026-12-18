@@ -89,13 +89,8 @@ try {
   await sleep(2500)
   await command('/pokemon list', 'Party (6/6)')
   await command('/pokemon info pc 2', 'Squirtle Lv.9')
-  await command('/pokemon info party 1', 'IVs:')
-  if (!messages.some((message) => message.includes('Pikachu Lv.10'))) {
-    throw new Error(`Saved party slot 1 was not restored: ${messages.slice(-8).join(' | ')}`)
-  }
-  if (!messages.some((message) => message.includes('Nickname: Sparky'))) {
-    throw new Error(`Saved nickname was not restored: ${messages.slice(-8).join(' | ')}`)
-  }
+  await command('/pokemon info party 1', 'Pikachu Lv.10')
+  await waitForChat('Nickname: Sparky')
   clearChat()
   bot.chat('/pokemon dex')
   const dexLine = await waitForChat('kanto:')
