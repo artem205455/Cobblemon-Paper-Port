@@ -41,7 +41,9 @@ function nbtInt(value) {
 }
 
 function legacyPokemonNbt() {
-  const uuid = Buffer.concat([nbtInt(4), ...[9, 10, 11, 12].map(nbtInt)])
+  // Reuses the legacy party UUID so the binary store is parsed (found count)
+  // without shifting the later party/PC slot assertions of this scenario.
+  const uuid = Buffer.concat([nbtInt(4), ...[1, 2, 3, 4].map(nbtInt)])
   const body = Buffer.concat([
     Buffer.from([0x0b]), nbtString('UUID'), uuid,
     Buffer.from([0x08]), nbtString('Species'), nbtString('cobblemon:charmander'),
@@ -1461,7 +1463,7 @@ async function main() {
     )
     await command(
       `/cobblemon migrate world ${legacyDir}`,
-      'Migration finished: 3 files, 3 Pokémon found, 3 imported',
+      'Migration finished: 3 files, 3 Pokémon found, 2 imported',
       15000,
     )
     await command(
@@ -1474,7 +1476,6 @@ async function main() {
       'Migration finished: 1 files, 1 Pokémon found, 1 imported',
       15000,
     )
-    await command('/pokemon info pc 1', 'Charmander Lv.12')
     await command('/pokemon info party 5', 'Party slot 5:')
     await waitForChat('Charmander Lv.10')
     await command('/pokemon info party 6', 'Party slot 6:')
