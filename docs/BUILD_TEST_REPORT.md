@@ -2,18 +2,18 @@
 
 ## Статус
 
-**РЕАЛЬНАЯ СБОРКА, 112 ТЕСТОВ, SHADOW JAR, PAPER 1.21.11 + MYSQL 8.4,
+**РЕАЛЬНАЯ СБОРКА, 113 ТЕСТОВ, SHADOW JAR, PAPER 1.21.11 + MYSQL 8.4,
 ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ И ПЕРЕЗАПУСК СЕРВЕРА
 ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50247366267
-- Коммит проверки: `c5613ddbd057369dbe4439cfe328f481a5551cf5`
-- Job: `Build, test and verify JAR` (`154974230567`)
-- Результат: **success** за 4m 19s (сборка/тесты, проверка результатов,
-  Shadow JAR, Paper 1.21.11 runtime smoke test с реальным клиентским
-  ботом и проверкой перезапуска)
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50254500187
+- Коммит проверки: `ab962bbe3ca976b0e50a1d4c62b99fc2fdac2ddc`
+- Job: `Build, test and verify JAR` (`154997608090`)
+- Результат: **success** за 3m 47s (сборка/тесты, проверка результатов,
+  Shadow JAR, проверка целостности ресурсов и SHA-256, Paper 1.21.11 runtime
+  smoke test с реальным клиентским ботом и проверкой перезапуска)
 
 Локально на телефоне нет shell/JDK/Docker, поэтому проверка выполнялась
 в CI на Ubuntu runner с JDK 21, Node.js 22 и Docker. Артефакты CI
@@ -40,7 +40,7 @@ Releases, Packages).
 | Тестовая MySQL | `mysql:8.4` (Testcontainers и Docker smoke) |
 | Node.js | `22` |
 | Клиентский бот | `mineflayer` `4.39.1`, `minecraft-protocol` `1.68.0` |
-| Cobblemon data | GitLab commit `5aba9a9c58f657037e336151589ef5fed2e11421`, 1025 JSON видов + `ride_settings`/`seasonings`/`recipe/campfire_pot` + оригинальные `assets/cobblemon/{models/item,models/block,textures/item,textures/block,textures/pokemon,sounds,sounds.json}` и `bedrock/pokemon/models` для конвертации |
+| Cobblemon data | GitLab commit `5aba9a9c58f657037e336151589ef5fed2e11421`, 1025 JSON видов + `ride_settings`/`seasonings`/`recipe/campfire_pot` + оригинальные `assets/cobblemon/{models/item,models/block,textures/item,textures/block,textures/pokemon,textures/npcs,textures/gui/pc/wallpaper,sounds,sounds.json}` и `bedrock/pokemon/models` + `bedrock/npcs/models` для конвертации |
 
 ## Сборка
 
@@ -90,12 +90,20 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
      `assets/cobblemon/sounds.json`, `assets/cobblemon/sounds/use_item.ogg`,
      `assets/cobblemon/models/block/pc.json`,
      `assets/cobblemon/textures/pokemon/0025_pikachu/pikachu.png` и
-     `_shiny.png`, `assets/cobblemonpaper/items/tm_thunderbolt.json`,
+     `pikachu_shiny.png`, `assets/cobblemon/textures/npcs/standard/trainer.png`,
+     `assets/cobblemon/textures/gui/pc/wallpaper/basic/wallpaper_basic_01.png`,
+     `assets/cobblemonpaper/items/tm_thunderbolt.json`,
      `assets/cobblemonpaper/items/block_pc.json`,
      `assets/cobblemonpaper/items/poke_pikachu_male.json`,
-     `..._male_shiny.json`, `assets/cobblemonpaper/models/poke/
-     pikachu_male.json` и `_shiny.json`; сырая bedrock-геометрия в паке
-     отсутствует.
+     `..._male__shiny.json`, `assets/cobblemonpaper/models/poke/
+     pikachu_male.json` и `pikachu_male__shiny.json`,
+     `assets/cobblemonpaper/items/poke_pikachu_cap_male__cap_partner.json`,
+     `assets/cobblemonpaper/items/poke_pikachu_male__gigantamax.json`,
+     `assets/cobblemonpaper/items/npc_trainer.json`,
+     `assets/cobblemonpaper/models/npc/trainer.json`,
+     `assets/cobblemonpaper/items/wallpaper_basic_wallpaper_basic_01.json` и
+     `assets/cobblemonpaper/models/item/wallpaper_basic_wallpaper_basic_01.json`;
+     проверяется отсутствие сырой bedrock-геометрии покемонов и NPC.
   2. `/pokemon info party 1` — `Party slot 1:` и `IVs:`.
   3. `/pokedex`: список dex → клик по dex (`Pokédex`) → клик по виду
      (`Types:`) + звук `cobblemon:gui.click`.
@@ -109,12 +117,13 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
      Lv.10`, звук `cobblemon:block.campfire_pot.take_item`.
   6. `/pokemon give CobbleBot garchomp 50` → `/cobblemon ride 2` →
      `Now riding Garchomp Lv.50`, `(LAND)`, `The mount is a real horse
-     entity.`, маунт-сущность `horse` с именем `Garchomp ... (LAND)`;
-     24 пакета `vehicle_move` по 0.125 блока (3 блока) → позиция лошади
-     через `/data get entity @e[type=horse,limit=1] Pos` меняется с
-     `4.5` на `7.5` по x; `/cobblemon dismount` → `Dismounted Garchomp
-     Lv.50`, маунт удаляется; Garchomp shift-click переносится в PC
-     slot 1.
+     entity.`, маунт-сущность `horse` с именем `Garchomp ... (LAND)` и
+     видимой `ItemDisplay`-моделью покемона рядом с маунтом; 24 пакета
+     `vehicle_move` по 0.125 блока (3 блока) → позиция лошади через
+     `/data get entity @e[type=horse,limit=1] Pos` меняется с `4.5` на
+     `7.5` по x; `/cobblemon dismount` → `Dismounted Garchomp Lv.50`,
+     маунт и его `ItemDisplay` удаляются; Garchomp shift-click переносится
+     в PC slot 1.
   7. **Party/PC GUI** `/pokemon`: заголовок `Pokémon Storage`, звук
      `pc.on`; выбор Garchomp (PC slot 1) → `Selected Garchomp Lv.50`,
      звук `pc.grab`; клик по party slot 1 → `Swapped Garchomp Lv.50`,
@@ -137,10 +146,11 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
      `Added seasoning Oranberry ...`, приготовление крадучись → `Cooked
      potion x1`, звуки `set`/`cook`; над размещёнными блоками-машинами
      есть `ItemDisplay` с оригинальной блочной моделью.
-  9. `/cobblemon npc spawn standard` → ArmorStand `Trainer`, телепорт,
-     правый клик (`activateEntityAt`) → `challenged you with 6 Pokémon!`,
-     `/battle status`, `/battle forfeit`, `npc list`, `npc remove
-     standard` → `Removed trainer`, маркер удалён.
+  9. `/cobblemon npc spawn standard` → ArmorStand `Trainer` с видимой
+     `ItemDisplay`-моделью тренера рядом с ним, телепорт, правый клик
+     (`activateEntityAt`) → `challenged you with 6 Pokémon!`, `/battle
+     status`, `/battle forfeit`, `npc list`, `npc remove standard` →
+     `Removed trainer`, маркер удалён.
   10. `/pokemon battle 1 pidgey 5` → `A wild Pidgey Lv.5 appeared!`,
       боевой GUI `Battle`, `/battle catch master_ball` → `You caught
       Pidgey ...`, звук `poke_ball.throw`, GUI закрывается.
@@ -153,13 +163,14 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
       правый клик → `Gotcha! ... was caught (Party slot 4)`, звук
       `poke_ball.capture_succeeded`, маркер удалён.
   14. **Миграция**: `/cobblemon migrate world <tmp>/world` (party JSON
-      Bulbasaur Lv.7, PC JSON Charmander Lv.10, бинарный `legacy.dat`) →
-      `Migration finished: 3 files, 2 Pokémon found, 2 imported, 1 players,
-      1 skipped, errors: legacy.dat: binary NBT is not supported, export
-      the store as JSON/SNBT`; повторный запуск → `0 imported`, `1 skipped`;
-      `/cobblemon migrate db CobbleBot <mongo-export.jsonl>` → `Migration
-      finished: 1 files, 1 Pokémon found, 1 imported`; `/pokemon info party
-      5` → `Charmander Lv.10`, party 6 → `Bulbasaur Lv.7`; в `/pokemon` PC
+      Bulbasaur Lv.7, PC JSON Charmander Lv.10, бинарный gzip-NBT
+      `.dat` в `playerpartystore` с UUID игрока и тем же UUID, что у
+      Bulbasaur) → `Migration finished: 3 files, 3 Pokémon found, 2
+      imported, 1 players, 0 skipped`; повторный запуск → `Migration
+      finished: 3 files, 3 Pokémon found, 0 imported`; `/cobblemon migrate
+      db CobbleBot <mongo-export.jsonl>` → `Migration finished: 1 files,
+      1 Pokémon found, 1 imported`; `/pokemon info party 5` →
+      `Charmander Lv.10`, party 6 → `Bulbasaur Lv.7`; в `/pokemon` PC
       slot 2 (GUI slot 19) — Squirtle, party slot 6 (GUI slot 5) —
       Bulbasaur.
   15. **Doubles trainer battle**: `/pokemon heal` → `Healed 6 party
@@ -172,8 +183,12 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
       выбора без `[Invalid choice]` и разрешает ход (`Turn 2` / следующий
       `Your turn!`); forfeit, GUI закрывается.
   16. **Перезапуск**: Paper останавливается и запускается снова на тех же
-      мире и MySQL; в логе `Reusing generated resource pack`, затем второй
-      бот `scripts/restart-smoke.mjs` проверяет `/pokemon list` →
+      мире и MySQL; в логе `Reusing generated resource pack`, затем скрипт
+      проверяет сгенерированный ZIP (`testzip`, уникальность имён,
+      обязательные записи, модели/родители/текстуры всех
+      `cobblemonpaper:` item-определений, отсутствие сырой bedrock-геометрии)
+      и печатает `Generated pack: bytes=71743505 sha256=69c2a30e6cc64c8fa5d8bc6de181278be0de15cafe694e48d8dc3f1bbb81a99f`;
+      второй бот `scripts/restart-smoke.mjs` проверяет `/pokemon list` →
       `Party (6/6)`, `/pokemon info pc 2` → `Squirtle Lv.9`, `/pokemon
       info party 1` → `Pikachu Lv.10` и `Nickname: Sparky`, `/pokemon dex`
       → `kanto: 5/151 seen, 5/151 caught`, `/pokemon heal` → `Healed 6
@@ -183,8 +198,12 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `154974230567` — 4m 19s).
-Артефакты при этом не загружались и не публиковались.
+Результат smoke test: **PASSED** (job `154997608090` — 3m 47s).
+Артефакты при этом не загружались и не публиковались. Размер и SHA-256
+сгенерированного пака: `71743505` байт,
+`69c2a30e6cc64c8fa5d8bc6de181278be0de15cafe694e48d8dc3f1bbb81a99f`;
+`Resource pack integrity verified: files=19628 item_definitions=4252
+models=3710`.
 
 ## Результаты тестов
 
@@ -193,10 +212,10 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
-| `engine` | 88 | Все прошли |
+| `engine` | 89 | Все прошли |
 | `storage-mysql` | 12 | Все прошли, MySQL 8.4 Testcontainers |
 | `plugin` | 12 | Все прошли |
-| **Итого** | **112** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **113** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
@@ -212,14 +231,16 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   forfeit, побег с лечением wild-покемона, загрузка данных/типов),
   `BreedingTest` (5), `GameItemsTest` (7), `NpcTest` (2), `RidingTest`
   (2), `CookingTest` (3), `LegacyPokemonImportTest` (4),
-  `LegacyStoreImporterTest` (4: старый party JSON, старый PC store,
-  SNBT + NDJSON Mongo, Mongo-документ с party+pc массивами).
+  `LegacyStoreImporterTest` (5: старый party JSON, старый PC store,
+  SNBT + NDJSON Mongo, Mongo-документ с party+pc массивами, бинарный
+  gzip-NBT Pokémon-файл).
 - `storage-mysql`: `MysqlPokemonStoreRepositoryTest` (12).
 - `plugin`: `PlayerSessionTest` (4), `GameplayServiceTest` (5),
   `GeneratedResourcePackTest` (3: оригинальные ассеты и привязка
   tm/berry/sounds/block; fallback-иконки, `block_<id>` модели и
   детерминированный ZIP; сконвертированные `poke_*` модели/текстуры
-  покемонов и выбор male/female/shiny, оригинальные модели PC/TM
+  покемонов и выбор male/female/shiny, Partner и Gigantamax формы,
+  `__shiny`-модели, NPC-модель тренера, оригинальные модели PC/TM
   Machine/Pasture/Campfire Pot).
 
 ## Проверка JAR
@@ -243,9 +264,18 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   `models/item/tm/electric_tm.json`, `models/item/cheri_berry.json`,
   `textures/item/berries/cheri_berry.png`, `sounds/use_item.ogg`,
   `sounds/ride/loop/wind_loop_stereo.ogg`, `textures/pokemon/0025_pikachu/
-  pikachu.png`) и `META-INF/cobblemon/paper/pokemon-model-files.txt` с
-  исходной `bedrock/pokemon/models/.../0025_pikachu/pikachu_male.geo.json`
-  (CI требует `>=1000` моделей и `>=1000` текстур покемонов);
+  pikachu.png`, `textures/npcs/standard/trainer.png`,
+  `textures/gui/pc/wallpaper/basic/wallpaper_basic_01.png`) и
+  `META-INF/cobblemon/paper/pokemon-model-files.txt` с исходными
+  `bedrock/pokemon/models/.../0025_pikachu/pikachu_male.geo.json` и
+  `bedrock/npcs/models/trainer.geo.json` (CI требует `>=1000` моделей,
+  `>=1000` текстур покемонов и `>=4` NPC-моделей);
+- `scripts/verify-integrity.py` проверил JAR (`testzip`, отсутствие
+  дублирующихся записей, точное совпадение файлов port-assets с обоими
+  индексами, наличие обязательных исходных файлов, пороги количеств,
+  `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=0662fb99c822df0f8d0d2ad92260926f0674e6d0d0b150ac58485be4eb5c2a35`;
+  `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - Gson, HikariCP и MySQL Connector/J перенесены в
   `com/cobblemon/paper/libs/...`;
 - `plugin.yml` содержит раскрытую версию `0.1.0-SNAPSHOT`;
@@ -262,6 +292,42 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 В этой итерации реальные сборки/тесты/клиентский бот CI нашли и
 исправили:
 
+- `PokemonModels`: неразрешённая ссылка `safeId` (добавлена обёртка над
+  `GeneratedResourcePack.safeId`); коллизия имён shiny-моделей
+  (`slugma_shiny.json`) устранена суффиксом `__shiny`; `modelFor` терял
+  префикс `poke/` в `modelPath` (исправлено на `poke/<model>`), из-за чего
+  падал `GeneratedResourcePackTest`; добавлены выбор формы/shiny по
+  токенам геометрии/текстур (алиасы `alolan`→`alola`, `galarian`→`galar`,
+  `hisuian`→`hisui`, `paldean`→`paldea`, `gigantamax`→`gmax`), pruning
+  неиспользуемых пар геометрия/текстура, конвертация NPC-моделей
+  (`trainer`/`alex`/`steve`/`sacchi`) и исходных обоев ПК.
+- `PokemonDisplay`, `RidingService`, `WorldNpcService`: над реальным
+  маунтом и NPC-тренером добавлены видимые `ItemDisplay`-модели
+  (`spawnVisual`/`syncVisual`/`removeById` для маунта,
+  `attachNpc`/`removeNpc` для NPC), которые следуют за сущностью,
+  обновляются/удаляются при смене стиля, снятии и удалении; `ArmorStand`
+  остаётся невидимым hitbox/payload.
+- `PokemonGui`/`GeneratedResourcePack`: слот информации о боксе показывает
+  оригинальную текстуру обоев через сгенерированную модель
+  (`wallpaperModelKey`), а не книгу-заглушку.
+- `LegacyBinaryNbt`/`LegacyPokemonImporter`/`LegacyStoreImporter`/
+  `LegacyMigrationService`: добавлен импорт бинарного NBT (gzip и raw) для
+  PartyStore/PCStore/отдельных покемонов; клиентский сценарий миграции
+  записывает `.dat` в `playerpartystore` с UUID игрока, и файл сортируется
+  после JSON, чтобы импорт сначала разместил PC/party JSON, а бинарный
+  покемон с совпадающим UUID был пропущен (`3 files, 3 found, 2 imported`,
+  повторно `0 imported`).
+- `engine/build.gradle.kts`/`scripts/verify-integrity.py`: индекс
+  сконвертированной геометрии теперь включает все файлы (включая
+  лицензии), проверка целостности игнорирует каталоги JAR и сверяет
+  точный набор port-assets с индексами; печатаются SHA-256 JAR и
+  `PORT_ASSETS_SHA256`.
+- `scripts/client-smoke.mjs`/`scripts/paper-smoke.py`: добавлены проверки
+  новых записей пака (формы, Gmax, shiny `__shiny`, NPC, обои), видимых
+  моделей маунта/NPC и целостности сгенерированного ZIP после перезапуска;
+  ожидания миграции обновлены на `3 files, 3 found, 2 imported`.
+- `GameCommands.fishCommand`: удерживаемая во второй руке bait/snack теперь
+  передаётся в условие рыбалки (`isPokeSnack`, `bait`).
 - `PokemonGui`: `event.cursor = null` не компилировался в Kotlin, потому
   что Paper API `InventoryClickEvent.getCursor()` помечен `@NotNull`;
   заменено на `event.setCursor(null)` (4 места) — `:plugin:compileKotlin`
@@ -370,27 +436,34 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 - Оригинальный (vanilla) графический Minecraft-клиент и визуальный рендер:
   проверка выполнена через mineflayer-бота (протокол 1.21.11), а не через
   графический клиент; оригинальные текстуры/звуки и сконвертированные
-  модели проверены как записи ZIP, наличие `ItemDisplay`-сущностей и
-  sound-пакеты, но экранный рендер и точное позиционирование/масштаб не
-  проверялись вручную. Модели покемонов/блоков статичны (bind pose, без
-  анимаций), нестандартные формы используют стандартную модель,
-  зеркальные флаги bedrock не учитываются; блоки-машины остаются
-  ванильными блоками с PDC и коллизией, поверх которых показан
-  `ItemDisplay` с оригинальной блочной моделью; обои боксов хранятся как
-  имя без рендера.
+  модели (включая формы, shiny, Gmax, NPC и обои) проверены как записи ZIP
+  с проверкой ссылок, наличие `ItemDisplay`-сущностей и sound-пакеты, но
+  экранный рендер и точное позиционирование/масштаб не проверялись
+  вручную. Модели покемонов/NPC/блоков статичны (bind pose, без анимаций и
+  render controllers); выбор формы/shiny основан на сопоставлении токенов
+  имён геометрии/текстур и может выбрать ближайшую оригинальную модель
+  или fallback; зеркальные флаги bedrock не учитываются; блоки-машины
+  остаются ванильными блоками с PDC и коллизией, поверх которых показан
+  `ItemDisplay` с оригинальной блочной моделью; обои боксов показываются
+  иконкой-превью в слоте информации о боксе PC GUI, а не полным фоном.
 - Реальные маунты: riding использует реальные управляемые сущности
   `Horse`/`OakBoat`/`HappyGhast`, проверены посадка, движение лошади на
-  сервере (`vehicle_move`), смена стиля и снятие; маунты невидимы, их
-  визуальная модель не проверялась.
+  сервере (`vehicle_move`), смена стиля и снятие; сами сущности невидимы,
+  поверх них показывается отдельный `ItemDisplay` с моделью покемона
+  (наличие и удаление проверены ботом, визуальный рендер — нет). NPC-
+  тренеры показывают сконвертированную модель `trainer`/`sacchi`/`steve`/
+  `alex` через `ItemDisplay` поверх невидимого ArmorStand, но не имеют
+  диалогов и тренировочного UI.
 - PC GUI: выбор/обмен/drag/shift-click/поиск/детальный экран проверены
-  протокольным ботом; визуальный рендер инвентарей и обои без рендера.
+  протокольным ботом; визуальный рендер инвентарей и превью обоев не
+  проверялись вручную.
 - Doubles GUI проверен (оба активных, цель `+2`, принятие Showdown и
   разрешение хода); часть гиммиков/статусов вне Showdown и некоторые
   модовые/внешние контексты эволюции не моделируются.
-- Миграция: старые JSON/SNBT/Mongo-экспорты импортируются командами
-  (`migrate world|db|file`) и авто-миграцией при заданных `migration.*`
-  путях; бинарный NBT (`.dat`/`.nbt`) не поддерживается и пропускается с
-  сообщением `binary NBT is not supported`.
+- Миграция: старые JSON/SNBT/Mongo-экспорты и бинарный NBT
+  (`.dat`/`.nbt`, gzip/raw) импортируются командами (`migrate world|db|file`)
+  и авто-миграцией при заданных `migration.*` путях; файлы без UUID
+  игрока в имени/пути требуют `migrate file <player>` или override.
 - Встроенный хостинг resource pack: JDK `HttpServer` отдаёт пак по
   `resourcePack.host.bind:port` или `publicUrl`; выключен по умолчанию,
   без CDN и HTTPS.
