@@ -89,6 +89,8 @@ jobs:
           common/src/main/resources/assets/cobblemon/textures/block/
           common/src/main/resources/assets/cobblemon/sounds/
           common/src/main/resources/assets/cobblemon/sounds.json
+          common/src/main/resources/assets/cobblemon/bedrock/pokemon/models/
+          common/src/main/resources/assets/cobblemon/textures/pokemon/
           EOF
           git fetch --depth 1 --filter=blob:none origin "$COBBLEMON_COMMIT"
           git checkout --detach FETCH_HEAD
@@ -116,18 +118,24 @@ jobs:
           item_texture_count="$(find "$assets/textures/item" -type f | wc -l)"
           block_texture_count="$(find "$assets/textures/block" -type f | wc -l)"
           sound_count="$(find "$assets/sounds" -name '*.ogg' | wc -l)"
-          echo "Fetched original assets at $COBBLEMON_COMMIT: $item_model_count item models, $block_model_count block models, $item_texture_count item textures, $block_texture_count block textures, $sound_count sounds"
+          pokemon_model_count="$(find "$assets/bedrock/pokemon/models" -name '*.geo.json' | wc -l)"
+          pokemon_texture_count="$(find "$assets/textures/pokemon" -name '*.png' | wc -l)"
+          echo "Fetched original assets at $COBBLEMON_COMMIT: $item_model_count item models, $block_model_count block models, $item_texture_count item textures, $block_texture_count block textures, $sound_count sounds, $pokemon_model_count Pokémon models, $pokemon_texture_count Pokémon textures"
           test "$item_model_count" -ge 200
           test "$block_model_count" -ge 50
           test "$item_texture_count" -ge 100
           test "$block_texture_count" -ge 50
           test "$sound_count" -ge 50
+          test "$pokemon_model_count" -ge 1000
+          test "$pokemon_texture_count" -ge 1000
           test -s "$assets/sounds.json"
           test -f "$assets/models/item/tm/electric_tm.json"
           test -f "$assets/models/item/cheri_berry.json"
           test -f "$assets/textures/item/berries/cheri_berry.png"
           test -f "$assets/sounds/use_item.ogg"
           test -f "$assets/sounds/ride/loop/wind_loop_stereo.ogg"
+          test -f "$assets/bedrock/pokemon/models/0025_pikachu/pikachu_male.geo.json"
+          test -f "$assets/textures/pokemon/0025_pikachu/pikachu.png"
           test "$species_count" -eq 1025
           test "$dex_count" -ge 10
           test "$dex_entry_count" -ge 1000

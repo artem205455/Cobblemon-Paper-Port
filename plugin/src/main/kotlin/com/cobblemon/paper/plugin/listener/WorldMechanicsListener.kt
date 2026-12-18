@@ -58,5 +58,38 @@ class WorldMechanicsListener(private val plugin: CobblemonPaperPlugin) : Listene
     @EventHandler
     fun onChunkLoad(event: ChunkLoadEvent) {
         plugin.worldNpcs?.spawnInChunk(event.chunk)
+        plugin.blocks?.onChunkLoad(plugin, event.chunk)
+    }
+
+    /** Restores visible Pokémon models when wild marker stands are loaded from the world. */
+    @EventHandler
+    fun onEntitiesLoad(event: org.bukkit.event.world.EntitiesLoadEvent) {
+        val game = plugin.games ?: return
+        if (!plugin.isEngineReady) return
+        for (entity in event.entities) {
+            val stand = entity as? ArmorStand ?: continue
+            val wild = game.readWildPokemon(stand) ?: continue
+            com.cobblemon.paper.plugin.game.PokemonDisplay.attach(plugin, stand, wild)
+        }
+    }
+
+    /** Applies the mob effects recorded on a cooked Campfire Pot item when it is eaten. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onConsume(event: org.bukkit.event.player.PlayerItemConsumeEvent) {
+        val cooked = com.cobblemon.paper.plugin.blocks.CampfirePotService.readCooked(plugin, event.item)
+            ?: return
+        for (effect in cooked.mobEffects) {
+            val key = org.bukkit.NamespacedKey.fromString(effect.effect.toString()) ?: continue
+            val type = org.bukkit.Registry.EFFECT.get(key) ?: continue
+            val duration = effect.duration.coerceAtLeast(1)
+            event.player.addPotionEffect(org.bukkit.potion.PotionEffect(
+                type,
+                duration,
+                effect.amplifier.coerceAtLeast(0),
+                effect.ambient,
+                effect.visible,
+                effect.showIcon,
+            ))
+        }
     }
 }

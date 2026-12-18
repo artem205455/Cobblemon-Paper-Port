@@ -1261,6 +1261,13 @@ object GameCommands {
         }
         val block = origin.block
         val surfaceY = world.getHighestBlockYAt(origin.blockX, origin.blockZ)
+        // Fishing spawns at the water surface above the targeted column, never at
+        // the player's feet (which may be on the shore or inside the water).
+        val spawnLocation = origin.clone().apply {
+            x = blockX + 0.5
+            z = blockZ + 0.5
+            y = (surfaceY + 1).toDouble()
+        }
         val base = SpawnContext(
             positionType = "fishing",
             biomeMatches = { spec -> game.matchesBiome(world.getBiome(origin), spec) },
@@ -1269,8 +1276,8 @@ object GameCommands {
             structureMatches = { spec -> game.structureMatches(world, origin, spec) },
             skyLight = block.lightFromSky.toInt(),
             blockLight = block.lightFromBlocks.toInt(),
-            y = origin.blockY,
-            depth = (world.seaLevel - origin.blockY).coerceAtLeast(0),
+            y = spawnLocation.blockY,
+            depth = (world.seaLevel - spawnLocation.blockY).coerceAtLeast(0),
             timeOfDay = (world.time % 24000).toInt(),
             isRaining = world.hasStorm(),
             isThundering = world.isThundering(),
@@ -1298,10 +1305,6 @@ object GameCommands {
             return 0
         }
         val species = game.species.get(pick.entry.species) ?: return 0
-        val spawnLocation = origin.clone().apply {
-            x = blockX + 0.5
-            z = blockZ + 0.5
-        }
         if (!game.spawnWildAt(species, pick.level, spawnLocation)) {
             player.sendMessage(Component.text("The Pokémon could not be spawned here.", NamedTextColor.RED))
             return 0

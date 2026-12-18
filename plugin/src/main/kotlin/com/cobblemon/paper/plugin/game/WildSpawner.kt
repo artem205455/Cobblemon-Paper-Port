@@ -30,7 +30,6 @@ class WildSpawner(
     private val game: GameService,
 ) {
     private var task: BukkitTask? = null
-    private val wildCounts = java.util.concurrent.ConcurrentHashMap<UUID, Int>()
 
     fun start() {
         if (!plugin.spawnerEnabled) return
@@ -59,9 +58,7 @@ class WildSpawner(
             if (BattleManager.battleByPlayer(player.uniqueId) != null) continue
             val count = countWildNear(player, radius)
             if (count >= maxWild) continue
-            if (spawnOne(player, radius, minDistance)) {
-                wildCounts[player.uniqueId] = count + 1
-            }
+            spawnOne(player, radius, minDistance)
         }
     }
 
@@ -91,6 +88,7 @@ class WildSpawner(
         configureStand(stand)
         game.registerWildEntity(pokemon.uuid, stand.uniqueId)
         game.writeWildPayload(stand, pokemon)
+        PokemonDisplay.attach(plugin, stand, pokemon)
         return true
     }
 
@@ -122,6 +120,7 @@ class WildSpawner(
                 configureStand(stand)
                 game.registerWildEntity(pokemon.uuid, stand.uniqueId)
                 game.writeWildPayload(stand, pokemon)
+                PokemonDisplay.attach(plugin, stand, pokemon)
                 return true
             }
         }
@@ -136,6 +135,7 @@ class WildSpawner(
         stand.setVisible(false)
         stand.setGravity(false)
         stand.setInvulnerable(true)
+        stand.setPersistent(true)
         stand.setCustomNameVisible(true)
     }
 

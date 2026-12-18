@@ -171,8 +171,19 @@ object WorldBlockService {
         block.world.dropItemNaturally(block.location.add(0.5, 0.5, 0.5), item)
     }
 
+    fun onChunkLoad(plugin: CobblemonPaperPlugin, chunk: org.bukkit.Chunk) {
+        if (!plugin.isEngineReady) return
+        for (state in chunk.tileEntities) {
+            val block = state.block
+            if (identify(plugin, block) == "pasture") {
+                PastureService.spawnMarkers(plugin, block)
+            }
+        }
+    }
+
     fun onInteract(plugin: CobblemonPaperPlugin, event: PlayerInteractEvent) {
         if (event.action != org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK) return
+        if (event.hand != EquipmentSlot.HAND) return
         val block = event.clickedBlock ?: return
         val id = identify(plugin, block) ?: return
         val definition = definition(id) ?: return

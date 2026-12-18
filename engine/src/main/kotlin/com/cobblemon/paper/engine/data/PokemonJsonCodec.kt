@@ -156,7 +156,7 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             require(friendship in 0..255) { "friendship $friendship outside 0..255" }
             val scaleModifier = json.float("scaleModifier") ?: 1F
             require(scaleModifier >= 0.05F) { "scaleModifier $scaleModifier is below 0.05" }
-            val health = json.int("health") ?: 0
+            val storedHealth = json.int("health")
             val ability = json.string("ability")?.let(::parseIdentifier)
             val teraType = json.string("teraType")?.let(::parseIdentifier)
             val gmaxFactor = json.bool("gmaxFactor") ?: false
@@ -188,7 +188,7 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 ivs = ivs,
                 evs = evs,
                 friendship = friendship,
-                health = health,
+                health = storedHealth ?: 0,
                 status = json.string("status"),
                 nickname = json.string("nickname"),
                 heldItem = json.string("heldItem")?.let(::parseIdentifier),
@@ -210,7 +210,12 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 stringProperties = stringProperties,
                 rideBoosts = rideBoosts,
             )
-            require(health in 0..pokemon.maxHealth) { "health $health outside 0..${pokemon.maxHealth}" }
+            if (storedHealth == null) {
+                // Legacy payloads predate the health field: restore them at full health.
+                pokemon.heal()
+            } else {
+                require(storedHealth in 0..pokemon.maxHealth) { "health $storedHealth outside 0..${pokemon.maxHealth}" }
+            }
             pokemon.validate()
             return pokemon
         } catch (e: IllegalArgumentException) {

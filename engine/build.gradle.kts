@@ -33,6 +33,7 @@ val generatedIndexDir = layout.buildDirectory.dir("generated/game-data-index").g
 val originalSpecies = originalData.resolve("species")
 val generatedSpeciesIndexDir = layout.buildDirectory.dir("generated/species-index").get().asFile
 val generatedOriginalAssetIndexDir = layout.buildDirectory.dir("generated/original-asset-index").get().asFile
+val generatedPokemonModelIndexDir = layout.buildDirectory.dir("generated/pokemon-model-index").get().asFile
 
 require(originalSpecies.isDirectory) {
     "Cobblemon source resources not found at ${originalSpecies.absolutePath}. " +
@@ -45,7 +46,11 @@ val copiedAssetDirectories = listOf(
     "textures/item",
     "textures/block",
     "sounds",
+    "textures/pokemon",
 )
+// Bedrock geometry is copied into the JAR for conversion to Java models, but is
+// not placed in the resource pack itself.
+val convertedAssetDirectories = listOf("bedrock/pokemon/models")
 val copiedAssetFiles = listOf("sounds.json")
 
 val copiedDataDirectories = listOf(
@@ -97,6 +102,13 @@ copiedAssetFiles.forEach { file ->
             "Fetch the original assets at the pinned commit before building."
     }
 }
+convertedAssetDirectories.forEach { directory ->
+    require(originalAssets.resolve(directory).isDirectory) {
+        "Original Cobblemon asset directory '$directory' not found at " +
+            "${originalAssets.resolve(directory).absolutePath}. " +
+            "Fetch the original assets at the pinned commit before building."
+    }
+}
 
 val copyOriginalGameData by tasks.registering(Sync::class) {
     group = "cobblemon"
@@ -119,6 +131,11 @@ val copyOriginalGameData by tasks.registering(Sync::class) {
     copiedAssetFiles.forEach { file ->
         from(originalAssets.resolve(file)) {
             into("data/cobblemon/port-assets/assets/cobblemon")
+        }
+    }
+    convertedAssetDirectories.forEach { directory ->
+        from(originalAssets.resolve(directory)) {
+            into("data/cobblemon/port-assets/assets/cobblemon/$directory")
         }
     }
     into(generatedGameDataDir)
@@ -181,6 +198,27 @@ val generateOriginalAssetIndex by tasks.registering {
     }
 }
 
+val generatePokemonModelIndex by tasks.registering {
+    group = "cobblemon"
+    description = "Generates the classpath index for the original Cobblemon Pokémon geometry."
+    convertedAssetDirectories.forEach { directory -> inputs.dir(originalAssets.resolve(directory)) }
+    val indexFile = File(generatedPokemonModelIndexDir, "META-INF/cobblemon/paper/pokemon-model-files.txt")
+    outputs.file(indexFile)
+
+    doLast {
+        val root = originalAssets.toPath()
+        val entries = mutableListOf<String>()
+        convertedAssetDirectories.forEach { directory ->
+            originalAssets.resolve(directory).walkTopDown()
+                .filter { it.isFile && it.extension == "json" }
+                .map { "assets/cobblemon/" + root.relativize(it.toPath()).toString().replace(File.separatorChar, '/') }
+                .forEach { entries.add(it) }
+        }
+        indexFile.parentFile.mkdirs()
+        indexFile.writeText(entries.sorted().joinToString("\n"))
+    }
+}
+
 val generateSpeciesIndex by tasks.registering {
     group = "cobblemon"
     description = "Generates the classpath index for original Cobblemon species JSON files."
@@ -230,9 +268,16 @@ sourceSets {
         resources.srcDir(generatedSpeciesIndexDir)
         resources.srcDir(generatedIndexDir)
         resources.srcDir(generatedOriginalAssetIndexDir)
+        resources.srcDir(generatedPokemonModelIndexDir)
     }
 }
 
 tasks.processResources {
-    dependsOn(copyOriginalGameData, generateSpeciesIndex, generateGameDataIndexes, generateOriginalAssetIndex)
+    dependsOn(
+        copyOriginalGameData,
+        generateSpeciesIndex,
+        generateGameDataIndexes,
+        generateOriginalAssetIndex,
+        generatePokemonModelIndex,
+    )
 }

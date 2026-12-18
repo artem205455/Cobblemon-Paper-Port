@@ -14,7 +14,10 @@ import org.bukkit.inventory.EquipmentSlot
 class WildEntityListener(private val plugin: CobblemonPaperPlugin) : Listener {
     @EventHandler(priority = EventPriority.HIGH)
     fun onInteract(event: PlayerInteractAtEntityEvent) {
-        val stand = event.rightClicked as? ArmorStand ?: return
+        // The visible ItemDisplay can absorb the click; resolve its owner stand.
+        val stand = event.rightClicked as? ArmorStand
+            ?: com.cobblemon.paper.plugin.game.PokemonDisplay.owner(plugin, event.rightClicked)
+            ?: return
         val game = plugin.games ?: return
         val wild = game.readWildPokemon(stand) ?: return
         event.isCancelled = true

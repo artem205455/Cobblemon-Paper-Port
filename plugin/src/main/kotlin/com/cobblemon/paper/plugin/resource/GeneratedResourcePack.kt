@@ -35,6 +35,7 @@ object GeneratedResourcePack {
     private const val ORIGINAL_NAMESPACE = "cobblemon"
     private const val PACK_FORMAT = 34
     private const val ORIGINAL_INDEX_PATH = "META-INF/cobblemon/paper/original-asset-files.txt"
+    private const val POKEMON_MODEL_INDEX_PATH = "META-INF/cobblemon/paper/pokemon-model-files.txt"
     private const val ORIGINAL_RESOURCE_ROOT = "data/cobblemon/port-assets/"
     private const val ORIGINAL_COMMIT = "5aba9a9c58f657037e336151589ef5fed2e11421"
 
@@ -76,6 +77,15 @@ object GeneratedResourcePack {
 
     /** Entries copied from the original Cobblemon assets into the generated pack. */
     fun originalAssetEntries(): List<String> = originalEntries
+
+    /** Original bedrock Pokémon geometry files copied into the JAR for model conversion. */
+    fun pokemonModelEntries(): List<String> {
+        val stream = GeneratedResourcePack::class.java.classLoader
+            .getResourceAsStream(POKEMON_MODEL_INDEX_PATH) ?: return emptyList()
+        return stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.map { it.trim() }.filter { it.isNotEmpty() }.sorted().toList()
+        }
+    }
 
     fun safeId(normalized: String): String =
         normalized.trim().lowercase(Locale.ROOT).replace(Regex("[^a-z0-9/._-]"), "_")
@@ -153,74 +163,93 @@ object GeneratedResourcePack {
         includeOriginalAssets: Boolean = true,
     ): GeneratedPack {
         output.parent?.let { Files.createDirectories(it) }
-        val files = linkedMapOf<String, ByteArray>()
-        files["pack.mcmeta"] = (
-            """{"pack":{"pack_format":$PACK_FORMAT,"supported_formats":[$PACK_FORMAT,99],""" +
-                """"description":"Cobblemon Paper Port generated item pack"}}"""
-            ).toByteArray(Charsets.UTF_8)
         val useOriginal = includeOriginalAssets && originalEntries.isNotEmpty()
-        if (useOriginal) {
-            copyOriginalAssets(files)
-            files["COBBLEMON_PAPER_PORT_NOTICE.txt"] = (
-                "Cobblemon Paper Port resource pack\n" +
-                    "Models, textures and sounds are copied at build time from the original\n" +
-                    "Cobblemon repository at commit $ORIGINAL_COMMIT\n" +
-                    "(https://gitlab.com/cable-mc/cobblemon/-/commit/$ORIGINAL_COMMIT).\n" +
-                    "Cobblemon code is licensed under MPL-2.0; individual model and animation\n" +
-                    "directories can carry their own license files (see THIRD_PARTY_NOTICES.md).\n"
-                ).toByteArray(Charsets.UTF_8)
-        }
         val normalizedItems = itemIds.map { it.trim().lowercase(Locale.ROOT) }
             .filter { it.isNotEmpty() }
             .distinct()
-        for (item in normalizedItems) {
-            val safe = safeId(item)
-            val originalModel = if (useOriginal) originalModelForItem(item) else null
-            val modelId = originalModel ?: "$NAMESPACE:item/$safe"
-            // 1.21.4+ item model definition referenced by ItemMeta#setItemModel.
-            val definition = """{"model":{"type":"minecraft:model","model":"$modelId"}}"""
-            files["assets/$NAMESPACE/items/$safe.json"] = definition.toByteArray(Charsets.UTF_8)
-            if (originalModel == null) {
-                val model = """{"parent":"minecraft:item/generated","textures":{"layer0":"$NAMESPACE:item/$safe"}}"""
-                files["assets/$NAMESPACE/models/item/$safe.json"] = model.toByteArray(Charsets.UTF_8)
-                files["assets/$NAMESPACE/textures/item/$safe.png"] = png(icon(safe))
-            }
-        }
-        for (block in blockIds.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct()) {
-            val safe = safeId(block)
-            val originalModel = if (useOriginal) originalModelForBlock(block) else null
-            val parent = BLOCK_MODELS[block]
-            if (originalModel == null && parent == null) continue
-            val modelId = originalModel ?: "$NAMESPACE:item/block_$safe"
-            files["assets/$NAMESPACE/items/block_$safe.json"] =
-                """{"model":{"type":"minecraft:model","model":"$modelId"}}""".toByteArray(Charsets.UTF_8)
-            if (originalModel == null && parent != null) {
-                files["assets/$NAMESPACE/models/item/block_$safe.json"] =
-                    """{"parent":"$parent"}""".toByteArray(Charsets.UTF_8)
-            }
-        }
-
-        val bytes = Files.newOutputStream(output).use { stream ->
+        var fileCount = 0
+        Files.newOutputStream(output).use { stream ->
             ZipOutputStream(stream).use { zip ->
-                for ((name, content) in files) {
+                fun put(name: String, bytes: ByteArray) {
                     zip.putNextEntry(ZipEntry(name))
-                    zip.write(content)
+                    zip.write(bytes)
                     zip.closeEntry()
+                    fileCount++
+                }
+                fun putResource(name: String) {
+                    val resource = GeneratedResourcePack::class.java.classLoader
+                        .getResourceAsStream(ORIGINAL_RESOURCE_ROOT + name) ?: return
+                    zip.putNextEntry(ZipEntry(name))
+                    resource.use { it.copyTo(zip) }
+                    zip.closeEntry()
+                    fileCount++
+                }
+                put(
+                    "pack.mcmeta",
+                    ("""{"pack":{"pack_format":$PACK_FORMAT,"supported_formats":[$PACK_FORMAT,99],""" +
+                        """"description":"Cobblemon Paper Port generated item pack"}}"""
+                        ).toByteArray(Charsets.UTF_8),
+                )
+                if (useOriginal) {
+                    // Stream original assets straight from the JAR into the ZIP
+                    // so the full 100+ MB pack never sits in memory twice.
+                    for (entry in originalEntries) putResource(entry)
+                    PokemonModels.generateModels { name, bytes -> put(name, bytes) }
+                    put(
+                        "COBBLEMON_PAPER_PORT_NOTICE.txt",
+                        (
+                            "Cobblemon Paper Port resource pack\n" +
+                                "Models, textures and sounds are copied at build time from the original\n" +
+                                "Cobblemon repository at commit $ORIGINAL_COMMIT\n" +
+                                "(https://gitlab.com/cable-mc/cobblemon/-/commit/$ORIGINAL_COMMIT).\n" +
+                                "Cobblemon code is licensed under MPL-2.0; individual model and animation\n" +
+                                "directories can carry their own license files (see THIRD_PARTY_NOTICES.md).\n"
+                            ).toByteArray(Charsets.UTF_8),
+                    )
+                }
+                for (item in normalizedItems) {
+                    val safe = safeId(item)
+                    val originalModel = if (useOriginal) originalModelForItem(item) else null
+                    val modelId = originalModel ?: "$NAMESPACE:item/$safe"
+                    // 1.21.4+ item model definition referenced by ItemMeta#setItemModel.
+                    val definition = """{"model":{"type":"minecraft:model","model":"$modelId"}}"""
+                    put("assets/$NAMESPACE/items/$safe.json", definition.toByteArray(Charsets.UTF_8))
+                    if (originalModel == null) {
+                        val model = """{"parent":"minecraft:item/generated","textures":{"layer0":"$NAMESPACE:item/$safe"}}"""
+                        put("assets/$NAMESPACE/models/item/$safe.json", model.toByteArray(Charsets.UTF_8))
+                        put("assets/$NAMESPACE/textures/item/$safe.png", png(icon(safe)))
+                    }
+                }
+                for (block in blockIds.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct()) {
+                    val safe = safeId(block)
+                    val originalModel = if (useOriginal) originalModelForBlock(block) else null
+                    val parent = BLOCK_MODELS[block]
+                    if (originalModel == null && parent == null) continue
+                    val modelId = originalModel ?: "$NAMESPACE:item/block_$safe"
+                    put(
+                        "assets/$NAMESPACE/items/block_$safe.json",
+                        """{"model":{"type":"minecraft:model","model":"$modelId"}}""".toByteArray(Charsets.UTF_8),
+                    )
+                    if (originalModel == null && parent != null) {
+                        put(
+                            "assets/$NAMESPACE/models/item/block_$safe.json",
+                            """{"parent":"$parent"}""".toByteArray(Charsets.UTF_8),
+                        )
+                    }
                 }
             }
-            Files.readAllBytes(output)
         }
-        val digest = MessageDigest.getInstance("SHA-1").digest(bytes)
-        val sha1 = digest.joinToString("") { "%02x".format(it) }
-        return GeneratedPack(output, sha1, files.size, normalizedItems)
-    }
-
-    private fun copyOriginalAssets(files: MutableMap<String, ByteArray>) {
-        val loader = GeneratedResourcePack::class.java.classLoader
-        for (entry in originalEntries) {
-            val stream = loader.getResourceAsStream(ORIGINAL_RESOURCE_ROOT + entry) ?: continue
-            files[entry] = stream.use { it.readAllBytes() }
+        val digest = MessageDigest.getInstance("SHA-1")
+        Files.newInputStream(output).use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
         }
+        val sha1 = digest.digest().joinToString("") { "%02x".format(it) }
+        return GeneratedPack(output, sha1, fileCount, normalizedItems)
     }
 
     /** Original item model id for an item id, or null when no original model exists. */

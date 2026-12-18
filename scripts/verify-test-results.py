@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 EXPECTED = {
     "engine": {
         "com.cobblemon.paper.engine.stats.StatsTest": 3,
-        "com.cobblemon.paper.engine.data.PokemonJsonCodecTest": 8,
+        "com.cobblemon.paper.engine.data.PokemonJsonCodecTest": 10,
         "com.cobblemon.paper.engine.storage.PlayerStoresTest": 7,
         "com.cobblemon.paper.engine.storage.PokemonProgressTest": 3,
         "com.cobblemon.paper.engine.item.HeldItemEffectsTest": 3,

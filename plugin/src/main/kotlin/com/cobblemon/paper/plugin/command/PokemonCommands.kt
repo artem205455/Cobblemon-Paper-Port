@@ -646,21 +646,26 @@ object PokemonCommands {
         val speciesName = StringArgumentType.getString(context, "species")
         val session = requireLoadedSession(plugin, sender) ?: return 0
         val runtime = plugin.runtime ?: return unavailable(sender)
-        val game = plugin.game ?: return unavailable(sender)
+        val games = plugin.games ?: return unavailable(sender)
+        val player = sender as? Player ?: return 0
         val species = resolveSpecies(runtime.species, speciesName)
         if (species == null) {
             sender.sendMessage(Component.text("Unknown species '$speciesName'.", NamedTextColor.RED))
             return 0
         }
-        val battle = game.startWildBattle(session, slotNumber - 1, species, level)
+        val party = session.stores?.party
+        if (party == null || party.get(slotNumber - 1) == null) {
+            sender.sendMessage(Component.text("Party slot $slotNumber is empty.", NamedTextColor.RED))
+            return 0
+        }
+        if (session.firstUsablePartyPokemon() == null) {
+            sender.sendMessage(Component.text("You have no Pokémon that can battle.", NamedTextColor.RED))
+            return 0
+        }
+        val wild = PokemonFactory.create(species = species, level = level)
+        BattleMoveSetPreparer.ensureMoves(wild)
+        val battle = games.startWildBattle(player, wild, null)
         if (battle == null) {
-            sender.sendMessage(
-                Component.text(
-                    "Could not start the battle. Choose a non-fainted party slot, " +
-                        "make sure you are not already in a battle, and check the server log.",
-                    NamedTextColor.RED,
-                )
-            )
             return 0
         }
         sender.sendMessage(
@@ -676,6 +681,7 @@ object PokemonCommands {
     private fun fleeOrForfeit(plugin: CobblemonPaperPlugin, sender: CommandSender, forfeit: Boolean): Int {
         val session = requireLoadedSession(plugin, sender) ?: return 0
         val player = sender as? Player ?: return 0
+        val games = plugin.games ?: return unavailable(sender)
         val battle = BattleManager.battleByPlayer(player.uniqueId)
         if (battle == null) {
             sender.sendMessage(Component.text("You are not in a battle.", NamedTextColor.YELLOW))
@@ -691,10 +697,10 @@ object PokemonCommands {
             return Command.SINGLE_SUCCESS
         }
         if (forfeit) {
-            battle.forfeit(actor)
+            games.forfeit(player)
             sender.sendMessage(Component.text("You forfeited the battle.", NamedTextColor.YELLOW))
         } else {
-            battle.flee(actor)
+            games.flee(player)
             sender.sendMessage(Component.text("You tried to flee the battle.", NamedTextColor.YELLOW))
         }
         session.markDirty()

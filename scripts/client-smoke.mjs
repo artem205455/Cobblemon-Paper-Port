@@ -549,6 +549,31 @@ function armorStandsNear(position = bot.entity.position, radius = 16) {
   })
 }
 
+function isItemDisplay(entity) {
+  if (!entity) return false
+  const labels = [entity.name, entity.entityType, entity.displayName, entity.type]
+  return labels.some((label) =>
+    typeof label === 'string' && label.toLowerCase().includes('display'))
+}
+
+function itemDisplaysNear(position = bot.entity.position, radius = 16) {
+  return Object.values(bot.entities).filter((entity) => {
+    if (!entity || entity === bot.entity) return false
+    if (!isItemDisplay(entity)) return false
+    return entity.position.distanceTo(position) <= radius
+  })
+}
+
+async function waitForItemDisplay(position, radius = 2, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const display = itemDisplaysNear(position, radius)[0]
+    if (display) return display
+    await sleep(200)
+  }
+  return null
+}
+
 async function activateEntity(entity) {
   // Interact at a point inside the entity's hitbox (mouse 2 / INTERACT_AT), which
   // is what the vanilla client sends first and what fires PlayerInteractAtEntityEvent.
@@ -823,12 +848,21 @@ async function main() {
       'assets/cobblemon/sounds.json',
       'assets/cobblemon/sounds/use_item.ogg',
       'assets/cobblemon/models/block/pc.json',
+      'assets/cobblemon/textures/pokemon/0025_pikachu/pikachu.png',
+      'assets/cobblemon/textures/pokemon/0025_pikachu/pikachu_shiny.png',
       'assets/cobblemonpaper/items/tm_thunderbolt.json',
       'assets/cobblemonpaper/items/block_pc.json',
+      'assets/cobblemonpaper/items/poke_pikachu_male.json',
+      'assets/cobblemonpaper/items/poke_pikachu_male_shiny.json',
+      'assets/cobblemonpaper/models/poke/pikachu_male.json',
+      'assets/cobblemonpaper/models/poke/pikachu_male_shiny.json',
     ]) {
       if (!entries.includes(entry)) {
         throw new Error(`Resource pack is missing ${entry}`)
       }
+    }
+    if (entries.includes('assets/cobblemon/bedrock/pokemon/models/0025_pikachu/pikachu_male.geo.json')) {
+      throw new Error('Resource pack should ship converted Java models, not raw bedrock geometry')
     }
   })
 
@@ -1136,6 +1170,8 @@ async function main() {
     }
     const marker = await waitForArmorStand((entity) => entityText(entity).includes('Pasture:'))
     if (!marker) throw new Error('Pasture marker entity missing')
+    const pastureDisplay = await waitForItemDisplay(marker.position, 2)
+    if (!pastureDisplay) throw new Error('Pasture marker has no visible Pokémon ItemDisplay model')
     if (!slotsOf(window)[9]) throw new Error('Pasture GUI slot 9 is empty after deposit')
     windowPromise = waitForWindow(8000)
     clearChat()
@@ -1298,6 +1334,8 @@ async function main() {
       throw new Error(`No wild spawn marker appeared. Nearby: ${labels.join(' | ') || '<none>'}`)
     }
     log(`wild marker: ${entityText(wild)}`)
+    const wildDisplay = await waitForItemDisplay(wild.position, 2)
+    if (!wildDisplay) throw new Error('Wild Pokémon marker has no visible ItemDisplay model')
     await tpNear(wild, 2.0)
     clearChat()
     await activateEntity(wild)

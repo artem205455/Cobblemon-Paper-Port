@@ -291,6 +291,29 @@ class PokemonJsonCodecTest {
     }
 
     @Test
+    fun `decode restores legacy payloads without health at full health`() {
+        val species = registry.require("bulbasaur")
+        val pokemon = PokemonFactory.create(species, level = 12)
+        val encoded = codec.encode(pokemon)
+
+        val decoded = codec.decode(encoded.deepCopy().apply { remove("health") })
+
+        assertEquals(decoded.maxHealth, decoded.currentHealth)
+        assertFalse(decoded.isFainted)
+    }
+
+    @Test
+    fun `decode rejects health above the maximum`() {
+        val species = registry.require("bulbasaur")
+        val pokemon = PokemonFactory.create(species, level = 12)
+        val encoded = codec.encode(pokemon)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            codec.decode(encoded.deepCopy().apply { addProperty("health", pokemon.maxHealth + 1) })
+        }
+    }
+
+    @Test
     fun `decode accepts a species standard form by name`() {
         val species = registry.require("pikachu")
         val pokemon = PokemonFactory.create(species, level = 12)

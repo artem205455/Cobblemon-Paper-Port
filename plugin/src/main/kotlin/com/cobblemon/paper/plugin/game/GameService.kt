@@ -134,7 +134,9 @@ class GameService private constructor(
 
     fun removeWildEntity(pokemonUuid: UUID) {
         val entityUuid = wildEntities.remove(pokemonUuid) ?: return
-        Bukkit.getEntity(entityUuid)?.remove()
+        val entity = Bukkit.getEntity(entityUuid)
+        if (entity is ArmorStand) PokemonDisplay.remove(plugin, entity)
+        entity?.remove()
     }
 
     fun updateWildEntity(pokemon: Pokemon) {
@@ -424,8 +426,14 @@ class GameService private constructor(
             BattleOutcome.STOPPED -> "The battle stopped."
         }
         for (actor in battle.actors) {
+            val isWinner = result.winners.any { it === actor }
+            val text = if (result.outcome == BattleOutcome.VICTORY) {
+                if (isWinner) "You won the battle!" else "You lost the battle!"
+            } else {
+                outcomeText
+            }
             actor.playerId?.let(Bukkit::getPlayer)?.sendMessage(
-                Component.text(outcomeText, if (result.winners.any { it === actor }) NamedTextColor.GREEN else NamedTextColor.RED)
+                Component.text(text, if (isWinner) NamedTextColor.GREEN else NamedTextColor.RED)
             )
         }
 

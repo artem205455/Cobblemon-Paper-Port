@@ -2,6 +2,7 @@ package com.cobblemon.paper.plugin.blocks
 
 import com.cobblemon.paper.engine.pokemon.Pokemon
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
+import com.cobblemon.paper.plugin.game.PokemonDisplay
 import com.cobblemon.paper.plugin.gui.GameGuis
 import com.cobblemon.paper.plugin.session.PlayerSession
 import com.cobblemon.paper.plugin.session.Placement
@@ -195,6 +196,7 @@ object PastureService {
                     mon.uuid.toString()
                 },
             )
+            PokemonDisplay.attach(plugin, stand, mon)
         }
     }
 
@@ -206,7 +208,10 @@ object PastureService {
         for (entity in entities) {
             val marker = entity.persistentDataContainer
                 .get(markerKey(plugin), PersistentDataType.STRING)
-            if (marker == key) entity.remove()
+            if (marker == key) {
+                PokemonDisplay.remove(plugin, entity)
+                entity.remove()
+            }
         }
     }
 
@@ -216,6 +221,7 @@ object PastureService {
         stand.setVisible(false)
         stand.setGravity(false)
         stand.setInvulnerable(true)
+        stand.setPersistent(true)
         stand.setCustomNameVisible(true)
     }
 }

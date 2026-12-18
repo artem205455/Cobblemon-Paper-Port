@@ -181,9 +181,11 @@ class WorldNpcService(private val plugin: CobblemonPaperPlugin) {
         val stand = world.spawn(location, ArmorStand::class.java)
         stand.setMarker(false)
         stand.setBasePlate(false)
-        stand.setVisible(false)
+        stand.setVisible(true)
+        stand.setArms(true)
         stand.setGravity(false)
         stand.setInvulnerable(true)
+        stand.setPersistent(true)
         stand.setCustomNameVisible(true)
         stand.customName(Component.text("${placement.name} (Trainer)", NamedTextColor.GOLD))
         stand.persistentDataContainer.set(

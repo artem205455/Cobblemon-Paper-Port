@@ -1,5 +1,6 @@
 package com.cobblemon.paper.plugin.resource
 
+import com.cobblemon.paper.engine.pokemon.Gender
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -42,6 +43,36 @@ class GeneratedResourcePackTest {
             assertTrue("assets/cobblemon/sounds/ride/loop/wind_loop_stereo.ogg" in names)
             assertTrue("assets/cobblemon/models/block/pc.json" in names)
             assertTrue("assets/cobblemon/models/block/tm_machine.json" in names)
+            assertTrue("assets/cobblemon/textures/pokemon/0025_pikachu/pikachu.png" in names)
+            assertFalse(
+                "assets/cobblemon/bedrock/pokemon/models/0025_pikachu/pikachu_male.geo.json" in names,
+                "Raw bedrock geometry should only be converted, not shipped in the pack",
+            )
+            assertTrue("assets/cobblemonpaper/items/poke_pikachu_male.json" in names)
+            assertTrue("assets/cobblemonpaper/items/poke_pikachu_female.json" in names)
+            assertTrue("assets/cobblemonpaper/items/poke_pikachu_male_shiny.json" in names)
+            val pokemonModel = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/models/poke/pikachu_male.json"),
+            ).readBytes().toString(Charsets.UTF_8)
+            assertTrue(pokemonModel.contains("\"elements\""))
+            assertTrue(pokemonModel.contains("cobblemon:pokemon/0025_pikachu/pikachu"))
+            assertTrue(pokemonModel.contains("\"north\""))
+            val shinyModel = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/models/poke/pikachu_male_shiny.json"),
+            ).readBytes().toString(Charsets.UTF_8)
+            assertTrue(shinyModel.contains("pikachu_shiny"))
+            val pikachuMale = PokemonModels.modelFor("pikachu", Gender.MALE, shiny = false)
+            assertEquals("poke_pikachu_male", pikachuMale?.definitionKey)
+            assertTrue((pikachuMale?.height ?: 0.0) > 1.0)
+            assertEquals(
+                "poke_pikachu_female",
+                PokemonModels.modelFor("pikachu", Gender.FEMALE, shiny = false)?.definitionKey,
+            )
+            assertEquals(
+                "poke_pikachu_male_shiny",
+                PokemonModels.modelFor("pikachu", Gender.MALE, shiny = true)?.definitionKey,
+            )
+            assertTrue(PokemonModels.modelFor("missingno", Gender.MALE, shiny = false) == null)
 
             val tmDefinition = zip.getInputStream(
                 zip.getEntry("assets/cobblemonpaper/items/tm_thunderbolt.json"),
