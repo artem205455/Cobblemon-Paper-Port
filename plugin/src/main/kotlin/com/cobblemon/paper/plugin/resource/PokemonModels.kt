@@ -336,9 +336,19 @@ object PokemonModels {
                     model.toString().toByteArray(Charsets.UTF_8),
                 )
             }
+            val genderTokens = setOf("male", "female")
             for (geo in assets.geometries) {
                 if (geo.base !in geometryBases) continue
                 for (texture in assets.textures) {
+                    // Only generate pairs the resolver can select: the standard
+                    // gender geometry with any texture, any geometry with the
+                    // base texture, or geometry/texture sharing a form token.
+                    val standardGeometry = geo.tokens.all { it in genderTokens }
+                    if (!standardGeometry && texture.tokens.isNotEmpty() &&
+                        geo.tokens.none { it in texture.tokens }
+                    ) {
+                        continue
+                    }
                     val suffix = textureSuffix(texture.baseName, species)
                     val keyBase = if (suffix.isEmpty()) geo.base else "${geo.base}__$suffix"
                     if (suffix.isNotEmpty()) {
@@ -612,6 +622,8 @@ object PokemonModels {
         }
         return result
     }
+
+    private fun safeId(value: String): String = GeneratedResourcePack.safeId(value)
 
     private fun JsonObject.int(key: String): Int? =
         get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
