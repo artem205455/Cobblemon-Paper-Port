@@ -276,6 +276,7 @@ def run_server() -> int:
             [
                 "online-mode=false",
                 "enforce-secure-profile=false",
+                "difficulty=peaceful",
                 "level-name=smoke",
                 "level-type=minecraft:flat",
                 "generate-structures=false",

@@ -2,18 +2,18 @@
 
 ## Статус
 
-**РЕАЛЬНАЯ СБОРКА, 110 ТЕСТОВ, SHADOW JAR, PAPER 1.21.11 + MYSQL 8.4,
-ВСТРОЕННЫЙ PACK HOST И РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ ВЫПОЛНЕНЫ В GITHUB
-ACTIONS И УСПЕШНО ПРОШЛИ.**
+**РЕАЛЬНАЯ СБОРКА, 112 ТЕСТОВ, SHADOW JAR, PAPER 1.21.11 + MYSQL 8.4,
+ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ И ПЕРЕЗАПУСК СЕРВЕРА
+ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50156110171
-- Коммит проверки: `321dc0829f114c73ee50ca46f92509d94400c714`
-- Job: `Build, test and verify JAR` (`154666353359`)
-- Результат: **success** за 3m 18s (сборка/тесты, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50247366267
+- Коммит проверки: `c5613ddbd057369dbe4439cfe328f481a5551cf5`
+- Job: `Build, test and verify JAR` (`154974230567`)
+- Результат: **success** за 4m 19s (сборка/тесты, проверка результатов,
   Shadow JAR, Paper 1.21.11 runtime smoke test с реальным клиентским
-  ботом)
+  ботом и проверкой перезапуска)
 
 Локально на телефоне нет shell/JDK/Docker, поэтому проверка выполнялась
 в CI на Ubuntu runner с JDK 21, Node.js 22 и Docker. Артефакты CI
@@ -40,7 +40,7 @@ Releases, Packages).
 | Тестовая MySQL | `mysql:8.4` (Testcontainers и Docker smoke) |
 | Node.js | `22` |
 | Клиентский бот | `mineflayer` `4.39.1`, `minecraft-protocol` `1.68.0` |
-| Cobblemon data | GitLab commit `5aba9a9c58f657037e336151589ef5fed2e11421`, 1025 JSON видов + `ride_settings`/`seasonings`/`recipe/campfire_pot` + оригинальные `assets/cobblemon/{models/item,models/block,textures/item,textures/block,sounds,sounds.json}` |
+| Cobblemon data | GitLab commit `5aba9a9c58f657037e336151589ef5fed2e11421`, 1025 JSON видов + `ride_settings`/`seasonings`/`recipe/campfire_pot` + оригинальные `assets/cobblemon/{models/item,models/block,textures/item,textures/block,textures/pokemon,sounds,sounds.json}` и `bedrock/pokemon/models` для конвертации |
 
 ## Сборка
 
@@ -73,23 +73,29 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
 - сервер запущен на JDK 21 с `COBBLEMON_DB_*` переменными;
 - в логе подтверждены `Done (`, `Cobblemon engine ready:`, `Showdown
   ready:`, `Built-in resource pack host started at
-  http://127.0.0.1:8123/cobblemon-paper-generated.zip` (8 254 файла,
-  SHA1 `be89e44e4874cc488d4ee0dc245b6d42d9e78ffe`) и после консольной
-  команды `/pokemon reload` — `Configuration reloaded.`;
+  http://127.0.0.1:8123/cobblemon-paper-generated.zip` и после консольной
+  команды `/pokemon reload` — `Configuration reloaded.`; pack host
+  переиспользовал ZIP по fingerprint (`Reusing generated resource
+  pack ...`);
 - после этого запущен реальный клиентский бот `node scripts/client-smoke.mjs`
   (mineflayer 4.39.1, Minecraft 1.21.11, offline-режим, бот `CobbleBot`);
 - при входе бота скрипт выдал ему `op CobbleBot` через консоль сервера;
 - бот прошёл шаги (каждый печатается как `STEP`/`PASS`):
   1. **Встроенный pack host**: оффер
      `http://127.0.0.1:8123/cobblemon-paper-generated.zip`, принятие,
-     скачивание ZIP 50 299 103 байта с `X-Pack-SHA1`, проверка записей
+     скачивание ZIP > 100 КБ с `X-Pack-SHA1`, проверка записей
      `COBBLEMON_PAPER_PORT_NOTICE.txt`,
      `assets/cobblemon/models/item/tm/electric_tm.json`,
      `assets/cobblemon/textures/item/berries/cheri_berry.png`,
      `assets/cobblemon/sounds.json`, `assets/cobblemon/sounds/use_item.ogg`,
      `assets/cobblemon/models/block/pc.json`,
-     `assets/cobblemonpaper/items/tm_thunderbolt.json`,
-     `assets/cobblemonpaper/items/block_pc.json`.
+     `assets/cobblemon/textures/pokemon/0025_pikachu/pikachu.png` и
+     `_shiny.png`, `assets/cobblemonpaper/items/tm_thunderbolt.json`,
+     `assets/cobblemonpaper/items/block_pc.json`,
+     `assets/cobblemonpaper/items/poke_pikachu_male.json`,
+     `..._male_shiny.json`, `assets/cobblemonpaper/models/poke/
+     pikachu_male.json` и `_shiny.json`; сырая bedrock-геометрия в паке
+     отсутствует.
   2. `/pokemon info party 1` — `Party slot 1:` и `IVs:`.
   3. `/pokedex`: список dex → клик по dex (`Pokédex`) → клик по виду
      (`Types:`) + звук `cobblemon:gui.click`.
@@ -121,15 +127,16 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
      Machine (`blast_furnace`) → `Healing Machine restored 1 party
      Pokémon`, звук `block.healing_machine.active`; Pasture (`barrel`) →
      GUI `Pasture (`, депозит (`to the Pasture`, `Pasture (1/16)`, маркер
-     `Pasture:`), вывод (`Withdrew Pikachu Lv.10`); TM Machine (`furnace`)
-     → GUI `TM Machine`, клик без ингредиентов → `Missing for TM:`,
-     выдача `blank_tm`/`electric_gem` x9/`magnet`, листание `Next page`
-     до `Thunderbolt`, крафт → `Crafted TM: Thunderbolt` (звук
-     `block.tm_machine.craft`), `/cobblemon tm 1 thunderbolt` →
-     `Taught thunderbolt to Pikachu` (звук `item.tm.use`); Campfire Pot
-     (`campfire`) → `Added cobblemon:medicinalbrew ...`,
+     `Pasture:` с видимым `ItemDisplay`), вывод (`Withdrew Pikachu Lv.10`);
+     TM Machine (`furnace`) → GUI `TM Machine`, клик без ингредиентов →
+     `Missing for TM:`, выдача `blank_tm`/`electric_gem` x9/`magnet`,
+     листание `Next page` до `Thunderbolt`, крафт → `Crafted TM:
+     Thunderbolt` (звук `block.tm_machine.craft`), `/cobblemon tm 1
+     thunderbolt` → `Taught thunderbolt to Pikachu` (звук `item.tm.use`);
+     Campfire Pot (`campfire`) → `Added cobblemon:medicinalbrew ...`,
      `Added seasoning Oranberry ...`, приготовление крадучись → `Cooked
-     potion x1`, звуки `set`/`cook`.
+     potion x1`, звуки `set`/`cook`; над размещёнными блоками-машинами
+     есть `ItemDisplay` с оригинальной блочной моделью.
   9. `/cobblemon npc spawn standard` → ArmorStand `Trainer`, телепорт,
      правый клик (`activateEntityAt`) → `challenged you with 6 Pokémon!`,
      `/battle status`, `/battle forfeit`, `npc list`, `npc remove
@@ -139,8 +146,9 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
       Pidgey ...`, звук `poke_ball.throw`, GUI закрывается.
   11. `/pokemon catch CobbleBot pikachu 5 master_ball` → `caught.`,
       `Caught Pikachu Lv.5 ...`.
-  12. Ожидание wild-маркера (ArmorStand с `Lv.`), телепорт, правый клик →
-      wild-бой (`Battle `), forfeit.
+  12. Ожидание wild-маркера (ArmorStand с `Lv.`), проверка видимой
+      `ItemDisplay`-модели покемона рядом с маркером, телепорт, правый
+      клик → wild-бой (`Battle `), forfeit.
   13. Выдача/экипировка Master Ball, ожидание wild-маркера, телепорт,
       правый клик → `Gotcha! ... was caught (Party slot 4)`, звук
       `poke_ball.capture_succeeded`, маркер удалён.
@@ -163,11 +171,19 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
       active Pokémon 2.`; выбор приёма active 2 → Showdown принимает оба
       выбора без `[Invalid choice]` и разрешает ход (`Turn 2` / следующий
       `Your turn!`); forfeit, GUI закрывается.
+  16. **Перезапуск**: Paper останавливается и запускается снова на тех же
+      мире и MySQL; в логе `Reusing generated resource pack`, затем второй
+      бот `scripts/restart-smoke.mjs` проверяет `/pokemon list` →
+      `Party (6/6)`, `/pokemon info pc 2` → `Squirtle Lv.9`, `/pokemon
+      info party 1` → `Pikachu Lv.10` и `Nickname: Sparky`, `/pokemon dex`
+      → `kanto: 5/151 seen, 5/151 caught`, `/pokemon heal` → `Healed 6
+      party Pokémon.`, печатает `RESTART_SMOKE_RESULT PASSED`; ошибок
+      загрузки сохранённых данных в логе нет.
 - бот напечатал `CLIENT_SMOKE_RESULT PASSED` и отключился, после чего
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `154666353359` — 3m 18s).
+Результат smoke test: **PASSED** (job `154974230567` — 4m 19s).
 Артефакты при этом не загружались и не публиковались.
 
 ## Результаты тестов
@@ -177,14 +193,16 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
-| `engine` | 86 | Все прошли |
+| `engine` | 88 | Все прошли |
 | `storage-mysql` | 12 | Все прошли, MySQL 8.4 Testcontainers |
 | `plugin` | 12 | Все прошли |
-| **Итого** | **110** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **112** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
-- `engine`: `StatsTest` (3), `PokemonJsonCodecTest` (8),
+- `engine`: `StatsTest` (3), `PokemonJsonCodecTest` (10, включая
+  восстановление legacy payload без `health` в полное HP и отказ при
+  `health > maxHealth`),
   `PlayerStoresTest` (7), `PokemonProgressTest` (3), `HeldItemEffectsTest`
   (3), `DropTableTest` (2), `MoveTemplatesTest` (4), `EvolutionTest` (7),
   `PokedexTest` (3), `SpawnerTest` (5), `TagRegistryTest` (2),
@@ -199,8 +217,10 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 - `storage-mysql`: `MysqlPokemonStoreRepositoryTest` (12).
 - `plugin`: `PlayerSessionTest` (4), `GameplayServiceTest` (5),
   `GeneratedResourcePackTest` (3: оригинальные ассеты и привязка
-  tm/berry/sounds/block; fallback-иконки и `block_<id>` модели;
-  оригинальные модели PC/TM Machine/Pasture/Campfire Pot).
+  tm/berry/sounds/block; fallback-иконки, `block_<id>` модели и
+  детерминированный ZIP; сконвертированные `poke_*` модели/текстуры
+  покемонов и выбор male/female/shiny, оригинальные модели PC/TM
+  Machine/Pasture/Campfire Pot).
 
 ## Проверка JAR
 
@@ -216,13 +236,16 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   (5), `ride_settings` (13), `seasonings` (84), `recipe/campfire_pot`
   (116) в ресурсах JAR;
 - оригинальные ассеты Cobblemon в JAR под
-  `data/cobblemon/port-assets/assets/cobblemon/...` и индекс
+  `data/cobblemon/port-assets/assets/cobblemon/...` и индексы
   `META-INF/cobblemon/paper/original-asset-files.txt` (`>=500` записей,
   `>=200` item-моделей, `>=50` block-моделей, `>=100` item-текстур,
   `>=50` block-текстур, `>=50` звуков, есть `sounds.json`,
   `models/item/tm/electric_tm.json`, `models/item/cheri_berry.json`,
   `textures/item/berries/cheri_berry.png`, `sounds/use_item.ogg`,
-  `sounds/ride/loop/wind_loop_stereo.ogg`);
+  `sounds/ride/loop/wind_loop_stereo.ogg`, `textures/pokemon/0025_pikachu/
+  pikachu.png`) и `META-INF/cobblemon/paper/pokemon-model-files.txt` с
+  исходной `bedrock/pokemon/models/.../0025_pikachu/pikachu_male.geo.json`
+  (CI требует `>=1000` моделей и `>=1000` текстур покемонов);
 - Gson, HikariCP и MySQL Connector/J перенесены в
   `com/cobblemon/paper/libs/...`;
 - `plugin.yml` содержит раскрытую версию `0.1.0-SNAPSHOT`;
@@ -285,6 +308,44 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   открытии нового окна. Перерисовка на следующем тике теперь очищает
   курсор через `player.setItemOnCursor(ItemStack(Material.AIR))` перед
   новым окном.
+- `PokemonJsonCodec`: legacy payload без `health` декодировался как 0 HP
+  (мигрированные Charmander/Bulbasaur были «fainted»); теперь отсутствие
+  `health` восстанавливает полное HP, а `health > maxHealth` отклоняется;
+  добавлены 2 теста (10 в `PokemonJsonCodecTest`).
+- `CampfirePotService`: ингредиенты и сезонности хранятся вместе (как в
+  оригинальном котле; иначе рецепт `potion`, требующий `oran_berry` как
+  ингредиент, переставал совпадать), неподходящие предметы отклоняются,
+  `pot_seasonings` читается/очищается для совместимости; приготовленный
+  предмет получает Paper components `FOOD`/`CONSUMABLE`, а `mobEffects`
+  применяются через `PlayerItemConsumeEvent` (раньше предметы нельзя было
+  есть).
+- `/pokemon battle` теперь идёт через `GameService.startWildBattle`
+  (отметка seen, регистрация wild entity, единый путь с GUI), а
+  `/pokemon forfeit|flee` — через `GameService.forfeit/flee` (закрывает
+  боевой GUI); в PvP победа/поражение теперь персональные
+  (`You won the battle!` / `You lost the battle!`).
+- `WorldBlockService`: проверка `hand == HAND` (нет двойной обработки
+  правого клика), `onChunkLoad` откладывается на следующий тик (сущности
+  ещё не загружены во время `ChunkLoadEvent`), над машинами создаётся
+  `ItemDisplay` с оригинальной блочной моделью, display удаляется при
+  ломании; NPC-маркеры видимы и persistent, `spawnInChunk` также отложен
+  на следующий тик; удалена утечка `WildSpawner.wildCounts`, маркеры
+  persistent; клики по `ItemDisplay` разрешаются в их ArmorStand.
+- Resource pack: сырая `bedrock/pokemon/models` больше не попадает в пак
+  (конвертируется `PokemonModels` в Java-модели с box/per-face UV и
+  оригинальными текстурами, включая shiny), `textures/pokemon`
+  копируются; ZIP собирается потоково с фиксированными timestamp
+  (детерминированный SHA1), `Deflater.BEST_SPEED`; `ResourcePackHost`
+  переиспользует ZIP по fingerprint (reload/перезапуск), `stop()`
+  очищает SHA1; в лог добавлено `Reusing generated resource pack`.
+- `GameCommands.fishCommand`: спавн и проверки воды/лавы используют
+  поверхностный блок колонки и `surfaceY + 1`, а не позицию ног игрока
+  (раньше покемон мог заспавниться в земле/воде).
+- В CI добавлена проверка перезапуска сервера (`restart-smoke.mjs`):
+  Party/PC/никнейм/Покедекс/лечение и переиспользование pack host
+  подтверждены после остановки и повторного запуска Paper на тех же
+  мире и MySQL; `difficulty=peaceful` в smoke-сервере исключает гибель
+  бота от случайных мобов.
 - Ранее исправлены (сохранено): `RidingTest` legacy `stats` +
   `behaviour.key`; `CookingTest`/`seasoningFor` без namespace; сброс
   выбора GUI при `OPEN_NEW`/перерисовке; `TmRegistry.isRecipeIngredient`
@@ -308,15 +369,18 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 
 - Оригинальный (vanilla) графический Minecraft-клиент и визуальный рендер:
   проверка выполнена через mineflayer-бота (протокол 1.21.11), а не через
-  графический клиент; оригинальные модели/текстуры/звуки проверены как
-  записи ZIP и sound-пакеты, но их отображение/воспроизведение на экране
-  не проверялось. Блоки-машины в мире — ванильные материалы с PDC, без
-  собственных блочных моделей; покемоны не имеют моделей/анимаций в мире;
-  NPC/wild/pasture-маркеры — невидимые ArmorStand; обои боксов хранятся
-  как имя без рендера.
+  графический клиент; оригинальные текстуры/звуки и сконвертированные
+  модели проверены как записи ZIP, наличие `ItemDisplay`-сущностей и
+  sound-пакеты, но экранный рендер и точное позиционирование/масштаб не
+  проверялись вручную. Модели покемонов/блоков статичны (bind pose, без
+  анимаций), нестандартные формы используют стандартную модель,
+  зеркальные флаги bedrock не учитываются; блоки-машины остаются
+  ванильными блоками с PDC и коллизией, поверх которых показан
+  `ItemDisplay` с оригинальной блочной моделью; обои боксов хранятся как
+  имя без рендера.
 - Реальные маунты: riding использует реальные управляемые сущности
   `Horse`/`OakBoat`/`HappyGhast`, проверены посадка, движение лошади на
-  сервере (`vehicle_move`), смена стиля и снятие; невидимые маунты, их
+  сервере (`vehicle_move`), смена стиля и снятие; маунты невидимы, их
   визуальная модель не проверялась.
 - PC GUI: выбор/обмен/drag/shift-click/поиск/детальный экран проверены
   протокольным ботом; визуальный рендер инвентарей и обои без рендера.

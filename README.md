@@ -80,23 +80,28 @@ features.
   `spawn_bait`, `ride_boosts`) build cooked results with flavours, food,
   effects, quality and riding boosts; `/cobblemon cook` and
   `/cobblemon usecooked` use them, and the Campfire Pot world block stores
-  ingredients/seasonings in its TileState, matches recipes by partitioning the
+  accepted ingredients/seasonings together in its TileState (rejecting items
+  that match no recipe or seasoning), matches recipes by partitioning the
   stored items into recipe ingredients and leftover seasonings, drops the
-  cooked item with quality/flavour/effect lore and applies its ride boosts to
-  a party Pokémon.
+  cooked item with quality/flavour/effect lore and Paper `FOOD`/`CONSUMABLE`
+  components so it can be eaten (applying its `mobEffects`), and applies its
+  ride boosts to a party Pokémon.
 - **World blocks** — PC, Healing Machine, Pasture, TM Machine and Campfire Pot
   block items with generated `block_<id>` item models and numeric
   custom_model_data. Placed blocks keep their `world_block` PDC: the PC opens
   the Party/PC GUI, the Healing Machine restores the whole party, the Pasture
-  opens a 16-slot pasture GUI (deposit/withdraw with `Pasture:` marker
-  ArmorStands), the TM Machine opens a paged GUI over all 334 TMs and crafts
+  opens a 16-slot pasture GUI (deposit/withdraw with persistent `Pasture:`
+  marker ArmorStands and visible Pokémon `ItemDisplay` models), the TM Machine
+  opens a paged GUI over all 334 TMs and crafts
   with `blank_tm` plus the original recipe ingredients (`electric_gem` x9 +
   `magnet` for Thunderbolt), and the Campfire Pot runs the cooking recipes.
-  Breaking a machine block returns its item with the stored data.
+  Each placed block also shows its original Cobblemon block model through an
+  `ItemDisplay`; breaking a machine block returns its item with the stored
+  data.
 - **World NPC trainers** — `/cobblemon npc spawn <npc>`, `npc list` and
   `npc remove <trainer>` persist placements in
-  `plugins/Cobblemon/world_npcs.json`, spawn invisible ArmorStands named
-  `<name> (Trainer)` with the trainer id in PDC, respawn them when their
+  `plugins/Cobblemon/world_npcs.json`, spawn visible persistent ArmorStands
+  named `<name> (Trainer)` with the trainer id in PDC, respawn them when their
   chunk loads, protect them from damage and start the original NPC trainer
   battle (built from the NPC JSON party) on right-click.
 - **Legacy data import and migration** — `LegacyPokemonImporter` accepts old
@@ -126,34 +131,54 @@ features.
   and weighted pools with level ranges and selectable times) are parsed and
   `/cobblemon trainer` starts an AI-controlled trainer battle with real
   Showdown rewards.
-- **Original assets and sounds** — Gradle copies the original Cobblemon
-  `models/item`, `models/block`, `textures/item`, `textures/block`, `sounds`
-  and `sounds.json` from the pinned sibling data into the engine JAR under
+- **Original assets, sounds and visible Pokémon models** — Gradle copies the
+  original Cobblemon `models/item`, `models/block`, `textures/item`,
+  `textures/block`, `textures/pokemon`, `sounds` and `sounds.json` from the
+  pinned sibling data into the engine JAR under
   `data/cobblemon/port-assets/assets/cobblemon/...` and lists them in
-  `META-INF/cobblemon/paper/original-asset-files.txt`; the original assets
-  are never committed to this repository. `GeneratedResourcePack` embeds
-  those files verbatim and binds item models to the original models
-  (`cobblemon:item/...`, TMs to `cobblemon:item/tm/<type>_tm` with the
-  `cobblemon:item/tm/tm` fallback, block items to the original
-  `cobblemon:block/...` models). `CobblemonSounds` plays the original
+  `META-INF/cobblemon/paper/original-asset-files.txt`; the original
+  `bedrock/pokemon/models` geometry is copied for conversion into the JAR
+  under the same root and indexed in
+  `META-INF/cobblemon/paper/pokemon-model-files.txt` (not shipped in the
+  pack). The original assets are never committed to this repository.
+  `GeneratedResourcePack` embeds the pack assets verbatim and binds item
+  models to the original models (`cobblemon:item/...`, TMs to
+  `cobblemon:item/tm/<type>_tm` with the `cobblemon:item/tm/tm` fallback,
+  block items to `cobblemon:block/...`). `PokemonModels` converts the
+  standard male/female/neutral original species geometry (box UVs and
+  per-face UVs) into vanilla Java item models using the original Pokémon
+  texture and a shiny texture variant
+  (`assets/cobblemonpaper/models/poke/<species>_<variant>.json`,
+  `...+_shiny.json` and matching `items/poke_<...>.json` definitions).
+  `PokemonDisplay` renders wild and pasture Pokémon with `ItemDisplay`
+  entities using those models, scaled to the species/form height, while the
+  marker ArmorStand stays the invisible hitbox/payload holder;
+  `WorldBlockService` shows the original `cobblemon:block/<id>` model over
+  each placed machine block. `CobblemonSounds` plays the original
   `sounds.json` events (`pc.on/off/grab/drop/release/click`,
   `block.tm_machine.open/craft`, `item.tm.use`, `block.campfire_pot.*`,
   `block.healing_machine.active`, `poke_ball.throw/capture_succeeded/shake`,
   `gui.click`, `ride.loop.*`) as `cobblemon:<event>` sound events.
 - **Generated resource pack and built-in host** — `/cobblemon resourcepack`
-  builds `cobblemon-paper-generated.zip` from the original assets, item model
-  definitions (`assets/cobblemonpaper/items/<id>.json`), generated 16×16 PNG
-  fallback icons, JSON models and `pack.mcmeta` for every original game item
-  (TMs, berries, fossils, Poké Rods, medicines, TM recipe ingredients,
-  cooking results and `medicinal_brew`/`medicinal_leek`) and machine block
-  items; Paper item stacks are bound with `ItemMeta.setItemModel(...)` and
-  keep a stable numeric `custom_model_data` value. The built-in
-  `ResourcePackHost` (JDK `HttpServer`, disabled by default) serves
+  builds `cobblemon-paper-generated.zip` from the original assets, converted
+  original Pokémon models and textures, item model definitions
+  (`assets/cobblemonpaper/items/<id>.json`), generated 16×16 PNG fallback
+  icons, JSON models and `pack.mcmeta` for every original game item (TMs,
+  berries, fossils, Poké Rods, medicines, TM recipe ingredients, cooking
+  results and `medicinal_brew`/`medicinal_leek`), machine block items and
+  every original species' standard Pokémon models; raw bedrock geometry is
+  converted into Java models instead of being copied into the pack. Paper
+  item stacks are bound with `ItemMeta.setItemModel(...)` and keep a stable
+  numeric `custom_model_data` value. Assets are streamed straight from the JAR
+  into the ZIP (with deterministic entry timestamps and fastest deflate) so
+  the large pack is not held in memory twice. A fingerprint of the original
+  commit, game items and block definitions lets the built-in
+  `ResourcePackHost` (JDK `HttpServer`, disabled by default) reuse the ZIP
+  across `/pokemon reload` and server restarts; it serves
   `/cobblemon-paper-generated.zip` at `resourcePack.host.bind:port` (default
   `127.0.0.1:8123`) or `resourcePack.host.publicUrl` with
   `Content-Type: application/zip`, `X-Pack-SHA1` and `Cache-Control`; joining
-  players receive the host URL/SHA1 when no URL is configured. The verified
-  pack is 50,299,103 bytes with 8,254 entries.
+  players receive the host URL/SHA1 when no URL is configured.
 - **Storage** — MySQL 8/HikariCP persistence of party, PC, PC box
   configuration and Pokédex (`player_pokedex`, `player_data`) with
   revision-checked transactions; Testcontainers integration tests.
@@ -188,7 +213,9 @@ features.
   1. the built-in pack host offers the pack at
      `http://127.0.0.1:8123/cobblemon-paper-generated.zip`, the bot accepts
      it and downloads a >50 MB ZIP containing the original models, textures,
-     sounds and generated item model definitions;
+     sounds, converted Pokémon models (`poke/pikachu_male.json`, shiny
+     variant, `poke_pikachu_male.json` definition) and generated item model
+     definitions, and checks that raw bedrock geometry is not shipped;
   2. `/pokemon info`, Pokédex GUI (list, detail click, `gui.click` sound),
      `/cobblemon ability/move/item/feature/rename/box`, cooking
      (`red_aprijuice`) + `usecooked` with the campfire pot take-item sound;
@@ -201,7 +228,8 @@ features.
      `pc.on/grab/drop/off` sounds;
   5. placed PC / Healing Machine / Pasture / TM Machine / Campfire Pot
      blocks with their sounds, deposit/withdraw, paging to Thunderbolt and
-     crafting/teaching it, and cooking a potion;
+     crafting/teaching it, and cooking a potion; the Pasture marker and wild
+     markers must have visible Pokémon `ItemDisplay` models;
   6. NPC spawn/right-click trainer battle/list/remove, `/pokemon battle` +
      `/battle catch master_ball`, `/pokemon catch`, a wild spawner marker
      battle, and capturing a wild marker by throwing a Master Ball;
@@ -211,7 +239,13 @@ features.
   8. the doubles trainer battle GUI: `(Doubles)` title, both active rows and
      info icons, party row, target button `+2` re-rendering the move names,
      choosing a move for each active, `Choose a move for active Pokémon 2.`,
-     Showdown accepting both choices and resolving the turn, then forfeit.
+     Showdown accepting both choices and resolving the turn, then forfeit;
+  9. **restart persistence**: the smoke script stops Paper, starts it again
+     on the same world and MySQL database, checks that the pack host reused
+     the fingerprinted ZIP, and a second mineflayer bot verifies the restored
+     party (`Party (6/6)`, Pikachu Lv.10), PC slot 2 (Squirtle Lv.9),
+     nickname `Sparky`, Pokédex progress, `/pokemon heal` and absence of
+     saved-data load errors.
 
 ## Commands
 
@@ -322,44 +356,54 @@ The expected Shadow JAR path is
 
 `.github/workflows/ci.yml` runs on Ubuntu with JDK 21 and Node.js 22, fetches
 the pinned Cobblemon data (including `ride_settings`, `seasonings` and
-`recipe/campfire_pot`), installs the real client bot (`npm install --prefix
-scripts`), builds all modules with the Gradle Wrapper, runs engine tests
-(including real Showdown battles in GraalJS), MySQL Testcontainers tests and
-plugin tests, verifies that the mandatory suites actually executed, and
-verifies the resulting Shadow JAR (relocations, original data resources and
-indexes, Showdown archive, no Fabric/Forge/NeoForge classes, no
-server-provided Paper/SLF4J classes). The Paper smoke step then boots Paper
-1.21.11 build 133 with MySQL 8.4, runs `/pokemon reload`, enables the
+`recipe/campfire_pot`, `textures/pokemon` and `bedrock/pokemon/models`),
+installs the real client bot (`npm install --prefix scripts`), builds all
+modules with the Gradle Wrapper, runs engine tests (including real Showdown
+battles in GraalJS), MySQL Testcontainers tests and plugin tests, verifies
+that the mandatory suites actually executed, and verifies the resulting
+Shadow JAR (relocations, original data resources and indexes, converted
+Pokémon geometry index, Showdown archive, no Fabric/Forge/NeoForge classes,
+no server-provided Paper/SLF4J classes). The Paper smoke step then boots
+Paper 1.21.11 build 133 with MySQL 8.4, runs `/pokemon reload`, enables the
 built-in resource pack host (`resourcePack.host.enabled: true`, bind
 `127.0.0.1`, port `8123`), starts the mineflayer client bot against the
-live server and checks that the bot reports `CLIENT_SMOKE_RESULT PASSED`
-(pack download with original assets, GUIs, PC search/drag/detail, doubles
-battle GUI, blocks, NPCs, real entity riding, cooking, capture, wild spawns,
-world and MongoDB migration). CI does not upload artifacts or create
-releases.
+live server and checks `CLIENT_SMOKE_RESULT PASSED` (pack download with
+original assets and converted Pokémon models, visible Pokémon/block
+displays, GUIs, PC search/drag/detail, doubles battle GUI, blocks, NPCs,
+real entity riding, cooking, capture, wild spawns, world and MongoDB
+migration), then restarts Paper on the same world/MySQL and checks
+`RESTART_SMOKE_RESULT PASSED` (reused pack fingerprint, restored party,
+PC, nickname, Pokédex progress, healing and no load errors). CI does not
+upload artifacts or create releases.
 
-Latest green run (110 tests, Shadow JAR, Paper 1.21.11 runtime smoke test
-and the real client bot): https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50156110171
-(commit `321dc0829f114c73ee50ca46f92509d94400c714`).
+Latest green run (112 tests, Shadow JAR, Paper 1.21.11 runtime smoke test,
+real client bot and restart persistence):
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50247366267
+(job `154974230567`, commit `c5613ddbd057369dbe4439cfe328f481a5551cf5`,
+4m 19s).
 
 ## Known remaining work
 
-- Original Cobblemon item/block models, textures and sounds are copied from
-  the pinned data at build time into the JAR and generated pack, and the
-  client bot verifies the ZIP entries and the sound events. World machine
-  blocks are still real vanilla blocks (`ender_chest`, `blast_furnace`,
-  `barrel`, `furnace`, `campfire`) carrying `world_block` PDC data, so no
-  custom block model is rendered in the world; Pokémon have no rendered world
-  models/animations, and box wallpapers are stored by name without a visual
-  renderer.
+- Original Cobblemon item/block models, textures, sounds, Pokémon geometry
+  and `sounds.json` are copied or converted from the pinned data at build
+  time and packaged in the generated resource pack. Wild/pasture Pokémon and
+  placed machine blocks now render with vanilla `ItemDisplay` entities using
+  those models/textures (the client bot verifies the ZIP entries and that
+  the display entities exist), but the models are static bind poses: there
+  are no animation files, form variants beyond the standard
+  male/female/neutral models fall back to the standard model, ignored
+  bedrock mirror flags can flip small details, and box wallpapers are stored
+  by name without a visual renderer. Final visual positioning/scale still
+  needs a check in a graphical Minecraft client.
 - Riding mounts are real controlled entities (`Horse`, `OakBoat`,
-  `HappyGhast`) but are invisible, and world NPCs / wild markers / pasture
-  markers are invisible ArmorStands; there are no NPC skins, dialogue or
-  training UI, and no rendered mount models.
+  `HappyGhast`) but are invisible; world NPC trainers are visible ArmorStands
+  with a name and right-click battle but have no NPC skins, dialogue or
+  training UI, and there is no rendered mount model.
 - PC GUI interactions, search and the detailed screen are server-side
   inventories verified through mineflayer's protocol client, not a graphical
   Minecraft client; the same applies to sounds (verified as sound packets,
-  not heard).
+  not heard) and to the exact screen-space rendering of the converted
+  Pokémon/block models.
 - Some gimmicks/statuses outside Showdown and some third-party/moded
   evolution contexts are not modelled. Legacy migration reads old
   JSON/SNBT/MongoDB exports, skips binary NBT (`.dat`/`.nbt`) with a clear
