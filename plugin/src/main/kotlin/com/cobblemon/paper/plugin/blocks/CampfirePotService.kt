@@ -65,66 +65,44 @@ object CampfirePotService {
             ?: stack.type.key.toString().lowercase(Locale.ROOT)
         val itemId = canonicalItemId(rawId)
         val cooking = game.cooking
-        val seasoning = cooking.seasoningFor(itemId)
-        when {
-            seasoning != null -> {
-                val seasonings = WorldBlockService.readJsonList(
-                    plugin, state, WorldBlockService.POT_SEASONINGS_KEY,
-                )
-                if (seasonings.size >= SEASONING_CAPACITY) {
-                    player.sendMessage(Component.text(
-                        "The Campfire Pot is full of seasonings ($SEASONING_CAPACITY items).",
-                        NamedTextColor.RED,
-                    ))
-                    return
-                }
-                seasonings.add(itemId)
-                WorldBlockService.writeJsonList(
-                    plugin, state, WorldBlockService.POT_SEASONINGS_KEY, seasonings,
-                )
-                consume(player, hand, stack)
-                com.cobblemon.paper.plugin.audio.CobblemonSounds.playAt(
-                    player, "block.campfire_pot.set", block.location, 0.5F,
-                )
-                player.sendMessage(Component.text(
-                    "Added seasoning ${GameItemStacks.displayName(GameItemStacks.normalize(rawId))} " +
-                        "to the Campfire Pot (${seasonings.size}/$SEASONING_CAPACITY seasonings). " +
-                        "Right-click with an empty hand or sneak to cook.",
-                    NamedTextColor.GREEN,
-                ))
-            }
-            isIngredient(cooking, itemId) -> {
-                val ingredients = WorldBlockService.readJsonList(
-                    plugin, state, WorldBlockService.POT_INGREDIENTS_KEY,
-                )
-                if (ingredients.size >= POT_CAPACITY) {
-                    player.sendMessage(Component.text(
-                        "The Campfire Pot is full ($POT_CAPACITY ingredients).",
-                        NamedTextColor.RED,
-                    ))
-                    return
-                }
-                ingredients.add(itemId)
-                WorldBlockService.writeJsonList(
-                    plugin, state, WorldBlockService.POT_INGREDIENTS_KEY, ingredients,
-                )
-                consume(player, hand, stack)
-                com.cobblemon.paper.plugin.audio.CobblemonSounds.playAt(
-                    player, "block.campfire_pot.set", block.location, 0.5F,
-                )
-                player.sendMessage(Component.text(
-                    "Added $itemId to the Campfire Pot (${ingredients.size}/$POT_CAPACITY). " +
-                        "Right-click with an empty hand or sneak to cook.",
-                    NamedTextColor.GREEN,
-                ))
-            }
-            else -> {
-                player.sendMessage(Component.text(
-                    "That item is not an ingredient or seasoning for Campfire Pot recipes.",
-                    NamedTextColor.RED,
-                ))
-            }
+        val isSeasoning = cooking.seasoningFor(itemId) != null
+        if (!isSeasoning && !isIngredient(cooking, itemId)) {
+            player.sendMessage(Component.text(
+                "That item is not an ingredient or seasoning for Campfire Pot recipes.",
+                NamedTextColor.RED,
+            ))
+            return
         }
+        // Items are stored together, as in the original pot: a recipe may use a
+        // berry as an ingredient, while unmatched items are seasonings at cook time.
+        val ingredients = WorldBlockService.readJsonList(
+            plugin, state, WorldBlockService.POT_INGREDIENTS_KEY,
+        )
+        if (ingredients.size >= POT_CAPACITY) {
+            player.sendMessage(Component.text(
+                "The Campfire Pot is full ($POT_CAPACITY items).",
+                NamedTextColor.RED,
+            ))
+            return
+        }
+        ingredients.add(itemId)
+        WorldBlockService.writeJsonList(
+            plugin, state, WorldBlockService.POT_INGREDIENTS_KEY, ingredients,
+        )
+        consume(player, hand, stack)
+        com.cobblemon.paper.plugin.audio.CobblemonSounds.playAt(
+            player, "block.campfire_pot.set", block.location, 0.5F,
+        )
+        val label = if (isSeasoning) {
+            "seasoning ${GameItemStacks.displayName(GameItemStacks.normalize(rawId))}"
+        } else {
+            itemId
+        }
+        player.sendMessage(Component.text(
+            "Added $label to the Campfire Pot (${ingredients.size}/$POT_CAPACITY). " +
+                "Right-click with an empty hand or sneak to cook.",
+            NamedTextColor.GREEN,
+        ))
     }
 
     private fun requiredItems(
