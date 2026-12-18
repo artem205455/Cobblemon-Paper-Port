@@ -175,13 +175,22 @@ object WorldBlockService {
 
     fun onChunkLoad(plugin: CobblemonPaperPlugin, chunk: org.bukkit.Chunk) {
         if (!plugin.isEngineReady) return
-        for (state in chunk.tileEntities) {
-            val block = state.block
-            val id = identify(plugin, block) ?: continue
-            if (id == "pasture") {
-                PastureService.spawnMarkers(plugin, block)
-            }
-            attachDisplay(plugin, block, id)
+        try {
+            // Entities load after ChunkLoadEvent; wait one tick so existing
+            // markers and displays are visible before restoring them.
+            plugin.server.scheduler.runTask(plugin, Runnable {
+                if (!chunk.isLoaded) return@Runnable
+                for (state in chunk.tileEntities) {
+                    val block = state.block
+                    val id = identify(plugin, block) ?: continue
+                    if (id == "pasture") {
+                        PastureService.spawnMarkers(plugin, block)
+                    }
+                    attachDisplay(plugin, block, id)
+                }
+            })
+        } catch (_: RuntimeException) {
+            // The plugin was disabled before the task could be scheduled.
         }
     }
 
@@ -208,7 +217,7 @@ object WorldBlockService {
                 block.location.clone().add(0.5, 0.0, 0.5),
                 org.bukkit.entity.ItemDisplay::class.java,
             )
-            created.isPersistent = true
+            created.isPersistent = false
             created.isInvulnerable = true
             state.persistentDataContainer.set(
                 displayKey(plugin), PersistentDataType.STRING, created.uniqueId.toString(),

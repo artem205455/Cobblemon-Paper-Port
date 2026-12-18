@@ -158,10 +158,17 @@ class WorldNpcService(private val plugin: CobblemonPaperPlugin) {
     }
 
     fun spawnInChunk(chunk: Chunk) {
-        for (placement in placements.values.toList()) {
-            if (placement.world != chunk.world.name) continue
-            if ((placement.x.toInt() shr 4) != chunk.x || (placement.z.toInt() shr 4) != chunk.z) continue
-            spawnIfMissing(placement)
+        try {
+            plugin.server.scheduler.runTask(plugin, Runnable {
+                if (!chunk.isLoaded) return@Runnable
+                for (placement in placements.values.toList()) {
+                    if (placement.world != chunk.world.name) continue
+                    if ((placement.x.toInt() shr 4) != chunk.x || (placement.z.toInt() shr 4) != chunk.z) continue
+                    spawnIfMissing(placement)
+                }
+            })
+        } catch (_: RuntimeException) {
+            // The plugin was disabled before the task could be scheduled.
         }
     }
 
