@@ -149,6 +149,7 @@ object WorldBlockService {
                 }
             }
         }
+        attachDisplay(plugin, event.blockPlaced, id)
     }
 
     fun onBreak(plugin: CobblemonPaperPlugin, event: BlockBreakEvent) {
@@ -159,6 +160,7 @@ object WorldBlockService {
         val item = createBlockItem(plugin, id) ?: return
         val state = block.state as? TileState
         if (state != null) {
+            removeDisplay(plugin, state)
             val meta = item.itemMeta
             if (meta != null) {
                 copyBlockDataToItem(plugin, state, meta)
@@ -175,10 +177,68 @@ object WorldBlockService {
         if (!plugin.isEngineReady) return
         for (state in chunk.tileEntities) {
             val block = state.block
-            if (identify(plugin, block) == "pasture") {
+            val id = identify(plugin, block) ?: continue
+            if (id == "pasture") {
                 PastureService.spawnMarkers(plugin, block)
             }
+            attachDisplay(plugin, block, id)
         }
+    }
+
+    private const val DISPLAY_KEY = "world_block_display"
+
+    private fun displayKey(plugin: CobblemonPaperPlugin): NamespacedKey =
+        NamespacedKey(plugin, DISPLAY_KEY)
+
+    /** Shows the original Cobblemon block model over a placed machine block. */
+    private fun attachDisplay(plugin: CobblemonPaperPlugin, block: Block, id: String) {
+        if (GeneratedResourcePack.originalModelForBlock(id) == null) return
+        val state = block.state as? TileState ?: return
+        val existingId = state.persistentDataContainer
+            .get(displayKey(plugin), PersistentDataType.STRING)
+        val existing = existingId?.let { raw ->
+            try {
+                org.bukkit.Bukkit.getEntity(java.util.UUID.fromString(raw)) as? org.bukkit.entity.ItemDisplay
+            } catch (_: RuntimeException) {
+                null
+            }
+        }
+        val display = existing?.takeIf { it.isValid } ?: run {
+            val created = block.world.spawn(
+                block.location.clone().add(0.5, 0.0, 0.5),
+                org.bukkit.entity.ItemDisplay::class.java,
+            )
+            created.isPersistent = true
+            created.isInvulnerable = true
+            state.persistentDataContainer.set(
+                displayKey(plugin), PersistentDataType.STRING, created.uniqueId.toString(),
+            )
+            state.update()
+            created
+        }
+        val item = ItemStack(Material.PAPER)
+        val meta = item.itemMeta ?: return
+        meta.setItemModel(GeneratedResourcePack.blockModelKey(id))
+        item.itemMeta = meta
+        display.setItemStack(item)
+        display.setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.NONE)
+        display.transformation = org.bukkit.util.Transformation(
+            org.joml.Vector3f(0f, 0f, 0f),
+            org.joml.AxisAngle4f(0f, 0f, 1f, 0f),
+            org.joml.Vector3f(1f, 1f, 1f),
+            org.joml.AxisAngle4f(0f, 0f, 1f, 0f),
+        )
+    }
+
+    private fun removeDisplay(plugin: CobblemonPaperPlugin, state: TileState) {
+        val raw = state.persistentDataContainer
+            .get(displayKey(plugin), PersistentDataType.STRING) ?: return
+        try {
+            org.bukkit.Bukkit.getEntity(java.util.UUID.fromString(raw))?.remove()
+        } catch (_: RuntimeException) {
+            // Ignore malformed legacy entity ids.
+        }
+        state.persistentDataContainer.remove(displayKey(plugin))
     }
 
     fun onInteract(plugin: CobblemonPaperPlugin, event: PlayerInteractEvent) {

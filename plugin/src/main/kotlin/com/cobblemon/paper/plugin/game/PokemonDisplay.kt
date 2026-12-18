@@ -49,28 +49,28 @@ object PokemonDisplay {
             stand.persistentDataContainer.remove(standDisplayKey(plugin))
             return
         }
-        var display = existing?.takeIf { it.isValid }
-        if (display == null) {
-            display = stand.world.spawn(stand.location, ItemDisplay::class.java)
-            display.addScoreboardTag(PokemonModels.DISPLAY_TAG)
-            display.isPersistent = stand.isPersistent
-            display.isInvulnerable = true
-            display.persistentDataContainer.set(
+        val visual = existing?.takeIf { it.isValid } ?: run {
+            val created = stand.world.spawn(stand.location, ItemDisplay::class.java)
+            created.addScoreboardTag(PokemonModels.DISPLAY_TAG)
+            created.isPersistent = stand.isPersistent
+            created.isInvulnerable = true
+            created.persistentDataContainer.set(
                 ownerKey(plugin), PersistentDataType.STRING, stand.uniqueId.toString(),
             )
             stand.persistentDataContainer.set(
-                standDisplayKey(plugin), PersistentDataType.STRING, display.uniqueId.toString(),
+                standDisplayKey(plugin), PersistentDataType.STRING, created.uniqueId.toString(),
             )
+            created
         }
-        display.teleport(stand.location)
-        display.setRotation(stand.location.yaw, 0f)
-        display.setItemStack(itemFor(plugin, model))
-        display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE)
+        visual.teleport(stand.location)
+        visual.setRotation(stand.location.yaw, 0f)
+        visual.setItemStack(itemFor(plugin, model))
+        visual.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE)
         val targetHeight = (pokemon.form.height.coerceAtLeast(0.1F) / 10.0)
         val scale = (targetHeight / (model.height.coerceAtLeast(1.0) / 16.0))
             .toFloat()
             .coerceIn(0.02F, 4.0F)
-        display.transformation = Transformation(
+        visual.transformation = Transformation(
             Vector3f(0f, 0f, 0f),
             AxisAngle4f(0f, 0f, 1f, 0f),
             Vector3f(scale, scale, scale),

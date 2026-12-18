@@ -189,6 +189,9 @@ object GeneratedResourcePack {
         var fileCount = 0
         Files.newOutputStream(output).use { stream ->
             ZipOutputStream(stream).use { zip ->
+                // PNGs are already compressed; fastest deflate keeps startup
+                // and CI pack generation short while still compressing JSON.
+                zip.setLevel(java.util.zip.Deflater.BEST_SPEED)
                 fun put(name: String, bytes: ByteArray) {
                     zip.putNextEntry(ZipEntry(name))
                     zip.write(bytes)
