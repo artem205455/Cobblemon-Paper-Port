@@ -881,15 +881,18 @@ async function main() {
       'assets/cobblemonpaper/items/tm_thunderbolt.json',
       'assets/cobblemonpaper/items/block_pc.json',
       'assets/cobblemonpaper/items/poke_pikachu_male.json',
-      'assets/cobblemonpaper/items/poke_pikachu_male_shiny.json',
+      'assets/cobblemonpaper/items/poke_pikachu_male__shiny.json',
       'assets/cobblemonpaper/models/poke/pikachu_male.json',
-      'assets/cobblemonpaper/models/poke/pikachu_male_shiny.json',
+      'assets/cobblemonpaper/models/poke/pikachu_male__shiny.json',
       'assets/cobblemonpaper/items/poke_pikachu_cap_male__cap_partner.json',
       'assets/cobblemonpaper/items/poke_pikachu_male__gigantamax.json',
       'assets/cobblemon/models/item/tm/electric_tm.json',
       'assets/cobblemon/textures/npcs/standard/trainer.png',
+      'assets/cobblemon/textures/gui/pc/wallpaper/basic/wallpaper_basic_01.png',
       'assets/cobblemonpaper/items/npc_trainer.json',
       'assets/cobblemonpaper/models/npc/trainer.json',
+      'assets/cobblemonpaper/items/wallpaper_basic_wallpaper_basic_01.json',
+      'assets/cobblemonpaper/models/item/wallpaper_basic_wallpaper_basic_01.json',
     ]) {
       if (!entries.includes(entry)) {
         throw new Error(`Resource pack is missing ${entry}`)

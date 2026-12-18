@@ -218,6 +218,7 @@ object GeneratedResourcePack {
                     for (entry in originalEntries) putResource(entry)
                     PokemonModels.generateModels { name, bytes -> put(name, bytes) }
                     PokemonModels.generateNpcModels { name, bytes -> put(name, bytes) }
+                    generateWallpaperModels { name, bytes -> put(name, bytes) }
                     put(
                         "COBBLEMON_PAPER_PORT_NOTICE.txt",
                         (
@@ -273,6 +274,54 @@ object GeneratedResourcePack {
         }
         val sha1 = digest.digest().joinToString("") { "%02x".format(it) }
         return GeneratedPack(output, sha1, fileCount, normalizedItems)
+    }
+
+    private const val WALLPAPER_PREFIX = "assets/cobblemon/textures/gui/pc/wallpaper/"
+
+    private fun generateWallpaperModels(emit: (String, ByteArray) -> Unit) {
+        for (entry in originalEntries) {
+            if (!entry.startsWith(WALLPAPER_PREFIX) || !entry.endsWith(".png")) continue
+            val relative = entry.removePrefix(WALLPAPER_PREFIX).removeSuffix(".png")
+            val key = "wallpaper_${safeId(relative.replace('/', '_'))}"
+            val model = """{"parent":"minecraft:item/generated","textures":{"layer0":"cobblemon:gui/pc/wallpaper/$relative"}}"""
+            emit("assets/$NAMESPACE/models/item/$key.json", model.toByteArray(Charsets.UTF_8))
+            emit(
+                "assets/$NAMESPACE/items/$key.json",
+                """{"model":{"type":"minecraft:model","model":"$NAMESPACE:item/$key"}}"""
+                    .toByteArray(Charsets.UTF_8),
+            )
+        }
+    }
+
+    /**
+     * Item model definition key showing the original wallpaper texture for a
+     * box wallpaper name, or null when no original texture matches.
+     */
+    fun wallpaperModelKey(wallpaper: String): String? {
+        val tokens = wallpaper.lowercase(Locale.ROOT)
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.isNotEmpty() }
+            .map { when (it) {
+                "water" -> "ocean"
+                "default" -> "basic"
+                else -> it
+            } }
+        val candidates = originalEntries.mapNotNull { entry ->
+            if (!entry.startsWith(WALLPAPER_PREFIX) || !entry.endsWith(".png")) return@mapNotNull null
+            val relative = entry.removePrefix(WALLPAPER_PREFIX).removeSuffix(".png")
+            val key = "wallpaper_${safeId(relative.replace('/', '_'))}"
+            val keyTokens = safeId(relative).split('_').toSet()
+            val score = tokens.count { it in keyTokens } +
+                if (wallpaper.equals("default", ignoreCase = true) &&
+                    relative.endsWith("wallpaper_basic_01")
+                ) 2 else 0
+            if (score <= 0) null else Triple(score, relative.length, key)
+        }
+        return candidates.maxWithOrNull(
+            compareBy<Triple<Int, Int, String>> { it.first }
+                .thenBy { -it.second }
+                .thenBy { it.third },
+        )?.third
     }
 
     /** Original item model id for an item id, or null when no original model exists. */

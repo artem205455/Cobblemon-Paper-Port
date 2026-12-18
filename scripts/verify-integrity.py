@@ -22,6 +22,7 @@ REQUIRED_RAW = (
     "data/cobblemon/port-assets/assets/cobblemon/bedrock/pokemon/models/0025_pikachu/pikachu_male.geo.json",
     "data/cobblemon/port-assets/assets/cobblemon/textures/npcs/standard/trainer.png",
     "data/cobblemon/port-assets/assets/cobblemon/bedrock/npcs/models/trainer.geo.json",
+    "data/cobblemon/port-assets/assets/cobblemon/textures/gui/pc/wallpaper/basic/wallpaper_basic_01.png",
     "data/cobblemon/port-assets/assets/cobblemon/models/item/tm/electric_tm.json",
     "data/cobblemon/port-assets/assets/cobblemon/sounds.json",
 )

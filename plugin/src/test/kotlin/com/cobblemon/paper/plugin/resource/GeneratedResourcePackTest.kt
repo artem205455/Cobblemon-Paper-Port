@@ -50,7 +50,7 @@ class GeneratedResourcePackTest {
             )
             assertTrue("assets/cobblemonpaper/items/poke_pikachu_male.json" in names)
             assertTrue("assets/cobblemonpaper/items/poke_pikachu_female.json" in names)
-            assertTrue("assets/cobblemonpaper/items/poke_pikachu_male_shiny.json" in names)
+            assertTrue("assets/cobblemonpaper/items/poke_pikachu_male__shiny.json" in names)
             val pokemonModel = zip.getInputStream(
                 zip.getEntry("assets/cobblemonpaper/models/poke/pikachu_male.json"),
             ).readBytes().toString(Charsets.UTF_8)
@@ -58,7 +58,7 @@ class GeneratedResourcePackTest {
             assertTrue(pokemonModel.contains("cobblemon:pokemon/0025_pikachu/pikachu"))
             assertTrue(pokemonModel.contains("\"north\""))
             val shinyModel = zip.getInputStream(
-                zip.getEntry("assets/cobblemonpaper/models/poke/pikachu_male_shiny.json"),
+                zip.getEntry("assets/cobblemonpaper/models/poke/pikachu_male__shiny.json"),
             ).readBytes().toString(Charsets.UTF_8)
             assertTrue(shinyModel.contains("pikachu_shiny"))
             val pikachuMale = PokemonModels.modelFor(
@@ -73,7 +73,7 @@ class GeneratedResourcePackTest {
                 )?.definitionKey,
             )
             assertEquals(
-                "poke_pikachu_male_shiny",
+                "poke_pikachu_male__shiny",
                 PokemonModels.modelFor(
                     "pikachu", "Normal", emptySet(), Gender.MALE, shiny = true,
                 )?.definitionKey,

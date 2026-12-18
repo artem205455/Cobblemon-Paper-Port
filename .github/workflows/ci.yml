@@ -93,6 +93,7 @@ jobs:
           common/src/main/resources/assets/cobblemon/textures/pokemon/
           common/src/main/resources/assets/cobblemon/bedrock/npcs/models/
           common/src/main/resources/assets/cobblemon/textures/npcs/
+          common/src/main/resources/assets/cobblemon/textures/gui/pc/wallpaper/
           EOF
           git fetch --depth 1 --filter=blob:none origin "$COBBLEMON_COMMIT"
           git checkout --detach FETCH_HEAD

@@ -1262,6 +1262,11 @@ object GameCommands {
         val block = origin.block
         val surfaceY = world.getHighestBlockYAt(origin.blockX, origin.blockZ)
         val surfaceBlock = world.getBlockAt(origin.blockX, surfaceY, origin.blockZ)
+        val offhandRaw = GameItemStacks.identify(plugin, player.inventory.itemInOffHand)
+        val offhandId = offhandRaw?.let { GameItemStacks.normalize(it) }
+        val bait = offhandId
+            ?.takeIf { it.contains("snack") || it.contains("bait") }
+            ?.let { Identifier.cobblemon(it) }
         // Fishing spawns at the water surface above the targeted column, never at
         // the player's feet (which may be on the shore or inside the water).
         val spawnLocation = origin.clone().apply {
@@ -1282,11 +1287,12 @@ object GameCommands {
             timeOfDay = (world.time % 24000).toInt(),
             isRaining = world.hasStorm(),
             isThundering = world.isThundering(),
-            isPokeSnack = false,
+            isPokeSnack = offhandId?.contains("snack") == true,
             isFishing = true,
             dimension = game.dimensionOf(world),
             canSeeSky = true,
             lureLevel = lureLevel,
+            bait = bait,
             fluidMatches = { spec ->
                 val id = toShowdownId(spec)
                 when {

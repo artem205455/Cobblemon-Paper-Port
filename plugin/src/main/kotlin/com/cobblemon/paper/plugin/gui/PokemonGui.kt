@@ -672,10 +672,22 @@ object PokemonGui {
         inventory.setItem(11, button(Material.BLAZE_POWDER, "Evolve", listOf("Try to evolve the selected Pokémon.")))
         inventory.setItem(12, button(Material.COMPASS, "Search", listOf("Search your Party and all PC boxes by name, type, ability, item or move.")))
         inventory.setItem(48, button(Material.ARROW, "Previous box", emptyList()))
-        inventory.setItem(49, button(Material.BOOK, "Box ${box + 1}: ${boxInfo.name}", listOf(
+        val boxItem = button(Material.BOOK, "Box ${box + 1}: ${boxInfo.name}", listOf(
             "Wallpaper: ${boxInfo.wallpaper}",
             "30 boxes of 30 slots; use /cobblemon box to rename or change wallpaper.",
-        )))
+        ))
+        com.cobblemon.paper.plugin.resource.GeneratedResourcePack
+            .wallpaperModelKey(boxInfo.wallpaper)
+            ?.let { key ->
+                val meta = boxItem.itemMeta
+                if (meta != null) {
+                    meta.setItemModel(org.bukkit.NamespacedKey(
+                        com.cobblemon.paper.plugin.resource.GeneratedResourcePack.NAMESPACE, key,
+                    ))
+                    boxItem.itemMeta = meta
+                }
+            }
+        inventory.setItem(49, boxItem)
         inventory.setItem(50, button(Material.ARROW, "Next box", emptyList()))
         inventory.setItem(53, button(Material.BARRIER, "Close", emptyList()))
         reopening.add(player.uniqueId)

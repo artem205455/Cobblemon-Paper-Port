@@ -48,6 +48,7 @@ val copiedAssetDirectories = listOf(
     "sounds",
     "textures/pokemon",
     "textures/npcs",
+    "textures/gui/pc/wallpaper",
 )
 // Bedrock geometry is copied into the JAR for conversion to Java models, but is
 // not placed in the resource pack itself.

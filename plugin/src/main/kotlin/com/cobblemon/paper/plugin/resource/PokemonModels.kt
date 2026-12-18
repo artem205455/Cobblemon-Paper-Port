@@ -309,7 +309,7 @@ object PokemonModels {
         }
         val suffix = textureSuffix(texture.baseName, species)
         val keyBase = if (suffix.isEmpty()) geo.base else "${geo.base}__$suffix"
-        val modelPath = if (shinyUsed) "${keyBase}_shiny" else keyBase
+        val modelPath = if (shinyUsed) "${keyBase}__shiny" else keyBase
         val geometry = geometry(geo.entry) ?: return null
         if (geometry.cubes.isEmpty()) return null
         return Model("poke_$modelPath", modelPath, geometry.height)
@@ -363,7 +363,7 @@ object PokemonModels {
                         definitionJson("$NAMESPACE:poke/$keyBase").toByteArray(Charsets.UTF_8),
                     )
                     if (texture.hasShiny) {
-                        val shinyKey = "${keyBase}_shiny"
+                        val shinyKey = "${keyBase}__shiny"
                         emit(
                             "assets/$NAMESPACE/models/poke/$shinyKey.json",
                             childModel("$NAMESPACE:poke/$keyBase", textureId(texture.shinyEntry!!))

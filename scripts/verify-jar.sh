@@ -76,6 +76,7 @@ require_entry "data/cobblemon/port-assets/assets/cobblemon/bedrock/pokemon/model
 require_entry "data/cobblemon/port-assets/assets/cobblemon/textures/pokemon/0025_pikachu/pikachu.png"
 require_entry "data/cobblemon/port-assets/assets/cobblemon/bedrock/npcs/models/trainer.geo.json"
 require_entry "data/cobblemon/port-assets/assets/cobblemon/textures/npcs/standard/trainer.png"
+require_entry "data/cobblemon/port-assets/assets/cobblemon/textures/gui/pc/wallpaper/basic/wallpaper_basic_01.png"
 require_entry "data/cobblemon/port-assets/assets/cobblemon/models/item/tm/electric_tm.json"
 require_entry "data/cobblemon/port-assets/assets/cobblemon/models/item/cheri_berry.json"
 require_entry "data/cobblemon/port-assets/assets/cobblemon/textures/item/berries/cheri_berry.png"
