@@ -212,7 +212,7 @@ val generatePokemonModelIndex by tasks.registering {
         val entries = mutableListOf<String>()
         convertedAssetDirectories.forEach { directory ->
             originalAssets.resolve(directory).walkTopDown()
-                .filter { it.isFile && it.extension == "json" }
+                .filter { it.isFile }
                 .map { "assets/cobblemon/" + root.relativize(it.toPath()).toString().replace(File.separatorChar, '/') }
                 .forEach { entries.add(it) }
         }

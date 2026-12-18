@@ -74,7 +74,9 @@ def main() -> int:
         expected_assets = {PORT_ROOT + entry for entry in original_index} | {
             PORT_ROOT + entry for entry in model_index
         }
-        actual_assets = {name for name in names if name.startswith(PORT_ROOT)}
+        actual_assets = {
+            name for name in names if name.startswith(PORT_ROOT) and not name.endswith("/")
+        }
         missing = sorted(expected_assets - actual_assets)
         unexpected = sorted(actual_assets - expected_assets)
         if missing:

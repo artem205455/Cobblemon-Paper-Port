@@ -1461,7 +1461,7 @@ async function main() {
       }) + '\n',
     )
     fs.writeFileSync(
-      path.join(partyDir, `${playerUuid}.dat`),
+      path.join(partyDir, `zzlegacy-${playerUuid}.dat`),
       legacyPokemonNbt(),
     )
     await command(
