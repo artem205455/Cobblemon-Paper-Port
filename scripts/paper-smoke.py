@@ -398,7 +398,7 @@ def run_server() -> int:
                 "spawn-animals=false",
                 "spawn-monsters=false",
                 "spawn-protection=0",
-                "max-players=1",
+                "max-players=2",
                 "view-distance=2",
                 "simulation-distance=2",
                 "motd=Cobblemon Paper smoke test",

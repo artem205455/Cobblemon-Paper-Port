@@ -65,6 +65,49 @@ function withTimeout(promise, timeoutMs, label) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
 }
 
+async function connectAuxiliaryBot(username) {
+  const auxiliary = mineflayer.createBot({
+    host: HOST,
+    port: PORT,
+    username,
+    version: VERSION,
+    auth: 'offline',
+  })
+  const auxiliaryMessages = []
+  auxiliary.on('message', (message) => {
+    const text = message.toString()
+    auxiliaryMessages.push(text)
+    log(`${username} chat: ${text}`)
+  })
+  auxiliary.on('kicked', (reason) => log(`${username} kicked: ${reason}`))
+  auxiliary.on('error', (error) => log(`${username} error: ${error.message}`))
+  auxiliary.on('end', (reason) => log(`${username} disconnected: ${reason}`))
+  auxiliary._client.on('resource_pack_send', (packet) => {
+    try {
+      if (packet && packet.uuid) {
+        auxiliary._client.write('resource_pack_receive', { uuid: packet.uuid, result: 3 })
+        auxiliary._client.write('resource_pack_receive', { uuid: packet.uuid, result: 0 })
+      } else if (packet && packet.hash) {
+        auxiliary._client.write('resource_pack_receive', { hash: packet.hash, result: 3 })
+        auxiliary._client.write('resource_pack_receive', { hash: packet.hash, result: 0 })
+      }
+    } catch (error) {
+      log(`${username} resource pack response failed: ${error.message}`)
+    }
+  })
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`Timed out waiting for ${username} to spawn`)),
+      30000,
+    )
+    auxiliary.once('spawn', () => {
+      clearTimeout(timer)
+      resolve()
+    })
+  })
+  return { bot: auxiliary, messages: auxiliaryMessages }
+}
+
 const bot = mineflayer.createBot({
   host: HOST,
   port: PORT,
@@ -1555,6 +1598,55 @@ async function main() {
     }
     await forfeitBattle()
     await waitUntil(() => bot.currentWindow == null, 6000, 'the doubles battle GUI to close')
+  })
+
+  await step('duel command opens existing Pokemon selection GUI and sends duel data', async () => {
+    await command('/pokemon heal', 'Healed 6 party Pokémon.')
+    const target = await connectAuxiliaryBot('DuelBot')
+    try {
+      await sleep(700)
+      const windowPromise = waitForWindow(9000)
+      clearChat()
+      bot.chat('/duel DuelBot')
+      const window = await windowPromise
+      const title = windowTitle(window)
+      if (!title.includes('Pokémon Storage')) {
+        throw new Error(`/duel did not open the existing storage GUI: ${title}`)
+      }
+      await waitForChat('Select a Pokémon for the duel against DuelBot.', 6000)
+      const slots = slotsOf(window)
+      let chosen = -1
+      for (let slot = 0; slot < 6; slot++) {
+        if (slots[slot]) {
+          chosen = slot
+          break
+        }
+      }
+      if (chosen < 0) {
+        throw new Error(`The duel selection GUI has no party Pokémon: ${describeWindow(window)}`)
+      }
+      clearChat()
+      try {
+        await bot.clickWindow(chosen, 0, 0)
+      } catch (error) {
+        log(`duel selection click response: ${error.message}`)
+      }
+      await waitForChat('Duel request sent for', 6000)
+      await waitUntil(
+        () => target.messages.some((line) => line.includes('challenged you to a duel')),
+        6000,
+        'the target duel challenge message',
+      )
+      await waitUntil(() => bot.currentWindow == null, 6000, 'the duel selection GUI to close')
+      log('Duel selection reused Pokemon Storage and sent the duel request')
+    } finally {
+      try {
+        target.bot.quit()
+      } catch (_) {
+        // The auxiliary bot is already disconnected.
+      }
+      await sleep(500)
+    }
   })
 
   closeWindow()
