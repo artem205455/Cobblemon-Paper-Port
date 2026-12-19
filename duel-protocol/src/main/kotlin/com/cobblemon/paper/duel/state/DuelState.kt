@@ -165,6 +165,8 @@ class DuelStateMachine(
         var cancelReason: String? = null
         var lastCountdownSeconds: Int = -1
 
+        fun involved(playerId: UUID): Boolean = playerId == requesterId || playerId == targetId
+
         fun selectionFor(playerId: UUID): DuelSelection? = when (playerId) {
             requesterId -> requesterSelection
             targetId -> targetSelection

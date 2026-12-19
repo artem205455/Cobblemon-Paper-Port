@@ -11,6 +11,7 @@ import com.cobblemon.paper.engine.battles.BattleMoveSetPreparer
 import com.cobblemon.paper.engine.battles.BattlePlayer
 import com.cobblemon.paper.engine.battles.showdown.GraalShowdownService
 import com.cobblemon.paper.engine.battles.showdown.ShowdownArchive
+import com.cobblemon.paper.engine.data.GameDataLoader
 import com.cobblemon.paper.engine.data.PokemonJsonCodec
 import com.cobblemon.paper.engine.data.SpeciesRegistry
 import com.cobblemon.paper.engine.pokemon.PokemonFactory
@@ -58,6 +59,7 @@ class DuelFlowTest {
         showdown = GraalShowdownService(showdownDir)
         showdown.openConnection()
         showdown.indicateSpeciesInitialized()
+        GameDataLoader.load(showdown)
         BattleManager.install(
             showdownService = showdown,
             battleListener = object : BattleListener {},
