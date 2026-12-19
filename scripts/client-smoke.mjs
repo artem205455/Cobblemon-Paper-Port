@@ -1622,8 +1622,21 @@ async function main() {
     await command('/pokemon heal', 'Healed 6 party Pokémon.')
     const target = await connectAuxiliaryBot('DuelBot')
     try {
-      await sleep(1500)
-      await command('/pokemon give DuelBot pikachu 10', 'Gave Pikachu Lv.10 to DuelBot')
+      await sleep(1000)
+      let gavePokemon = false
+      for (let attempt = 0; attempt < 10 && !gavePokemon; attempt++) {
+        clearChat()
+        bot.chat('/pokemon give DuelBot pikachu 10')
+        try {
+          await waitForChat('Gave Pikachu Lv.10', 2500)
+          gavePokemon = true
+        } catch {
+          await sleep(700)
+        }
+      }
+      if (!gavePokemon) {
+        throw new Error('Could not give DuelBot a party Pokémon')
+      }
       await waitUntil(
         () => target.messages.some((line) => line.includes('You received Pikachu Lv.10')),
         6000,
