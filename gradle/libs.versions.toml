@@ -2,6 +2,7 @@
 kotlin = "2.2.20"
 shadow = "9.2.2"
 paper-api = "1.21.11-R0.1-SNAPSHOT"
+velocity-api = "3.4.0"
 gson = "2.13.2"
 hikari = "6.3.3"
 mysql = "9.2.0"
@@ -13,6 +14,7 @@ graal = "23.1.2"
 
 [libraries]
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper-api" }
+velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity-api" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
 mysql-connector = { module = "com.mysql:mysql-connector-j", version.ref = "mysql" }

@@ -23,6 +23,9 @@ permissions:
   cobblemon.command.pokemon:
     description: Allows using /pokemon, /battle, /pokedex and /cobblemon
     default: true
+  cobblemon.command.duel:
+    description: Allows using /duel to challenge another player
+    default: true
   cobblemon.command.pc:
     description: Allows using /pc to open the boxed PC storage
     default: true

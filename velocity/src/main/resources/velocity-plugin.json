@@ -1,0 +1,11 @@
+{
+  "id": "cobblemonpaper-velocity",
+  "name": "CobblemonPaperVelocity",
+  "version": "${version}",
+  "description": "Routes Cobblemon Paper duel requests to the Duels backend server",
+  "authors": [
+    "Cobblemon Paper Port"
+  ],
+  "dependencies": [],
+  "main": "com.cobblemon.paper.velocity.CobblemonVelocityPlugin"
+}

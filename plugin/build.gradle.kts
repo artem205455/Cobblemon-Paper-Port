@@ -17,6 +17,7 @@ dependencies {
 
     implementation(project(":engine"))
     implementation(project(":storage-mysql"))
+    implementation(project(":duel-protocol"))
     implementation(libs.gson)
 
     // storage-mysql exposes these in its class metadata even though the plugin

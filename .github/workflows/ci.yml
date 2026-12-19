@@ -202,6 +202,10 @@ jobs:
         working-directory: cobblemon-paper
         run: bash scripts/verify-jar.sh
 
+      - name: Verify Velocity plugin JAR
+        working-directory: cobblemon-paper
+        run: bash scripts/verify-velocity-jar.sh
+
       - name: Verify resource integrity and SHA-256 digests
         working-directory: cobblemon-paper
         run: python3 scripts/verify-integrity.py
@@ -214,5 +218,6 @@ jobs:
         working-directory: cobblemon-paper
         run: |
           sha256sum plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar
+          sha256sum velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar
           echo "Build, tests and JAR verification succeeded."
           echo "Artifacts are intentionally not uploaded or published by this workflow."

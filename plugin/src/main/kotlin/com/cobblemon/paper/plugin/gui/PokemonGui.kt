@@ -26,6 +26,7 @@ class PokemonStorageHolder(
     val type: StoreType,
     val search: String? = null,
     val page: Int = 0,
+    val duel: Boolean = false,
 ) : InventoryHolder {
     private lateinit var inventory: Inventory
 
@@ -152,7 +153,15 @@ object PokemonGui {
             return
         }
         val destination = destinationOf(holder, rawSlot, session) ?: return
-        val clicked = stores.store(destination.first).get(destination.second)
+        val clickedPokemon = stores.store(destination.first).get(destination.second)
+        if (holder.duel) {
+            if (clickedPokemon == null) return
+            event.isCancelled = true
+            event.setCursor(null)
+            plugin.duels?.choosePokemon(player, destination.first, destination.second, clickedPokemon)
+            return
+        }
+        val clicked = clickedPokemon
 
         if (selected == null) {
             if (clicked == null) return
@@ -601,7 +610,8 @@ object PokemonGui {
         val totalPages = ((entries.size + SEARCH_PAGE_SIZE - 1) / SEARCH_PAGE_SIZE).coerceAtLeast(1)
         val current = page.coerceIn(0, totalPages - 1)
         searchPages[player.uniqueId] = current
-        val holder = PokemonStorageHolder(StoreType.PC, query, current)
+        val duel = plugin.duels?.isSelecting(player.uniqueId) == true
+        val holder = PokemonStorageHolder(StoreType.PC, query, current, duel)
         val inventory = Bukkit.createInventory(
             holder, 54, Component.text("Pokémon Search: $query (${current + 1}/$totalPages)"),
         )
@@ -611,7 +621,7 @@ object PokemonGui {
             val entry = entries.getOrNull(start + offset) ?: break
             val pokemon = stores.store(entry.type).get(entry.slot) ?: continue
             val selected = selections[player.uniqueId] == Selection(entry.type, entry.slot)
-            inventory.setItem(offset, icon(pokemon, selected, positionLabel(entry), "Search result"))
+            inventory.setItem(offset, icon(pokemon, selected, positionLabel(entry), "Search result", duel))
         }
         if (entries.isEmpty()) {
             inventory.setItem(22, button(Material.BARRIER, "No Pokémon match '$query'", emptyList()))
@@ -637,7 +647,8 @@ object PokemonGui {
         val stores = session.stores ?: return
         val box = currentBoxFor(player.uniqueId)
         val boxInfo = stores.pcBoxes.get(box)
-        val holder = PokemonStorageHolder(StoreType.PC)
+        val duel = plugin.duels?.isSelecting(player.uniqueId) == true
+        val holder = PokemonStorageHolder(StoreType.PC, duel = duel)
         val inventory = Bukkit.createInventory(
             holder,
             54,
@@ -652,6 +663,7 @@ object PokemonGui {
                 selections[player.uniqueId] == Selection(StoreType.PARTY, slot),
                 "Party slot ${slot + 1}",
                 "Party",
+                duel,
             ))
         }
         for (local in 0 until StorageSizes.PC_BOX_SIZE) {
@@ -662,6 +674,7 @@ object PokemonGui {
                 selections[player.uniqueId] == Selection(StoreType.PC, global),
                 "Box slot ${local + 1}",
                 "PC box ${box + 1}",
+                duel,
             ))
         }
 
@@ -703,6 +716,7 @@ object PokemonGui {
         selected: Boolean,
         position: String,
         storeLabel: String = "Party/PC",
+        duel: Boolean = false,
     ): ItemStack {
         val item = ItemStack(Material.PLAYER_HEAD)
         val meta = item.itemMeta ?: return item
@@ -730,10 +744,17 @@ object PokemonGui {
             ))
         }
         if (selected) lore.add(Component.text("Selected", NamedTextColor.YELLOW))
-        lore.add(Component.text(
-            "Click to pick up; drag or click a destination to move; shift-click to move to the other store.",
-            NamedTextColor.DARK_GRAY,
-        ))
+        if (duel) {
+            lore.add(Component.text(
+                "Click to choose this Pokémon for the duel.",
+                NamedTextColor.GOLD,
+            ))
+        } else {
+            lore.add(Component.text(
+                "Click to pick up; drag or click a destination to move; shift-click to move to the other store.",
+                NamedTextColor.DARK_GRAY,
+            ))
+        }
         lore.add(Component.text(storeLabel, NamedTextColor.DARK_GRAY))
         meta.lore(lore)
         item.itemMeta = meta
@@ -768,11 +789,13 @@ object PokemonGui {
         StoreType.PC -> "box ${StorageSizes.pcBoxOf(slot) + 1}, slot ${StorageSizes.pcSlotOf(slot) + 1}"
     }
 
-    fun handleClose(player: Player) {
+    fun handleClose(plugin: CobblemonPaperPlugin, player: Player) {
         if (reopening.contains(player.uniqueId)) return
+        val searching = pendingSearch.contains(player.uniqueId)
         selections.remove(player.uniqueId)
         searchQueries.remove(player.uniqueId)
         searchPages.remove(player.uniqueId)
+        if (!searching) plugin.duels?.onGuiClosed(player.uniqueId)
         val cursor = player.itemOnCursor
         if (cursor != null && !cursor.type.isAir) {
             player.setItemOnCursor(ItemStack(Material.AIR))

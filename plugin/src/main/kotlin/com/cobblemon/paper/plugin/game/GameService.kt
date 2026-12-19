@@ -244,7 +244,7 @@ class GameService private constructor(
         }
     }
 
-    fun startPvpBattle(player: Player, target: Player): PokemonBattle? {
+    fun startPvpBattle(player: Player, target: Player, selectedPokemon: Pokemon? = null): PokemonBattle? {
         if (!isBattleReady) return null
         val session1 = requireSession(player) ?: return null
         val session2 = requireSession(target) ?: return null
@@ -254,8 +254,12 @@ class GameService private constructor(
             player.sendMessage(Component.text("One of the players is already in a battle.", NamedTextColor.RED))
             return null
         }
-        val party1 = session1.partyPokemon()
-        val party2 = session2.partyPokemon()
+        val party1 = if (selectedPokemon != null) listOf(selectedPokemon) else session1.partyPokemon()
+        val party2 = if (selectedPokemon != null) {
+            listOfNotNull(session2.firstUsablePartyPokemon())
+        } else {
+            session2.partyPokemon()
+        }
         if (party1.none { !it.isFainted } || party2.none { !it.isFainted }) {
             player.sendMessage(Component.text("Both players need a Pokémon that can battle.", NamedTextColor.RED))
             return null

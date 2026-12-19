@@ -304,6 +304,7 @@ object PokemonCommands {
         if (requireLoadedSession(plugin, sender) == null) {
             return 0
         }
+        plugin.duels?.cancelSelection(player.uniqueId)
         PokemonGui.open(plugin, player, StoreType.PARTY)
         return Command.SINGLE_SUCCESS
     }
@@ -313,6 +314,7 @@ object PokemonCommands {
         if (requireLoadedSession(plugin, sender) == null) {
             return 0
         }
+        plugin.duels?.cancelSelection(player.uniqueId)
         PokemonGui.open(plugin, player, StoreType.PC)
         return Command.SINGLE_SUCCESS
     }

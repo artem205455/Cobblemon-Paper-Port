@@ -3,7 +3,9 @@ package com.cobblemon.paper.plugin
 import com.cobblemon.paper.engine.data.PokemonJsonCodec
 import com.cobblemon.paper.engine.data.SpeciesRegistry
 import com.cobblemon.paper.engine.storage.PokemonStoreRepository
+import com.cobblemon.paper.duel.protocol.DuelProtocol
 import com.cobblemon.paper.plugin.blocks.WorldBlockService
+import com.cobblemon.paper.plugin.command.DuelCommands
 import com.cobblemon.paper.plugin.command.GameCommands
 import com.cobblemon.paper.plugin.command.PokemonCommands
 import com.cobblemon.paper.plugin.config.ConfigException
@@ -11,6 +13,8 @@ import com.cobblemon.paper.plugin.config.MigrationSettings
 import com.cobblemon.paper.plugin.config.PluginConfig
 import com.cobblemon.paper.plugin.config.ReloadResult
 import com.cobblemon.paper.plugin.config.ResourcePackSettings
+import com.cobblemon.paper.plugin.duel.DuelMessageListener
+import com.cobblemon.paper.plugin.duel.DuelService
 import com.cobblemon.paper.plugin.game.GameService
 import com.cobblemon.paper.plugin.gameplay.GameplayService
 import com.cobblemon.paper.plugin.gameplay.RidingService
@@ -52,6 +56,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
     @Volatile private var worldNpcService: WorldNpcService? = null
     @Volatile private var ridingService: RidingService? = null
     @Volatile private var packHost: ResourcePackHost? = null
+    @Volatile private var duelService: DuelService? = null
     @Volatile private var legacyMigration: LegacyMigrationService? = null
     @Volatile var migrationSettings: MigrationSettings = MigrationSettings()
         private set
@@ -93,11 +98,19 @@ class CobblemonPaperPlugin : JavaPlugin() {
     val resourcePackHost: ResourcePackHost? get() = packHost
     val resourcePackHostUrl: String get() = packHost?.takeIf { it.isRunning }?.url.orEmpty()
     val resourcePackHostSha1: String get() = packHost?.takeIf { it.isRunning }?.sha1.orEmpty()
+    val duels: DuelService? get() = duelService
     val migration: LegacyMigrationService? get() = legacyMigration
 
     override fun onEnable() {
         acceptingTasks = true
         saveDefaultConfig()
+        duelService = DuelService(this)
+        server.messenger.registerOutgoingPluginChannel(this, DuelProtocol.CHANNEL)
+        server.messenger.registerIncomingPluginChannel(
+            this,
+            DuelProtocol.CHANNEL,
+            DuelMessageListener(this),
+        )
         registerCommands()
         val npcService = WorldNpcService(this)
         worldNpcService = npcService
@@ -220,6 +233,13 @@ class CobblemonPaperPlugin : JavaPlugin() {
     override fun onDisable() {
         acceptingTasks = false
         isEngineReady = false
+
+        try {
+            duelService?.shutdown()
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to stop duel services", e)
+        }
+        duelService = null
 
         periodicSaveTask?.cancel()
         periodicSaveTask = null
@@ -421,6 +441,14 @@ class CobblemonPaperPlugin : JavaPlugin() {
                 )
             } catch (e: RuntimeException) {
                 logger.log(Level.WARNING, "Could not register /battle; the command is unavailable.", e)
+            }
+            try {
+                event.registrar().register(
+                    DuelCommands.duelCommand(this).build(),
+                    "Challenge another player to a duel",
+                )
+            } catch (e: RuntimeException) {
+                logger.log(Level.WARNING, "Could not register /duel; the command is unavailable.", e)
             }
             try {
                 event.registrar().register(

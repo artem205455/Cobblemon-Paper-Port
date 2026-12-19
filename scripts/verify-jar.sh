@@ -33,6 +33,10 @@ forbid_prefix() {
 }
 
 require_entry "com/cobblemon/paper/plugin/CobblemonPaperPlugin.class"
+require_entry "com/cobblemon/paper/plugin/duel/DuelService.class"
+require_entry "com/cobblemon/paper/plugin/duel/DuelPayloads.class"
+require_entry "com/cobblemon/paper/plugin/command/DuelCommands.class"
+require_entry "com/cobblemon/paper/duel/protocol/DuelProtocol.class"
 require_entry "plugin.yml"
 require_entry "config.yml"
 require_entry "META-INF/cobblemon/paper/species-files.txt"
