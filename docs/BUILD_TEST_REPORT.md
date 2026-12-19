@@ -2,18 +2,19 @@
 
 ## Статус
 
-**РЕАЛЬНАЯ СБОРКА, 113 ТЕСТОВ, SHADOW JAR, PAPER 1.21.11 + MYSQL 8.4,
-ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ И ПЕРЕЗАПУСК СЕРВЕРА
-ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
+**РЕАЛЬНАЯ СБОРКА, 125 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
+MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ (ВКЛЮЧАЯ /duel)
+И ПЕРЕЗАПУСК СЕРВЕРА ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50254500187
-- Коммит проверки: `ab962bbe3ca976b0e50a1d4c62b99fc2fdac2ddc`
-- Job: `Build, test and verify JAR` (`154997608090`)
-- Результат: **success** за 3m 47s (сборка/тесты, проверка результатов,
-  Shadow JAR, проверка целостности ресурсов и SHA-256, Paper 1.21.11 runtime
-  smoke test с реальным клиентским ботом и проверкой перезапуска)
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50533326970
+- Коммит проверки: `858b46180ce5988f6c71cfac641cb67377417c5f`
+- Job: `Build, test and verify JAR` (`155924561439`)
+- Результат: **success** за 5m 0s (сборка/тесты, проверка результатов,
+  Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
+  Paper 1.21.11 runtime smoke test с реальным клиентским ботом и проверкой
+  перезапуска)
 
 Локально на телефоне нет shell/JDK/Docker, поэтому проверка выполнялась
 в CI на Ubuntu runner с JDK 21, Node.js 22 и Docker. Артефакты CI
@@ -182,7 +183,17 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
       active Pokémon 2.`; выбор приёма active 2 → Showdown принимает оба
       выбора без `[Invalid choice]` и разрешает ход (`Turn 2` / следующий
       `Your turn!`); forfeit, GUI закрывается.
-  16. **Перезапуск**: Paper останавливается и запускается снова на тех же
+  16. **Дуэль**: второй mineflayer-бот `DuelBot` подключается к тому же
+      Paper; `/pokemon heal` → `Healed 6 party Pokémon.`; `/duel DuelBot`
+      открывает существующий GUI `Pokémon Storage — Box ...` (не новое
+      меню), чат `Select a Pokémon for the duel against DuelBot.`; клик по
+      слоту партии выбирает покемона, GUI закрывается, основной бот
+      получает `Duel request sent for ...`, DuelBot —
+      `challenged you to a duel with ...`; затем DuelBot отключается.
+      Отправка `cobblemonpaper:duel` и открытие существующего GUI
+      подтверждены в реальном Paper; Velocity-маршрутизация покрыта
+      `DuelCoordinatorTest` и проверкой Velocity JAR.
+  17. **Перезапуск**: Paper останавливается и запускается снова на тех же
       мире и MySQL; в логе `Reusing generated resource pack`, затем скрипт
       проверяет сгенерированный ZIP (`testzip`, уникальность имён,
       обязательные записи, модели/родители/текстуры всех
@@ -198,7 +209,7 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `154997608090` — 3m 47s).
+Результат smoke test: **PASSED** (job `155924561439` — 5m 0s).
 Артефакты при этом не загружались и не публиковались. Размер и SHA-256
 сгенерированного пака: `71743505` байт,
 `69c2a30e6cc64c8fa5d8bc6de181278be0de15cafe694e48d8dc3f1bbb81a99f`;
@@ -214,8 +225,10 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 |---|---:|---|
 | `engine` | 89 | Все прошли |
 | `storage-mysql` | 12 | Все прошли, MySQL 8.4 Testcontainers |
-| `plugin` | 12 | Все прошли |
-| **Итого** | **113** | **0 failed, 0 errors, 0 skipped** |
+| `plugin` | 14 | Все прошли |
+| `duel-protocol` | 4 | Все прошли |
+| `velocity` | 6 | Все прошли |
+| **Итого** | **125** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
@@ -241,14 +254,25 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   детерминированный ZIP; сконвертированные `poke_*` модели/текстуры
   покемонов и выбор male/female/shiny, Partner и Gigantamax формы,
   `__shiny`-модели, NPC-модель тренера, оригинальные модели PC/TM
-  Machine/Pasture/Campfire Pot).
+  Machine/Pasture/Campfire Pot), `DuelPayloadsTest` (2: канонический
+  JSON выбранного покемона и summary в `REQUEST`, round-trip протокола,
+  сохранение PC-слота 899, отказ при невалидном JSON).
+- `duel-protocol`: `DuelProtocolTest` (4: round-trip REQUEST/START,
+  UTF-8 имена и payload, отказ пустых/обрезанных/неизвестных сообщений,
+  проверка слотов, UUID и пустых полей).
+- `velocity`: `DuelCoordinatorTest` (6: перенаправление обоих игроков и
+  передача `START` после `ServerPostConnectEvent`, игрок уже на Duels,
+  отказ без Duels/неверный источник/неизвестный игрок, дубликат/дуэль с
+  собой, disconnect-отмена, `/duels`-подключение).
 
 ## Проверка JAR
 
 `scripts/verify-jar.sh` успешно проверил:
 
 - файл `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar` существует;
-- внутри есть `CobblemonPaperPlugin.class`, `plugin.yml`, `config.yml`,
+- внутри есть `CobblemonPaperPlugin.class`, классы `duel/DuelService`,
+  `duel/DuelPayloads`, `command/DuelCommands`, `duel/protocol/DuelProtocol`,
+  `plugin.yml`, `config.yml`,
   index видов и все **1025** JSON видов;
 - dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/NPC/
   NPC preset/mechanics/ride settings/seasonings/cooking recipe индексы и
@@ -274,8 +298,16 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=0662fb99c822df0f8d0d2ad92260926f0674e6d0d0b150ac58485be4eb5c2a35`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=234044476fb760486a834886b17a57b59df01c776aeb57c1503fd493bf44f148`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
+- `scripts/verify-velocity-jar.sh` проверил
+  `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`
+  (SHA-256
+  `6a51b9a40cb6cc5c07bf488b20a65b178fc991a62b7b887f926cbe8e42b8c51f`):
+  `velocity-plugin.json` с id/main/version, классы
+  `CobblemonVelocityPlugin`/`DuelCoordinator`/`DuelsCommand`/`DuelProtocol`,
+  отсутствие `com/velocitypowered/`, `io/papermc/`, `org/bukkit/`,
+  `org/slf4j/` и корректный ZIP;
 - Gson, HikariCP и MySQL Connector/J перенесены в
   `com/cobblemon/paper/libs/...`;
 - `plugin.yml` содержит раскрытую версию `0.1.0-SNAPSHOT`;
@@ -469,3 +501,11 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   без CDN и HTTPS.
 - Длительная работа под нагрузкой и утечки потоков/соединений (проверены
   запуск, reload, клиентский сценарий и остановка).
+- **Duels через Velocity**: живой Velocity-прокси в CI не поднимался;
+  Paper-часть, открытие существующего `PokemonGui`, отправка
+  `cobblemonpaper:duel` и сообщения обоим игрокам проверены реальным
+  Paper smoke, а маршрутизация/передача `START` в `Duels` — Unit-тестами
+  `DuelCoordinatorTest` и проверкой Velocity JAR. Для Duels-сервера без
+  Paper-плагина нужен собственный слушатель канала. Авто-старт дуэли
+  использует выбранного покемона инициатора и первого боеспособного
+  покемона партии соперника.

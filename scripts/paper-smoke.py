@@ -617,7 +617,7 @@ def run_server() -> int:
     if not failed:
         log("Paper 1.21.11 runtime smoke test passed")
         log(
-            "Real client verification passed (GUI, search, drag/drop, detail, doubles, "
+            "Real client verification passed (GUI, search, drag/drop, detail, doubles, duel selection, "
             "world blocks, NPCs, entity riding, cooking, capture, spawns, migration, "
             "original models/textures/sounds, embedded pack host and restart persistence)"
         )

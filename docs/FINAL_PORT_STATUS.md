@@ -24,7 +24,7 @@ Cobblemon в resource pack (геометрия покемонов, форм, shi
 конвертируется в Java-модели и отображается ItemDisplay) и встроенным
 HTTP-хостингом этого пака с переиспользованием по fingerprint.
 
-Всё это подтверждено зелёным CI (сборка, **113 тестов**, Shadow JAR,
+Всё это подтверждено зелёным CI (сборка, **125 тестов**, Shadow JAR,
 проверка целостности ресурсов и SHA-256, smoke-запуск на реальном Paper
 1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, встроенный
 pack host и подключённым клиентским ботом, который прошёл загрузку пака,
@@ -48,23 +48,28 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50254500187
-  (job `154997608090`, коммит
-  `ab962bbe3ca976b0e50a1d4c62b99fc2fdac2ddc`, 113 тестов, Shadow JAR,
-  проверка целостности/SHA-256, Paper 1.21.11 runtime smoke test, реальный
-  клиентский бот и проверка перезапуска — success, 3m 47s).
-- Итоговый JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50533326970
+  (job `155924561439`, коммит
+  `858b46180ce5988f6c71cfac641cb67377417c5f`, 125 тестов, Shadow JAR,
+  Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
+  test, реальный клиентский бот включая `/duel` и проверка перезапуска —
+  success, 5m 0s).
+- Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `0662fb99c822df0f8d0d2ad92260926f0674e6d0d0b150ac58485be4eb5c2a35`;
+  `234044476fb760486a834886b17a57b59df01c776aeb57c1503fd493bf44f148`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
+- Итоговый Velocity JAR в CI:
+  `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar` (SHA-256
+  `6a51b9a40cb6cc5c07bf488b20a65b178fc991a62b7b887f926cbe8e42b8c51f`;
+  проверен `scripts/verify-velocity-jar.sh`).
 - Сгенерированный resource pack в CI: `71743505` байт, SHA-256
   `69c2a30e6cc64c8fa5d8bc6de181278be0de15cafe694e48d8dc3f1bbb81a99f`
   (`Resource pack integrity verified: files=19628 item_definitions=4252
   models=3710`; проверены `testzip`, уникальность имён, обязательные записи
   и ссылки моделей/родителей/текстур).
-- Обязательные проверки CI: **113 тестов** (engine 89, storage-mysql 12,
-  plugin 12), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
+- Обязательные проверки CI: **125 тестов** (engine 89, storage-mysql 12,
+  plugin 14, duel-protocol 4, velocity 6), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/
   NPC/NPC preset/mechanics/ride settings/seasonings/cooking recipe
   индексы, `showdown.zip`/`showdown.json`, оригинальные ассеты в JAR и
@@ -87,7 +92,8 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ### Gradle и данные
 
-- Многомодульный Gradle: `engine`, `storage-mysql`, `plugin`; Kotlin JVM
+- Многомодульный Gradle: `engine`, `storage-mysql`, `plugin`, `duel-protocol`,
+  `velocity`; Kotlin JVM
   `2.2.20`, JVM target 21, Gradle Wrapper `8.14.3`, Shadow `9.2.2`.
 - Paper API `1.21.11-R0.1-SNAPSHOT`; Gson `2.13.2`, HikariCP `6.3.3`,
   MySQL Connector/J `9.2.0`, Testcontainers `1.21.4`, JUnit `5.11.4`.
@@ -427,6 +433,26 @@ PC GUI, а не полным фоном; часть условий спавна/
   `openInventory`, ItemStack-иконки несут displayName/lore; клики и драги
   отменяются (кроме PICKUP-выбора иконки в `PokemonGui`).
 
+- `duel/DuelService`, `DuelPayloads`, `DuelMessageListener`, `DuelCommands`
+  и модуль `duel-protocol`: `/duel <ник>` открывает существующий
+  `PokemonGui` в режиме выбора (та же Party/PC-вкладка, поиск/детали/
+  лечение/эволюция/листание боксов; клик по живому (способному сражаться) покемону выбирает
+  его), кодирует выбранного покемона каноническим `PokemonJsonCodec` в
+  сообщение `cobblemonpaper:duel` (request id, UUID/имена обоих игроков,
+  тип/индекс слота, summary и JSON покемона), отправляет запрос через
+  plugin messaging и уведомляет соперника. На сервере Duels входящее
+  `START`-сообщение сохраняется, ждёт обоих игроков/загрузки сессий и
+  запускает существующий `GameService.startPvpBattle` с выбранным
+  покемоном инициатора и первым боеспособным покемоном партии соперника;
+  таймаут 60 секунд, отмена при выходе игрока. Отдельный модуль `velocity`
+  (`CobblemonVelocityPlugin`, `DuelCoordinator`, `DuelsCommand`,
+  `velocity-plugin.json`) слушает канал, хранит ожидающие дуэли, проверяет
+  источник/Duels-сервер, перенаправляет обоих через
+  `createConnectionRequest`, ждёт `ServerPostConnectEvent` обоих,
+  пересылает `START` через текущее подключение к `Duels`, отменяет при
+  disconnect и регистрирует команду `/duels` для прямого перехода на
+  `Duels`; Unit-тесты покрывают маршрутизацию и ошибки.
+
 ### Реальный клиентский бот в CI
 
 - `scripts/paper-smoke.py`: поднимает MySQL 8.4 (`docker run`, порт 3307),
@@ -610,6 +636,15 @@ PC GUI, а не полным фоном; часть условий спавна/
   HttpServer`) есть, переиспользует ZIP по fingerprint, но выключен по
   умолчанию, без CDN и HTTPS; для внешних игроков нужен `publicUrl` или
   доступный bind, а также открытый firewall-порт.
+- **Duels через Velocity**: Paper-часть, открытие существующего `PokemonGui`,
+  выбор покемона, отправка `cobblemonpaper:duel` и уведомление второго
+  бота проверены в реальном Paper smoke; Velocity-маршрутизация и передача
+  `START`-данных проверены Unit-тестами `DuelCoordinatorTest` и проверкой
+  Velocity JAR. Живой Velocity-прокси в CI не поднимался; на сервере Duels
+  без Paper-плагина владельцу нужен свой слушатель канала
+  `cobblemonpaper:duel`. Авто-старт дуэли на Duels использует выбранного
+  покемона инициатора и первого боеспособного покемона партии соперника
+  (соперник отдельно не выбирает).
 - **Эволюция**: структуры и advancement-контекст добавлены в Paper-адаптер;
   часть нестандартных/модовых требований может не покрываться.
 - **Спавн**: cave/seafloor кандидаты добавлены в WildSpawner; biome/block
@@ -627,16 +662,18 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50254500187`, коммит
-      `ab962bbe3ca976b0e50a1d4c62b99fc2fdac2ddc`).
-- [x] Обязательные написанные тесты выполняются и проходят (113 тестов,
-      engine 89 / storage-mysql 12 / plugin 12).
-- [x] CI успешно завершён (run `50254500187`, job `154997608090`, 3m 47s).
+- [x] Модули компилируются в реальном CI (run `50533326970`, коммит
+      `858b46180ce5988f6c71cfac641cb67377417c5f`).
+- [x] Обязательные написанные тесты выполняются и проходят (125 тестов,
+      engine 89 / storage-mysql 12 / plugin 14 / duel-protocol 4 /
+      velocity 6).
+- [x] CI успешно завершён (run `50533326970`, job `155924561439`, 5m 0s).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`0662fb99c822df0f8d0d2ad92260926f0674e6d0d0b150ac58485be4eb5c2a35`)
-      и `PORT_ASSETS_SHA256`.
+      (`234044476fb760486a834886b17a57b59df01c776aeb57c1503fd493bf44f148`)
+      и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
+      `scripts/verify-velocity-jar.sh`. 
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
 - [x] Реальные Showdown-бои в GraalJS подтверждены тестами CI (включая
       doubles: запрос, посадка активных до switch-строк и forfeit).
@@ -660,6 +697,13 @@ PC GUI, а не полным фоном; часть условий спавна/
       кулинария/сезонности, блоковые механики (PC, Healing Machine,
       Pasture, TM Machine, Campfire Pot), мировые NPC и миграция старых
       JSON/SNBT/Mongo и бинарного NBT реализованы и проверены.
+- [x] Система `/duel <ник>`: на Paper открывается существующий `PokemonGui`
+      в режиме выбора покемона, выбор кодируется в `cobblemonpaper:duel`
+      (`duel-protocol`), Velocity-плагин перенаправляет обоих игроков на
+      сервер `Duels` и передаёт `START`-данные, `/duels` перенаправляет
+      напрямую; клиентский smoke проверяет открытие существующего GUI и
+      отправку запроса, `DuelCoordinatorTest` — маршрутизацию и передачу
+      данных.
 - [x] Перезапуск Paper на тех же мире и MySQL: переиспользование pack
       fingerprint, целостность сгенерированного ZIP и восстановление
       Party, PC, никнейма, Pokédex и лечения подтверждены

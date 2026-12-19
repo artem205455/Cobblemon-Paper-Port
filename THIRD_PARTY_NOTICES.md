@@ -37,6 +37,7 @@ workflow builds a Shadow JAR for verification and does not upload or publish it.
 | Component | Version | License | Usage |
 |---|---|---|---|
 | Paper API (`io.papermc.paper:paper-api`) | 1.21.11-R0.1-SNAPSHOT | GPL-3.0 (Paper/Bukkit/Spigot lineage; some parts MIT) | `compileOnly`; provided by the Paper server |
+| Velocity API (`com.velocitypowered:velocity-api`) | 3.4.0 | MIT | `compileOnly` in the separate `velocity` plugin; provided by the Velocity proxy |
 | Gson (`com.google.code.gson:gson`) | 2.13.2 | Apache-2.0 | `engine`/`storage-mysql`/`plugin`; relocated in Shadow JAR |
 | HikariCP (`com.zaxxer:HikariCP`) | 6.3.3 | Apache-2.0 | MySQL connection pool; relocated in Shadow JAR |
 | MySQL Connector/J (`com.mysql:mysql-connector-j`) | 9.2.0 | GPL-2.0 with Universal FOSS Exception | MySQL JDBC driver; relocated in Shadow JAR |
