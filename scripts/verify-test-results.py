@@ -36,13 +36,15 @@ EXPECTED = {
         "com.cobblemon.paper.plugin.session.PlayerSessionTest": 4,
         "com.cobblemon.paper.plugin.gameplay.GameplayServiceTest": 5,
         "com.cobblemon.paper.plugin.resource.GeneratedResourcePackTest": 3,
-        "com.cobblemon.paper.plugin.duel.DuelPayloadsTest": 2,
+        "com.cobblemon.paper.plugin.duel.DuelPayloadsTest": 3,
+        "com.cobblemon.paper.plugin.duel.DuelFlowTest": 1,
     },
     "duel-protocol": {
         "com.cobblemon.paper.duel.protocol.DuelProtocolTest": 4,
+        "com.cobblemon.paper.duel.state.DuelStateTest": 10,
     },
     "velocity": {
-        "com.cobblemon.paper.velocity.DuelCoordinatorTest": 6,
+        "com.cobblemon.paper.velocity.DuelCoordinatorTest": 8,
     },
 }
 

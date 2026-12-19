@@ -57,9 +57,12 @@ class DuelCoordinatorTest {
         target: UUID,
         selectedJson: String = """{"uuid":"$requester","species":"cobblemon:pikachu"}""",
         summary: String = "Pikachu Lv.25",
+        targetSelectedJson: String = """{"uuid":"$target","species":"cobblemon:bulbasaur"}""",
+        targetSummary: String = "Bulbasaur Lv.20",
+        requestId: String = UUID.randomUUID().toString(),
     ) = DuelProtocol.DuelMessage(
         type = DuelProtocol.Type.REQUEST,
-        requestId = UUID.randomUUID().toString(),
+        requestId = requestId,
         requesterId = requester,
         requesterName = "Ash",
         targetId = target,
@@ -68,6 +71,10 @@ class DuelCoordinatorTest {
         selectedSlot = 0,
         selectedPokemonJson = selectedJson,
         selectedSummary = summary,
+        targetSelectedSlotType = "party",
+        targetSelectedSlot = 1,
+        targetSelectedPokemonJson = targetSelectedJson,
+        targetSelectedSummary = targetSummary,
     )
 
     @Test
@@ -82,6 +89,7 @@ class DuelCoordinatorTest {
         assertTrue(fake.forwarded.isEmpty())
         assertTrue(fake.messagesFor(requester).any { it.contains("Teleporting to Duels") })
         assertTrue(fake.messagesFor(target).any { it.contains("challenged you to a duel") })
+        assertTrue(fake.messagesFor(target).any { it.contains("Bulbasaur Lv.20") })
 
         fake.completeConnect(requester)
         assertTrue(fake.forwarded.isEmpty())
@@ -94,6 +102,10 @@ class DuelCoordinatorTest {
         assertEquals(message.requestId, start.requestId)
         assertEquals(message.selectedPokemonJson, start.selectedPokemonJson)
         assertEquals(message.selectedSummary, start.selectedSummary)
+        assertEquals(message.targetSelectedSlotType, start.targetSelectedSlotType)
+        assertEquals(message.targetSelectedSlot, start.targetSelectedSlot)
+        assertEquals(message.targetSelectedPokemonJson, start.targetSelectedPokemonJson)
+        assertEquals(message.targetSelectedSummary, start.targetSelectedSummary)
         assertEquals(0, fake.coordinator.pendingCount())
     }
 
@@ -110,7 +122,9 @@ class DuelCoordinatorTest {
         fake.completeConnect(requester)
 
         assertEquals(1, fake.forwarded.size)
-        assertEquals(DuelProtocol.Type.START, DuelProtocol.decode(fake.forwarded.single().second).type)
+        val start = DuelProtocol.decode(fake.forwarded.single().second)
+        assertEquals(DuelProtocol.Type.START, start.type)
+        assertTrue(start.targetSelectedPokemonJson.contains("bulbasaur"))
         assertEquals(0, fake.coordinator.pendingCount())
     }
 
@@ -135,7 +149,35 @@ class DuelCoordinatorTest {
     }
 
     @Test
-    fun `invalid pending states and self duels are rejected`() {
+    fun `requests without both selected pokemon are rejected`() {
+        val fake = FakeVelocity()
+        val requester = fake.addPlayer("Ash")
+        val target = fake.addPlayer("Misty")
+
+        assertFalse(
+            fake.coordinator.handleRequest(
+                request(requester, target, targetSelectedJson = " "),
+                requester,
+            ),
+        )
+        assertTrue(fake.messagesFor(requester).any { it.contains("invalid") })
+        assertFalse(
+            fake.coordinator.handleRequest(
+                request(requester, target, targetSummary = " "),
+                requester,
+            ),
+        )
+        val badSlot = request(requester, target).copy(targetSelectedSlotType = "box")
+        assertFalse(fake.coordinator.handleRequest(badSlot, requester))
+        val badTargetSlot = request(requester, target).copy(targetSelectedSlot = 900)
+        assertFalse(fake.coordinator.handleRequest(badTargetSlot, requester))
+        assertTrue(fake.connections.isEmpty())
+        assertTrue(fake.forwarded.isEmpty())
+        assertEquals(0, fake.coordinator.pendingCount())
+    }
+
+    @Test
+    fun `invalid pending states duplicate requests and self duels are rejected`() {
         val fake = FakeVelocity()
         val requester = fake.addPlayer("Ash")
         val target = fake.addPlayer("Misty")
@@ -144,6 +186,25 @@ class DuelCoordinatorTest {
         assertTrue(fake.messagesFor(requester).any { it.contains("already pending") })
         assertFalse(fake.coordinator.handleRequest(request(requester, requester), requester))
         assertTrue(fake.messagesFor(requester).any { it.contains("cannot duel yourself") })
+    }
+
+    @Test
+    fun `duplicate requests after delivery do not forward another start`() {
+        val fake = FakeVelocity()
+        val requester = fake.addPlayer("Ash")
+        val target = fake.addPlayer("Misty")
+        val message = request(requester, target)
+        assertTrue(fake.coordinator.handleRequest(message, requester))
+        fake.completeConnect(requester)
+        fake.completeConnect(target)
+        assertEquals(1, fake.forwarded.size)
+        assertEquals(2, fake.connections.size)
+
+        assertFalse(fake.coordinator.handleRequest(message, requester))
+        assertTrue(fake.messagesFor(requester).any { it.contains("already pending") })
+        assertEquals(1, fake.forwarded.size)
+        assertEquals(2, fake.connections.size)
+        assertEquals(0, fake.coordinator.pendingCount())
     }
 
     @Test

@@ -42,7 +42,7 @@ object DuelCommands {
                             return@executes 0
                         }
                         val target = StringArgumentType.getString(context, "player")
-                        if (service.openSelection(player, target)) Command.SINGLE_SUCCESS else 0
+                        if (service.openDuel(player, target)) Command.SINGLE_SUCCESS else 0
                     },
             )
 }

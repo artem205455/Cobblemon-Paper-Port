@@ -7,10 +7,13 @@ import java.util.UUID
 data class DuelPlayerInfo(val uuid: UUID, val name: String)
 
 /**
- * Routes /duel requests between Paper servers. A request arrives from the main
- * Paper server, both players are connected to the registered Duels server and
- * the selected Pokémon payload is forwarded to Duels once both players are
- * connected there. The coordinator has no Velocity API dependency so it can be
+ * Routes `/duel` requests between Paper servers. A request arrives from the
+ * main Paper server after both players confirmed their Pokémon and the shared
+ * countdown finished; Velocity validates both selections, redirects both
+ * players to the registered Duels server and forwards a START message with both
+ * selected Pokémon payloads once both players are connected there. Duplicate
+ * requests and duplicate deliveries are rejected, and a disconnect cancels a
+ * pending duel. The coordinator has no Velocity API dependency so it can be
  * unit tested with fake callbacks.
  */
 class DuelCoordinator(
@@ -30,6 +33,7 @@ class DuelCoordinator(
 
     private val pendingByRequest = linkedMapOf<String, PendingDuel>()
     private val pendingByPlayer = hashMapOf<UUID, String>()
+    private val deliveredRequests = linkedSetOf<String>()
 
     /**
      * Handles a validated duel request from [sourcePlayerId]. Returns true only
@@ -53,15 +57,25 @@ class DuelCoordinator(
             sendMessage(requester.uuid, "You cannot duel yourself.")
             return false
         }
-        if (message.selectedPokemonJson.isBlank() || message.selectedSummary.isBlank()) {
-            sendMessage(requester.uuid, "The duel request has no selected Pokémon.")
+        val invalid = try {
+            DuelProtocol.validate(message)
+            null
+        } catch (e: RuntimeException) {
+            e.message ?: "invalid duel message"
+        }
+        if (invalid != null) {
+            sendMessage(requester.uuid, "The duel request is invalid: $invalid")
             return false
         }
         if (!serverRegistered()) {
             sendMessage(requester.uuid, "Duels server '$duelsServer' is not registered on Velocity.")
             return false
         }
-        if (pendingByPlayer.containsKey(requester.uuid) || pendingByPlayer.containsKey(target.uuid)) {
+        if (pendingByRequest.containsKey(message.requestId) ||
+            pendingByPlayer.containsKey(requester.uuid) ||
+            pendingByPlayer.containsKey(target.uuid) ||
+            deliveredRequests.contains(message.requestId)
+        ) {
             sendMessage(requester.uuid, "A duel request is already pending for one of the players.")
             return false
         }
@@ -74,8 +88,8 @@ class DuelCoordinator(
         sendMessage(requester.uuid, "Duel against ${target.name} accepted. Teleporting to $duelsServer...")
         sendMessage(
             target.uuid,
-            "${requester.name} challenged you to a duel with ${message.selectedSummary}! " +
-                "Teleporting to $duelsServer...",
+            "${requester.name} challenged you to a duel with ${message.selectedSummary} " +
+                "vs ${message.targetSelectedSummary}! Teleporting to $duelsServer...",
         )
 
         if (isOnDuels(requester.uuid)) pending.arrived.add(requester.uuid)
@@ -166,9 +180,20 @@ class DuelCoordinator(
             sendToCurrentServer(message.targetId, payload)
         pending.delivered = true
         removePending(pending)
-        if (!delivered) {
+        if (delivered) {
+            rememberDelivered(message.requestId)
+        } else {
             sendMessage(message.requesterId, "Could not deliver the duel data to $duelsServer.")
             sendMessage(message.targetId, "Could not deliver the duel data to $duelsServer.")
+        }
+    }
+
+    private fun rememberDelivered(requestId: String) {
+        deliveredRequests.add(requestId)
+        while (deliveredRequests.size > MAX_REMEMBERED_DELIVERIES) {
+            val iterator = deliveredRequests.iterator()
+            iterator.next()
+            iterator.remove()
         }
     }
 
@@ -190,5 +215,6 @@ class DuelCoordinator(
 
     companion object {
         const val DEFAULT_DUELS_SERVER = "Duels"
+        private const val MAX_REMEMBERED_DELIVERIES = 512
     }
 }

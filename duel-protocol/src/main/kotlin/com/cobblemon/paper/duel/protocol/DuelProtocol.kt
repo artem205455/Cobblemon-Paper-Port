@@ -10,14 +10,17 @@ import java.util.UUID
 
 /**
  * Binary wire format shared by the Paper duel commands and the Velocity duel
- * router. Paper sends a [Type.REQUEST] through plugin messaging; Velocity
- * validates it, stores it while both players switch to the Duels server and
- * forwards a [Type.START] message to that server with the selected Pokémon
- * payload.
+ * router. Paper sends a [Type.REQUEST] after both players confirmed their
+ * Pokémon and the shared countdown finished; Velocity validates it, stores it
+ * while both players switch to the Duels server and forwards a [Type.START]
+ * message with both selected Pokémon payloads to that server.
+ *
+ * The layout keeps the original header, string framing and REQUEST/START
+ * message types; version 2 appends the second player's confirmed selection.
  */
 object DuelProtocol {
     const val CHANNEL = "cobblemonpaper:duel"
-    const val VERSION = 1
+    const val VERSION = 2
     const val MAX_MESSAGE_BYTES = 32_767
     private const val MAX_FIELD_BYTES = 1_000_000
     private const val MAGIC = "cobblemonpaper-duel"
@@ -44,6 +47,10 @@ object DuelProtocol {
         val selectedSlot: Int,
         val selectedPokemonJson: String,
         val selectedSummary: String,
+        val targetSelectedSlotType: String = "",
+        val targetSelectedSlot: Int = -1,
+        val targetSelectedPokemonJson: String = "",
+        val targetSelectedSummary: String = "",
     )
 
     fun encode(message: DuelMessage): ByteArray {
@@ -62,6 +69,10 @@ object DuelProtocol {
             out.writeInt(message.selectedSlot)
             writeString(out, message.selectedPokemonJson)
             writeString(out, message.selectedSummary)
+            writeString(out, message.targetSelectedSlotType)
+            out.writeInt(message.targetSelectedSlot)
+            writeString(out, message.targetSelectedPokemonJson)
+            writeString(out, message.targetSelectedSummary)
         }
         val bytes = buffer.toByteArray()
         require(bytes.size <= MAX_MESSAGE_BYTES) {
@@ -90,6 +101,10 @@ object DuelProtocol {
             val selectedSlot = input.readInt()
             val selectedPokemonJson = readString(input, "selectedPokemonJson")
             val selectedSummary = readString(input, "selectedSummary")
+            val targetSelectedSlotType = readString(input, "targetSelectedSlotType")
+            val targetSelectedSlot = input.readInt()
+            val targetSelectedPokemonJson = readString(input, "targetSelectedPokemonJson")
+            val targetSelectedSummary = readString(input, "targetSelectedSummary")
             require(input.available() == 0) { "Duel message has trailing bytes" }
             val message = DuelMessage(
                 type = type,
@@ -102,6 +117,10 @@ object DuelProtocol {
                 selectedSlot = selectedSlot,
                 selectedPokemonJson = selectedPokemonJson,
                 selectedSummary = selectedSummary,
+                targetSelectedSlotType = targetSelectedSlotType,
+                targetSelectedSlot = targetSelectedSlot,
+                targetSelectedPokemonJson = targetSelectedPokemonJson,
+                targetSelectedSummary = targetSelectedSummary,
             )
             validate(message)
             return message
@@ -115,21 +134,42 @@ object DuelProtocol {
         require(message.requesterId != message.targetId) { "A player cannot duel themselves" }
         validateName(message.requesterName, "requesterName")
         validateName(message.targetName, "targetName")
-        val slotType = message.selectedSlotType.lowercase(Locale.ROOT)
+        validateSelection(
+            message.selectedSlotType,
+            message.selectedSlot,
+            message.selectedPokemonJson,
+            message.selectedSummary,
+            "requester",
+        )
+        validateSelection(
+            message.targetSelectedSlotType,
+            message.targetSelectedSlot,
+            message.targetSelectedPokemonJson,
+            message.targetSelectedSummary,
+            "target",
+        )
+    }
+
+    private fun validateSelection(
+        slotTypeRaw: String,
+        slot: Int,
+        pokemonJson: String,
+        summary: String,
+        label: String,
+    ) {
+        val slotType = slotTypeRaw.lowercase(Locale.ROOT)
         require(slotType == "party" || slotType == "pc") {
-            "selectedSlotType must be 'party' or 'pc'"
+            "$label selectedSlotType must be 'party' or 'pc'"
         }
-        require(message.selectedSlot >= 0) { "selectedSlot must not be negative" }
+        require(slot >= 0) { "$label selectedSlot must not be negative" }
         if (slotType == "party") {
-            require(message.selectedSlot < 6) { "Party slot must be in 0..5" }
+            require(slot < 6) { "$label party slot must be in 0..5" }
         } else {
-            require(message.selectedSlot < 900) { "PC slot must be in 0..899" }
+            require(slot < 900) { "$label PC slot must be in 0..899" }
         }
-        require(message.selectedPokemonJson.isNotBlank()) { "selectedPokemonJson must not be blank" }
-        require(message.selectedSummary.isNotBlank()) { "selectedSummary must not be blank" }
-        require(message.selectedSummary.length <= MAX_SUMMARY_LENGTH) {
-            "selectedSummary is too long"
-        }
+        require(pokemonJson.isNotBlank()) { "$label selectedPokemonJson must not be blank" }
+        require(summary.isNotBlank()) { "$label selectedSummary must not be blank" }
+        require(summary.length <= MAX_SUMMARY_LENGTH) { "$label selectedSummary is too long" }
     }
 
     private fun validateUuid(value: String, field: String) {

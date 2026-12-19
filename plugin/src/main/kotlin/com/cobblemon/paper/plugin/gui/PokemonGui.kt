@@ -357,6 +357,13 @@ object PokemonGui {
         val box = currentBoxFor(session.uuid)
         when (rawSlot) {
             7, 12 -> {
+                if (rawSlot == 7 && holder.duel) {
+                    player.sendMessage(Component.text(
+                        "Confirm your Pokémon before opening the Pokédex.",
+                        NamedTextColor.YELLOW,
+                    ))
+                    return
+                }
                 selections.remove(player.uniqueId)
                 if (rawSlot == 12) {
                     beginSearch(plugin, player)
@@ -432,6 +439,29 @@ object PokemonGui {
         } else {
             render(plugin, player, session)
         }
+    }
+
+    /** Rerenders the open duel selection GUI after the highlight changed. */
+    fun refreshSelection(
+        plugin: CobblemonPaperPlugin,
+        player: Player,
+        holder: PokemonStorageHolder,
+    ) {
+        val session = PokemonCommands.requireLoadedSession(plugin, player) ?: return
+        if (session.stores == null) return
+        rerender(plugin, player, session, holder)
+    }
+
+    private fun isSelected(
+        plugin: CobblemonPaperPlugin,
+        player: Player,
+        duel: Boolean,
+        type: StoreType,
+        slot: Int,
+    ): Boolean = if (duel) {
+        plugin.duels?.isHighlighted(player.uniqueId, type, slot) == true
+    } else {
+        selections[player.uniqueId] == Selection(type, slot)
     }
 
     private fun healSelected(plugin: CobblemonPaperPlugin, player: Player, session: PlayerSession) {
@@ -620,7 +650,7 @@ object PokemonGui {
         for (offset in 0 until SEARCH_PAGE_SIZE) {
             val entry = entries.getOrNull(start + offset) ?: break
             val pokemon = stores.store(entry.type).get(entry.slot) ?: continue
-            val selected = selections[player.uniqueId] == Selection(entry.type, entry.slot)
+            val selected = isSelected(plugin, player, duel, entry.type, entry.slot)
             inventory.setItem(offset, icon(pokemon, selected, positionLabel(entry), "Search result", duel))
         }
         if (entries.isEmpty()) {
@@ -660,7 +690,7 @@ object PokemonGui {
             val pokemon = stores.party.get(slot) ?: continue
             inventory.setItem(slot, icon(
                 pokemon,
-                selections[player.uniqueId] == Selection(StoreType.PARTY, slot),
+                isSelected(plugin, player, duel, StoreType.PARTY, slot),
                 "Party slot ${slot + 1}",
                 "Party",
                 duel,
@@ -671,7 +701,7 @@ object PokemonGui {
             val pokemon = stores.pc.get(global) ?: continue
             inventory.setItem(18 + local, icon(
                 pokemon,
-                selections[player.uniqueId] == Selection(StoreType.PC, global),
+                isSelected(plugin, player, duel, StoreType.PC, global),
                 "Box slot ${local + 1}",
                 "PC box ${box + 1}",
                 duel,
@@ -743,10 +773,16 @@ object PokemonGui {
                 NamedTextColor.GRAY,
             ))
         }
-        if (selected) lore.add(Component.text("Selected", NamedTextColor.YELLOW))
+        if (selected) {
+            lore.add(Component.text(
+                if (duel) "Selected — click again to confirm." else "Selected",
+                NamedTextColor.YELLOW,
+            ))
+        }
         if (duel) {
             lore.add(Component.text(
-                "Click to choose this Pokémon for the duel.",
+                if (selected) "Click the same Pokémon again to confirm the duel choice."
+                else "First click highlights; second click confirms the duel choice.",
                 NamedTextColor.GOLD,
             ))
         } else {

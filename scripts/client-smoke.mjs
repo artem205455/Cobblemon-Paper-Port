@@ -3,7 +3,8 @@
 // resource pack hosting and contents, GUI windows and clicks, sounds, chat commands,
 // world blocks, NPC trainer entities, real riding mounts, cooking, TM Machine
 // crafting, wild spawn markers, capture, migration, doubles battles, PC search,
-// drag-and-drop and the detailed Pokémon screen.
+// drag-and-drop, the detailed Pokémon screen and the /duel invitation, two-click
+// selection, waiting screen and shared countdown.
 import mineflayer from 'mineflayer'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -319,6 +320,23 @@ function waitForWindow(timeoutMs = 8000) {
   })
   // A step that stops waiting after a failure must not crash the bot with an
   // unhandled rejection when this window never opens.
+  promise.catch(() => {})
+  return promise
+}
+
+function waitForBotWindow(whichBot, timeoutMs = 8000) {
+  const promise = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      whichBot.removeListener('windowOpen', onOpen)
+      reject(new Error('Timed out waiting for a GUI window'))
+    }, timeoutMs)
+    const onOpen = (window) => {
+      clearTimeout(timer)
+      whichBot.removeListener('windowOpen', onOpen)
+      resolve(window)
+    }
+    whichBot.on('windowOpen', onOpen)
+  })
   promise.catch(() => {})
   return promise
 }
@@ -1600,21 +1618,55 @@ async function main() {
     await waitUntil(() => bot.currentWindow == null, 6000, 'the doubles battle GUI to close')
   })
 
-  await step('duel command opens existing Pokemon selection GUI and sends duel data', async () => {
+  await step('duel invitation, two-click selection, waiting screen and countdown', async () => {
     await command('/pokemon heal', 'Healed 6 party Pokémon.')
     const target = await connectAuxiliaryBot('DuelBot')
     try {
-      await sleep(700)
-      const windowPromise = waitForWindow(9000)
+      await sleep(1500)
+      await command('/pokemon give DuelBot pikachu 10', 'Gave Pikachu Lv.10 to DuelBot')
+      await waitUntil(
+        () => target.messages.some((line) => line.includes('You received Pikachu Lv.10')),
+        6000,
+        'DuelBot to receive a party Pokémon',
+      )
+      await sleep(500)
       clearChat()
       bot.chat('/duel DuelBot')
-      const window = await windowPromise
-      const title = windowTitle(window)
-      if (!title.includes('Pokémon Storage')) {
-        throw new Error(`/duel did not open the existing storage GUI: ${title}`)
+      await waitForChat('Duel invitation sent to DuelBot', 6000)
+      await waitUntil(
+        () => target.messages.some((line) => line.includes('challenged you to a duel')),
+        6000,
+        'the target duel challenge message',
+      )
+      await waitUntil(
+        () => target.bot.currentWindow != null &&
+          windowTitle(target.bot.currentWindow).includes('Duel invitation from CobbleBot'),
+        6000,
+        'the duel invitation screen on DuelBot',
+      )
+      const requesterWindowPromise = waitForWindow(9000)
+      try {
+        await target.bot.clickWindow(11, 0, 0)
+      } catch (error) {
+        log(`DuelBot accept click response: ${error.message}`)
       }
-      await waitForChat('Select a Pokémon for the duel against DuelBot.', 6000)
-      const slots = slotsOf(window)
+      const requesterWindow = await requesterWindowPromise
+      await waitForChat('Duel accepted! Choose a Pokémon', 6000)
+      if (!windowTitle(requesterWindow).includes('Pokémon Storage')) {
+        throw new Error(`Accept did not open the existing storage GUI: ${windowTitle(requesterWindow)}`)
+      }
+      await waitUntil(
+        () => target.messages.some((line) => line.includes('Duel accepted! Choose a Pokémon')),
+        6000,
+        'DuelBot to receive the selection prompt',
+      )
+      await waitUntil(
+        () => target.bot.currentWindow != null &&
+          windowTitle(target.bot.currentWindow).includes('Pokémon Storage'),
+        6000,
+        'the duel selection GUI on DuelBot',
+      )
+      const slots = slotsOf(requesterWindow)
       let chosen = -1
       for (let slot = 0; slot < 6; slot++) {
         if (slots[slot]) {
@@ -1623,22 +1675,77 @@ async function main() {
         }
       }
       if (chosen < 0) {
-        throw new Error(`The duel selection GUI has no party Pokémon: ${describeWindow(window)}`)
+        throw new Error(`The duel selection GUI has no party Pokémon: ${describeWindow(requesterWindow)}`)
       }
+      const targetSlots = slotsOf(target.bot.currentWindow)
+      let targetChosen = -1
+      for (let slot = 0; slot < 6; slot++) {
+        if (targetSlots[slot]) {
+          targetChosen = slot
+          break
+        }
+      }
+      if (targetChosen < 0) {
+        throw new Error(`DuelBot selection GUI has no party Pokémon: ${describeWindow(target.bot.currentWindow)}`)
+      }
+
+      // First click highlights and rerenders the existing storage GUI; the
+      // second click on the same Pokémon confirms the locked choice.
       clearChat()
+      const refreshed = waitForWindow(6000)
       try {
         await bot.clickWindow(chosen, 0, 0)
       } catch (error) {
-        log(`duel selection click response: ${error.message}`)
+        log(`duel highlight click response: ${error.message}`)
       }
-      await waitForChat('Duel request sent for', 6000)
+      await refreshed
+      try {
+        await bot.clickWindow(chosen, 0, 0)
+      } catch (error) {
+        log(`duel confirm click response: ${error.message}`)
+      }
+      await waitForChat('Selection confirmed', 6000)
       await waitUntil(
-        () => target.messages.some((line) => line.includes('challenged you to a duel')),
+        () => bot.currentWindow != null && windowTitle(bot.currentWindow).includes('Duel — Waiting'),
         6000,
-        'the target duel challenge message',
+        'the duel waiting screen with the opponent still choosing',
       )
-      await waitUntil(() => bot.currentWindow == null, 6000, 'the duel selection GUI to close')
-      log('Duel selection reused Pokemon Storage and sent the duel request')
+
+      const targetRefreshed = waitForBotWindow(target.bot, 6000)
+      try {
+        await target.bot.clickWindow(targetChosen, 0, 0)
+      } catch (error) {
+        log(`DuelBot highlight click response: ${error.message}`)
+      }
+      await targetRefreshed
+      try {
+        await target.bot.clickWindow(targetChosen, 0, 0)
+      } catch (error) {
+        log(`DuelBot confirm click response: ${error.message}`)
+      }
+      await waitUntil(
+        () => target.messages.some((line) => line.includes('Selection confirmed')),
+        6000,
+        'DuelBot to confirm the selection',
+      )
+      await waitUntil(
+        () => bot.currentWindow != null && windowTitle(bot.currentWindow).includes('Starting in'),
+        6000,
+        'the shared duel countdown screen',
+      )
+      await waitForChat('Both players confirmed!', 6000)
+      const countdownTitle = windowTitle(bot.currentWindow)
+      if (!/Starting in [1-5]s/.test(countdownTitle)) {
+        throw new Error(`Unexpected duel countdown title: ${countdownTitle}`)
+      }
+      await waitForChat('Teleporting both players to Duels', 12000)
+      await waitUntil(() => bot.currentWindow == null, 6000, 'the duel countdown screen to close')
+      await waitUntil(
+        () => target.bot.currentWindow == null,
+        6000,
+        'DuelBot countdown screen to close',
+      )
+      log('Duel invitation, two-click selection, waiting screen and shared countdown passed')
     } finally {
       try {
         target.bot.quit()

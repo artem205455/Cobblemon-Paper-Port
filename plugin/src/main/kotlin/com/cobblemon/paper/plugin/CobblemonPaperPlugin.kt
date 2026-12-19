@@ -13,6 +13,7 @@ import com.cobblemon.paper.plugin.config.MigrationSettings
 import com.cobblemon.paper.plugin.config.PluginConfig
 import com.cobblemon.paper.plugin.config.ReloadResult
 import com.cobblemon.paper.plugin.config.ResourcePackSettings
+import com.cobblemon.paper.plugin.duel.DuelGuiListener
 import com.cobblemon.paper.plugin.duel.DuelMessageListener
 import com.cobblemon.paper.plugin.duel.DuelService
 import com.cobblemon.paper.plugin.game.GameService
@@ -119,6 +120,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
         packHost = ResourcePackHost(this)
         server.pluginManager.registerEvents(PlayerConnectionListener(this), this)
         server.pluginManager.registerEvents(PokemonGuiListener(this), this)
+        server.pluginManager.registerEvents(DuelGuiListener(this), this)
         server.pluginManager.registerEvents(WildEntityListener(this), this)
         server.pluginManager.registerEvents(PokemonEggListener(this), this)
         server.pluginManager.registerEvents(WorldMechanicsListener(this), this)

@@ -23,6 +23,7 @@ require_entry "com/cobblemon/paper/velocity/CobblemonVelocityPlugin.class"
 require_entry "com/cobblemon/paper/velocity/DuelCoordinator.class"
 require_entry "com/cobblemon/paper/velocity/DuelsCommand.class"
 require_entry "com/cobblemon/paper/duel/protocol/DuelProtocol.class"
+require_entry "com/cobblemon/paper/duel/state/DuelBattleStarts.class"
 
 if ! unzip -p "$JAR" velocity-plugin.json | grep -q '"id": "cobblemonpaper-velocity"'; then
   echo "ERROR: velocity-plugin.json is missing the plugin id" >&2
