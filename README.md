@@ -230,25 +230,38 @@ features.
   data so the GUI is complete even when Showdown sends the first request
   before the switch lines.
 - **Duels and Velocity routing** — `/duel <player>` on Paper validates the
-  opponent, keeps both players out of battles and opens the existing
-  `PokemonGui` party/PC selection GUI in duel mode (the same inventory
-  layout, party/PC slots, search, details, heal/evolve and box navigation
-  remain available; clicking a non-fainted Pokémon chooses it). The selected
-  Pokémon is encoded with the canonical `PokemonJsonCodec` into a
-  `cobblemonpaper:duel` plugin message carrying the request id, both
-  UUIDs/names, slot type/index, summary and Pokémon payload; the target gets
-  a challenge message. The separate `velocity` Kotlin module
-  (`CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`) registers the channel,
-  stores the pending duel, redirects both players to the registered `Duels`
-  server with `createConnectionRequest`, waits for both
-  `ServerPostConnectEvent`s and then forwards a `START` message with the duel
-  data to Duels through the connected player; disconnects cancel pending
-  duels and notify the opponent. Its `/duels` proxy command connects a player
-  directly to `Duels`. On the Duels server the Paper plugin listens on the
-  same channel and starts the existing Showdown PvP battle
-  (`GameService.startPvpBattle`) with the selected Pokémon for the challenger
-  and the first usable party Pokémon for the opponent; the existing battle
-  GUI and battle system are reused. The proxy server name is `Duels`
+  opponent, keeps both players out of battles and checks both loaded sessions,
+  then sends an invitation. The challenged player gets an invitation screen
+  with Accept/Decline buttons (closing it declines); the requester waits for
+  the answer. After acceptance both players open the existing `PokemonGui`
+  party/PC selection GUI in duel mode (the same inventory layout, party/PC
+  slots, search and box navigation remain available): the first click
+  highlights a non-fainted Pokémon, the second click on the highlighted
+  Pokémon confirms the choice, and a confirmed choice is locked. While one
+  player has confirmed and the other is still choosing, the confirmed player
+  sees the shared waiting screen (own head in the bottom centre slot 49,
+  opponent head in the top slot 4; each head shows `Confirmed: <summary>` or
+  `Waiting for selection...`) and the opponent sees the confirmed summary in
+  chat. The pure `duel-protocol` state machine (`DuelStateMachine`,
+  `DuelPhase`, `DuelSession`) starts a shared 5-second countdown only after
+  both players confirmed; both waiting screens show the same
+  `Duel — Starting in Ns` timer. When it finishes, the final `REQUEST` with
+  both locked Pokémon (canonical `PokemonJsonCodec` JSON, slot type/index
+  and summaries for requester and target) is sent through
+  `cobblemonpaper:duel`; invitations, selections and countdowns cancel on
+  quit, decline, closing the selection without confirming or critical
+  errors. The separate `velocity` Kotlin module
+  (`CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`) validates both selections,
+  rejects duplicate requests/deliveries, redirects both players to the
+  registered `Duels` server with `createConnectionRequest`, waits for both
+  `ServerPostConnectEvent`s and forwards a `START` message with both
+  selections to Duels; disconnects cancel pending duels and notify the
+  opponent. Its `/duels` proxy command connects a player directly to
+  `Duels`. On the Duels server the Paper plugin listens on the same channel,
+  claims one start per request, waits for both players and data, and starts
+  the existing Showdown PvP battle (`GameService.startPvpBattle`) with
+  exactly the Pokémon selected by each player; the existing battle GUI and
+  battle system are reused. The proxy server name is `Duels`
   (`[servers] Duels = "..."` in `velocity.toml`).
 - **Real client verification** — CI starts `scripts/paper-smoke.py` (Paper
   1.21.11 build 133 + MySQL 8.4 + the Shadow JAR) and then runs
@@ -291,11 +304,16 @@ features.
      info icons, party row, target button `+2` re-rendering the move names,
      choosing a move for each active, `Choose a move for active Pokémon 2.`,
      Showdown accepting both choices and resolving the turn, then forfeit;
-  9. `/duel DuelBot` with a second mineflayer bot: the existing Pokémon
-     Storage GUI opens (not a duplicate menu), selecting a party Pokémon
-     closes it, the requester gets `Duel request sent for ...` and DuelBot
-     gets `challenged you to a duel with ...`; the actual Velocity redirect
-     is covered by `DuelCoordinatorTest` and the Velocity plugin JAR check;
+  9. `/duel DuelBot` with a second mineflayer bot: the requester gets
+     `Duel invitation sent to DuelBot`, DuelBot receives the invitation
+     screen (`Duel invitation from CobbleBot`) and challenge message, accepts
+     it, both bots open the existing `Pokémon Storage` selection GUI, each
+     clicks a party Pokémon twice (highlight, then confirm), the requester
+     first sees `Duel — Waiting` while DuelBot chooses, then both see the
+     shared `Duel — Starting in Ns` countdown, `Both players confirmed!`
+     and `Teleporting both players to Duels...` when it finishes; the
+     actual Velocity redirect is covered by `DuelCoordinatorTest` and the
+     Velocity plugin JAR check;
   10. **restart persistence**: the smoke script stops Paper, starts it again
      on the same world and MySQL database, checks that the pack host reused
      the fingerprinted ZIP, validates the generated pack ZIP (`testzip`,
@@ -325,8 +343,10 @@ features.
   level-appropriate moveset.
 - `/pokemon reload` — reload configuration (database settings require a
   restart).
-- `/duel <player>` — choose a Pokémon in the existing Party/PC GUI and send a
-  duel request; Velocity redirects both players to the `Duels` server.
+- `/duel <player>` — send a duel invitation; the challenged player accepts
+  or declines, both choose a Pokémon with two clicks in the existing
+  Party/PC GUI, wait for the shared countdown and then both are redirected
+  to the `Duels` server.
 - `/duels` — Velocity proxy command that connects the player directly to the
   `Duels` server.
 - `/battle` — open the battle GUI; `/battle move <slot> [target]`, `switch`,
@@ -362,10 +382,11 @@ features.
    selection GUI on the main server, sends `cobblemonpaper:duel` requests to
    Velocity, and consumes the forwarded `START` message on Duels to start
    the existing PvP battle).
-4. Players run `/duel <nickname>` on the main server, choose a Pokémon in
-   the existing storage GUI, and both players are redirected through
-   Velocity to `Duels`. `/duels` on Velocity connects a player directly to
-   the `Duels` server.
+4. Players run `/duel <nickname>` on the main server; the challenged player
+   accepts or declines, both choose a Pokémon in the existing storage GUI
+   (first click highlights, second click confirms), the shared countdown
+   runs, and both players are redirected through Velocity to `Duels`.
+   `/duels` on Velocity connects a player directly to the `Duels` server.
 
 ## Modules
 
@@ -374,11 +395,14 @@ features.
   Showdown service.
 - `storage-mysql` — MySQL schema migrations and MySQL/HikariCP repository.
 - `duel-protocol` — shared binary `cobblemonpaper:duel` wire protocol used by
-  both Paper and Velocity (request/start messages, selected Pokémon payload,
-  UUID/slot validation and size limits).
+  both Paper and Velocity (REQUEST/START messages with both selected Pokémon
+  payloads, UUID/slot validation and size limits) and the pure duel state
+  machine (`DuelStateMachine`: invitation, two-click selection, shared
+  countdown, cancellation and redirect, plus one-shot battle-start claims).
 - `plugin` — Paper plugin lifecycle, Showdown/data bootstrapping, commands,
-  `/duel` selection integration, duel message listener, session saving and
-  Shadow JAR packaging (`CobblemonPaper-0.1.0-SNAPSHOT.jar`).
+  `/duel` invitation/selection/waiting/countdown integration, duel message
+  listener, session saving and Shadow JAR packaging
+  (`CobblemonPaper-0.1.0-SNAPSHOT.jar`).
 - `velocity` — separate Kotlin Velocity plugin
   (`CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`): duel channel listener,
   pending duel router, redirects to the `Duels` server, duel data forwarding
@@ -461,8 +485,8 @@ the pinned Cobblemon data (including `ride_settings`, `seasonings` and
 scripts`), builds all modules with the Gradle Wrapper, runs engine tests
 (including real Showdown battles in GraalJS), MySQL Testcontainers tests,
 plugin tests, duel protocol tests and Velocity router tests, verifies that
-the mandatory suites actually executed (**125 tests**: engine 89,
-storage-mysql 12, plugin 14, duel-protocol 4, velocity 6), and verifies the
+the mandatory suites actually executed (**139 tests**: engine 89,
+storage-mysql 12, plugin 16, duel-protocol 14, velocity 8), and verifies the
 resulting Shadow JAR (relocations, original data resources and indexes,
 converted Pokémon/NPC geometry index, Showdown archive, no
 Fabric/Forge/NeoForge classes, no server-provided Paper/SLF4J classes) and
@@ -478,23 +502,24 @@ resource pack host (`resourcePack.host.enabled: true`, bind `127.0.0.1`, port
 converted Pokémon form/shiny/NPC/wallpaper models, visible Pokémon/mount/NPC/
 block displays, GUIs, PC search/drag/detail, doubles battle GUI, blocks,
 NPCs, real entity riding, cooking, capture, wild spawns, world JSON/binary
-NBT and MongoDB migration, and a second bot verifying `/duel` opens the
-existing storage GUI and sends the selected Pokémon request), then validates the generated pack ZIP (`testzip`,
+NBT and MongoDB migration, and a second bot verifying the `/duel`
+invitation, two-click selection, waiting screen and shared countdown), then validates the generated pack ZIP (`testzip`,
 duplicate names, required entries, item-definition/model/parent/texture
 references and its SHA-256), restarts Paper on the same world/MySQL and
 checks `RESTART_SMOKE_RESULT PASSED` (reused pack fingerprint, restored
 party, PC, nickname, Pokédex progress, healing and no load errors). CI does
 not upload artifacts or create releases.
 
-Latest green run (125 tests, Shadow JAR and Velocity plugin JAR, resource
+Latest green run (139 tests, Shadow JAR and Velocity plugin JAR, resource
 integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test, real client bot
-including `/duel`, and restart persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50533326970
-(job `155924561439`, commit
-`858b46180ce5988f6c71cfac641cb67377417c5f`, 5m 0s; Paper JAR SHA-256
-`234044476fb760486a834886b17a57b59df01c776aeb57c1503fd493bf44f148`;
+including the `/duel` invitation, two-click selection, waiting screen and
+shared countdown, and restart persistence):
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50540520529
+(job `155947106800`, commit
+`1fc2b44ab0c9ed3f1e72e12717efa6d0d53ea0a9`, 3m 30s; Paper JAR SHA-256
+`f8dcacf1e10b668199f728ea3645b553e06987c7ba3dd041f1112b8b6ee4d950`;
 Velocity JAR SHA-256
-`6a51b9a40cb6cc5c07bf488b20a65b178fc991a62b7b887f926cbe8e42b8c51f`;
+`ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
 generated pack `71743505` bytes, SHA-256
 `69c2a30e6cc64c8fa5d8bc6de181278be0de15cafe694e48d8dc3f1bbb81a99f`).
 
@@ -524,14 +549,17 @@ generated pack `71743505` bytes, SHA-256
   Minecraft client; the same applies to sounds (verified as sound packets,
   not heard) and to the exact screen-space rendering of the converted
   Pokémon/NPC/block models.
-- Duels: the Paper side, existing GUI flow, protocol payload and target
-  notification are verified in real Paper smoke; Velocity routing and data
-  forwarding are verified by unit tests and the Velocity JAR check, not by a
-  live Velocity proxy in CI. On a Duels server without the Paper plugin, the
-  server owner's plugin must listen to `cobblemonpaper:duel` START messages.
-  The Duels-server auto-start uses the chosen Pokémon for the challenger and
-  the opponent's first usable party Pokémon (the opponent does not select in
-  this flow).
+- Duels: the Paper side, invitation/accept/decline, two-click selection,
+  waiting/countdown screens, protocol payload with both selections and
+  target notifications are verified in real Paper smoke; the pure state
+  machine, protocol validation, both-selection coordinator routing and a
+  real Showdown PvP battle started with both decoded selections are covered
+  by unit/integration tests and the Velocity JAR check. A live Velocity
+  proxy is not started in CI. On a Duels server without the Paper plugin,
+  the server owner's plugin must listen to `cobblemonpaper:duel` START
+  messages. The Duels-server battle start uses exactly the Pokémon each
+  player confirmed (the legacy single-selection API still falls back to the
+  opponent's first usable party Pokémon).
 - Some gimmicks/statuses outside Showdown and some third-party/moded
   evolution contexts are not modelled. Legacy migration reads old
   JSON/SNBT/MongoDB exports and binary NBT (`.dat`/`.nbt`, gzip or raw) party
