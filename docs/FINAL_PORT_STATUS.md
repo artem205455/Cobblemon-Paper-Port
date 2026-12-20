@@ -56,27 +56,27 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50646263541
-  (job `156277466323`, коммит
-  `608c495958fa2936f51a29243843c1d78306f1bf`, 160 тестов, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50662127688
+  (job `156336078139`, коммит `0593c86`, 160 тестов, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
   test на JDK 25 с GraalJS 25.0.0, реальный клиентский бот включая
   стартовый покебол, меню яиц призыва, модели покеболов, оригинальные
-  скелетные rig-анимации, приглашение/два клика/экран ожидания/отсчёт
-  `/duel` и проверка перезапуска — success, 7m 56s).
+  скелетные rig-анимации с quirk-клипами, throttling дальних rig,
+  приглашение/два клика/экран ожидания/отсчёт `/duel` и проверка
+  перезапуска — success, 4m 19s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `88c0c51768074a3a5a211a32af67e84d21aa008b3bdc77487576792f192a5ead`;
+  `529016e07047fd6dbf7039c4350e359815ac2244b8ea3d5d65bf97335a8f1e8f`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
 - Итоговый Velocity JAR в CI:
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar` (SHA-256
   `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
   проверен `scripts/verify-velocity-jar.sh`).
-- Сгенерированный resource pack в CI: `212654123` байт, SHA-256
-  `a48665b69f96d3ad5d033ff5b2734acd573102946c0aa146dfc285be24138fae`
-  (`Resource pack integrity verified: files=352167 item_definitions=170069
-  models=169527`; проверены `testzip`, уникальность имён, обязательные записи
+- Сгенерированный resource pack в CI: `161718300` байт, SHA-256
+  `cf1cb1487f3dc60beac54984b4e3efc371fb0674f623fb560e8d75405fe6f6f4`
+  (`Resource pack integrity verified: files=235767 item_definitions=111869
+  models=111327`; проверены `testzip`, уникальность имён, обязательные записи
   и ссылки моделей/родителей/текстур).
 - Обязательные проверки CI: **160 тестов** (engine 101, storage-mysql 16,
   plugin 21, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
@@ -700,8 +700,8 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50646263541`, коммит
-      `608c495958fa2936f51a29243843c1d78306f1bf`).
+- [x] Модули компилируются в реальном CI (run `50662127688`, коммит
+      `0593c86`).
 - [x] Обязательные написанные тесты выполняются и проходят (160 тестов,
       engine 101 / storage-mysql 16 / plugin 21 / duel-protocol 14 /
       velocity 8), включая `StarterSelectorTest`, `ConfigTextTest`,

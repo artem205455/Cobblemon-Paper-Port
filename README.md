@@ -589,18 +589,18 @@ not upload artifacts or create releases.
 Latest green run (160 tests, Shadow JAR and Velocity plugin JAR, resource
 integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test on JDK 25 with
 GraalJS 25.0.0, real client bot including starter ball, spawn egg menu,
-Poké Ball models, original skeletal rig animation, `/duel` invitation,
-two-click selection, waiting screen and shared countdown, and restart
-persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50646263541
-(job `156277466323`, commit
-`608c495958fa2936f51a29243843c1d78306f1bf`, 7m 56s; Paper JAR SHA-256
-`88c0c51768074a3a5a211a32af67e84d21aa008b3bdc77487576792f192a5ead`;
+Poké Ball models, original skeletal rig animation with quirk playback and
+far-rig throttling, `/duel` invitation, two-click selection, waiting screen
+and shared countdown, and restart persistence):
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50662127688
+(job `156336078139`, commit `0593c86`, rerun success 4m 19s; Paper JAR
+SHA-256
+`529016e07047fd6dbf7039c4350e359815ac2244b8ea3d5d65bf97335a8f1e8f`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
-generated pack `212654123` bytes, SHA-256
-`a48665b69f96d3ad5d033ff5b2734acd573102946c0aa146dfc285be24138fae`,
-`files=352167 item_definitions=170069 models=169527`).
+generated pack `161718300` bytes, SHA-256
+`cf1cb1487f3dc60beac54984b4e3efc371fb0674f623fb560e8d75405fe6f6f4`,
+`files=235767 item_definitions=111869 models=111327`).
 
 ## Known remaining work
 

@@ -35,6 +35,7 @@ object GraalVmRuntimeLoader {
     const val VERSION = "25.0.0"
     const val DEFAULT_DIRECTORY = "graaljs"
     private const val MAVEN_CENTRAL = "https://repo1.maven.org/maven2"
+    private const val MAVEN_CENTRAL_FALLBACK = "https://repo.maven.apache.org/maven2"
     private const val RUNTIME_CLASS =
         "com.cobblemon.paper.engine.battles.showdown.runtime.GraalShowdownRuntime"
     private const val RUNTIME_PACKAGE_PREFIX =
@@ -197,53 +198,66 @@ object GraalVmRuntimeLoader {
     }
 
     private fun download(artifact: Artifact, target: File) {
-        val base = "$MAVEN_CENTRAL/${artifact.group.replace('.', '/')}/${artifact.artifact}/$VERSION"
-        val source = "$base/${artifact.artifact}-$VERSION.jar"
+        val path = "${artifact.group.replace('.', '/')}/${artifact.artifact}/$VERSION/${artifact.artifact}-$VERSION.jar"
+        val sources = listOf("$MAVEN_CENTRAL/$path", "$MAVEN_CENTRAL_FALLBACK/$path")
         val temporary = File(target.parentFile, "${target.name}.tmp")
         if (temporary.exists()) temporary.delete()
-        val expectedSha1 = fetchSha1("$source.sha1")
-        try {
-            val connection = openConnection(source)
-            try {
-                val code = connection.responseCode
-                if (code !in 200..299) {
-                    throw IOException("HTTP $code from $source")
-                }
-                connection.inputStream.use { input ->
-                    temporary.outputStream().use { output ->
-                        input.copyTo(output)
+        var lastFailure: IOException? = null
+        for (source in sources) {
+            val expectedSha1 = fetchSha1("$source.sha1")
+            for (attempt in 0 until 3) {
+                if (attempt > 0) Thread.sleep(500L * attempt)
+                try {
+                    if (temporary.exists()) temporary.delete()
+                    val connection = openConnection(source)
+                    try {
+                        val code = connection.responseCode
+                        if (code !in 200..299) {
+                            throw IOException("HTTP $code from $source")
+                        }
+                        connection.inputStream.use { input ->
+                            temporary.outputStream().use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                    } finally {
+                        connection.disconnect()
                     }
+                    verifyDownloadedJar(temporary, artifact, expectedSha1, source)
+                    try {
+                        Files.move(
+                            temporary.toPath(),
+                            target.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING,
+                            StandardCopyOption.ATOMIC_MOVE,
+                        )
+                    } catch (_: AtomicMoveNotSupportedException) {
+                        Files.move(
+                            temporary.toPath(),
+                            target.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING,
+                        )
+                    }
+                    return
+                } catch (e: IOException) {
+                    lastFailure = e
+                    temporary.delete()
+                    val rateLimited = e.message?.contains("HTTP 429") == true
+                    if (!rateLimited && attempt > 0) break
+                } catch (e: RuntimeException) {
+                    temporary.delete()
+                    throw e
                 }
-            } finally {
-                connection.disconnect()
             }
-            verifyDownloadedJar(temporary, artifact, expectedSha1, source)
-            try {
-                Files.move(
-                    temporary.toPath(),
-                    target.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE,
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(
-                    temporary.toPath(),
-                    target.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                )
-            }
-        } catch (e: IOException) {
-            temporary.delete()
-            throw IllegalStateException(
-                "Could not download GraalJS ${artifact.artifact}-$VERSION from $source. " +
-                    "Check the server's internet access or put the JAR into " +
-                    "${target.parentFile.absolutePath} manually.",
-                e,
-            )
-        } catch (e: RuntimeException) {
-            temporary.delete()
-            throw e
         }
+        val source = sources.first()
+        temporary.delete()
+        throw IllegalStateException(
+            "Could not download GraalJS ${artifact.artifact}-$VERSION from $source. " +
+                "Check the server's internet access or put the JAR into " +
+                "${target.parentFile.absolutePath} manually.",
+            lastFailure,
+        )
     }
 
     private fun verifyDownloadedJar(

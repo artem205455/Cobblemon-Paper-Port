@@ -8,10 +8,10 @@ MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50646263541
-- Коммит проверки: `608c495958fa2936f51a29243843c1d78306f1bf`
-- Job: `Build, test and verify JAR` (`156277466323`)
-- Результат: **success** за 7m 56s (сборка/тесты, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50662127688
+- Коммит проверки: `0593c86`
+- Job: `Build, test and verify JAR` (`156336078139`)
+- Результат: **success** за 4m 19s (rerun после временного HTTP 429 Maven Central; сборка/тесты, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
   Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0 и проверкой
   перезапуска)
@@ -219,12 +219,12 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `156277466323` — 7m 56s).
+Результат smoke test: **PASSED** (job `156336078139` — 4m 19s).
 Артефакты при этом не загружались и не публиковались. Размер и SHA-256
-сгенерированного пака: `212654123` байт,
-`a48665b69f96d3ad5d033ff5b2734acd573102946c0aa146dfc285be24138fae`;
-`Resource pack integrity verified: files=352167 item_definitions=170069
-models=169527`.
+сгенерированного пака: `161718300` байт,
+`cf1cb1487f3dc60beac54984b4e3efc371fb0674f623fb560e8d75405fe6f6f4`;
+`Resource pack integrity verified: files=235767 item_definitions=111869
+models=111327`.
 
 ## Результаты тестов
 
@@ -335,7 +335,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=88c0c51768074a3a5a211a32af67e84d21aa008b3bdc77487576792f192a5ead`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=529016e07047fd6dbf7039c4350e359815ac2244b8ea3d5d65bf97335a8f1e8f`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`
