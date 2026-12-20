@@ -49,15 +49,15 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50610952390
-  (job `156166953611`, коммит
-  `1a6c4fe3b933bcf26bc6f416b57710e69979233b`, 139 тестов, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50612979748
+  (job `156173292782`, коммит
+  `bdca6faeea84aa8760413ae37033d5488e56688c`, 139 тестов, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
   test, реальный клиентский бот включая приглашение/два клика/экран
-  ожидания/отсчёт `/duel` и проверка перезапуска — success, 4m 42s).
+  ожидания/отсчёт `/duel` и проверка перезапуска — success, 4m 53s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `7280b78b0163b44a579fdd5cb8d1a64e78b74cb39650b231e603cd771e7a3194`;
+  `8c27886a6073647b5f29604ad15715da9e9307355fef6fdda14165842b842f9e`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
 - Итоговый Velocity JAR в CI:
@@ -685,16 +685,16 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50610952390`, коммит
-      `1a6c4fe3b933bcf26bc6f416b57710e69979233b`).
+- [x] Модули компилируются в реальном CI (run `50612979748`, коммит
+      `bdca6faeea84aa8760413ae37033d5488e56688c`).
 - [x] Обязательные написанные тесты выполняются и проходят (139 тестов,
       engine 89 / storage-mysql 12 / plugin 16 / duel-protocol 14 /
       velocity 8).
-- [x] CI успешно завершён (run `50610952390`, job `156166953611`, 4m 42s).
+- [x] CI успешно завершён (run `50612979748`, job `156173292782`, 4m 53s).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`7280b78b0163b44a579fdd5cb8d1a64e78b74cb39650b231e603cd771e7a3194`)
+      (`8c27886a6073647b5f29604ad15715da9e9307355fef6fdda14165842b842f9e`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
       `scripts/verify-velocity-jar.sh`. 
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.

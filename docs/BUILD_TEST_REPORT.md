@@ -8,10 +8,10 @@ MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50610952390
-- Коммит проверки: `1a6c4fe3b933bcf26bc6f416b57710e69979233b`
-- Job: `Build, test and verify JAR` (`156166953611`)
-- Результат: **success** за 4m 42s (сборка/тесты, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50612979748
+- Коммит проверки: `bdca6faeea84aa8760413ae37033d5488e56688c`
+- Job: `Build, test and verify JAR` (`156173292782`)
+- Результат: **success** за 4m 53s (сборка/тесты, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
   Paper 1.21.11 runtime smoke test с реальным клиентским ботом и проверкой
   перезапуска)
@@ -219,7 +219,7 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `156166953611` — 4m 42s).
+Результат smoke test: **PASSED** (job `156173292782` — 4m 53s).
 Артефакты при этом не загружались и не публиковались. Размер и SHA-256
 сгенерированного пака: `71743505` байт,
 `69c2a30e6cc64c8fa5d8bc6de181278be0de15cafe694e48d8dc3f1bbb81a99f`;
@@ -325,7 +325,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=7280b78b0163b44a579fdd5cb8d1a64e78b74cb39650b231e603cd771e7a3194`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=8c27886a6073647b5f29604ad15715da9e9307355fef6fdda14165842b842f9e`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`

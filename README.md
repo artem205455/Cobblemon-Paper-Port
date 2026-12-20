@@ -520,10 +520,10 @@ Latest green run (139 tests, Shadow JAR and Velocity plugin JAR, resource
 integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test, real client bot
 including the `/duel` invitation, two-click selection, waiting screen and
 shared countdown, and restart persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50610952390
-(job `156166953611`, commit
-`1a6c4fe3b933bcf26bc6f416b57710e69979233b`, 4m 42s; Paper JAR SHA-256
-`7280b78b0163b44a579fdd5cb8d1a64e78b74cb39650b231e603cd771e7a3194`;
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50612979748
+(job `156173292782`, commit
+`bdca6faeea84aa8760413ae37033d5488e56688c`, 4m 53s; Paper JAR SHA-256
+`8c27886a6073647b5f29604ad15715da9e9307355fef6fdda14165842b842f9e`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
 generated pack `71743505` bytes, SHA-256
