@@ -187,7 +187,7 @@ object BedrockAnimation {
 
     private fun parseValueArray(array: JsonArray, defaultValue: Double): List<ChannelValue> =
         List(3) { index ->
-            val element = array.getOrNull(index)
+            val element = if (index < array.size()) array.get(index) else null
             when {
                 element == null || element.isJsonNull ->
                     ChannelValue.Constant(defaultValue)
