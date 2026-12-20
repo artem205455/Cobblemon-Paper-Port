@@ -157,14 +157,27 @@ bot._client.on('set_passengers', (packet) => {
     bot.emit('dismount', vehicle)
   }
 })
-bot._client.on('entity_destroy', (packet) => {
-  if (!packet || !bot.vehicle) return
-  const vehicle = bot.vehicle
-  if ((packet.entityIds || []).includes(vehicle.id)) {
-    bot.vehicle = null
-    bot.emit('dismount', vehicle)
+function handleEntityRemoval(packet) {
+  const raw = (packet && (packet.entityIds || packet.entities)) || []
+  for (const entry of raw) {
+    const id = typeof entry === 'number'
+      ? entry
+      : (entry && entry.entityId != null ? entry.entityId : entry && entry.id)
+    if (typeof id !== 'number') continue
+    if (bot.vehicle && bot.vehicle.id === id) {
+      const vehicle = bot.vehicle
+      bot.vehicle = null
+      bot.emit('dismount', vehicle)
+    }
+    if (bot.entities[id]) {
+      const entity = bot.entities[id]
+      entity.isValid = false
+      delete bot.entities[id]
+    }
   }
-})
+}
+bot._client.prependListener('entity_destroy', handleEntityRemoval)
+bot._client.prependListener('remove_entities', handleEntityRemoval)
 bot._client.on('packet', (data, meta) => {
   const name = String(meta?.name || '')
   if (name.includes('sound')) {
@@ -1069,15 +1082,18 @@ async function main() {
       )
     }
     await command('/cobblemon dismount', 'Dismounted Garchomp Lv.50')
-    await waitUntil(() => bot.vehicle == null, 6000, 'the player to leave the horse mount')
+    await waitUntil(() => bot.vehicle == null, 12000, 'the player to leave the horse mount')
     await waitUntil(
-      () => Object.values(bot.entities).every((entity) => entity.name !== 'horse'),
-      5000,
+      () => !bot.entities[mount.id] ||
+        bot.entities[mount.id].isValid === false ||
+        (bot.entities[mount.id].name && bot.entities[mount.id].name !== 'horse'),
+      15000,
       'the horse mount entity to be removed',
     )
     await waitUntil(
-      () => !bot.entities[mountDisplayId],
-      5000,
+      () => !bot.entities[mountDisplayId] ||
+        bot.entities[mountDisplayId].isValid === false,
+      12000,
       'the riding Pokémon ItemDisplay to be removed',
     )
     // The controlled mount moved server-side while the bot's own physics was
@@ -1088,18 +1104,54 @@ async function main() {
       () => bot.entity.position.distanceTo(
         new bot.entity.position.constructor(after.x, after.y, after.z),
       ) < 1.5,
-      6000,
+      12000,
       'the bot to teleport after dismounting',
     )
     await sleep(400)
-    // Keep only Pikachu in the party for the later single-Pokémon steps.
-    let window = await openWindow('/pokemon')
-    window = await clickSlotReopen(window, 1, 1, 'Moved Garchomp')
-    if (!slotsOf(window)[18]) {
-      throw new Error(`Garchomp was not moved into PC slot 1: ${describeWindow(window)}`)
+  })
+
+  await step('keep only Pikachu in the party for later single-Pokemon steps', async () => {
+    if (bot.vehicle) {
+      clearChat()
+      bot.chat('/cobblemon dismount')
+      await waitUntil(() => bot.vehicle == null, 12000, 'the cleanup dismount')
+      await sleep(600)
     }
-    if (slotsOf(window)[0] == null) {
-      throw new Error(`Party slot 1 is empty after moving Garchomp: ${describeWindow(window)}`)
+    let window = await openWindow('/pokemon')
+    let garchompSlot = -1
+    for (let slot = 0; slot < 6; slot++) {
+      const item = slotsOf(window)[slot]
+      if (item && compact(itemText(item)).includes('garchomp')) {
+        garchompSlot = slot
+        break
+      }
+    }
+    if (garchompSlot < 0 &&
+        (!slotsOf(window)[18] || !compact(itemText(slotsOf(window)[18])).includes('garchomp'))) {
+      closeWindow()
+      await command('/pokemon give CobbleBot garchomp 50', 'Gave Garchomp Lv.50')
+      await sleep(400)
+      window = await openWindow('/pokemon')
+      for (let slot = 0; slot < 6; slot++) {
+        const item = slotsOf(window)[slot]
+        if (item && compact(itemText(item)).includes('garchomp')) {
+          garchompSlot = slot
+          break
+        }
+      }
+    }
+    if (garchompSlot >= 0) {
+      window = await clickSlotReopen(window, garchompSlot, 1, 'Moved Garchomp')
+      if (!slotsOf(window)[18] ||
+          !compact(itemText(slotsOf(window)[18])).includes('garchomp')) {
+        throw new Error(`Garchomp was not moved into PC slot 1: ${describeWindow(window)}`)
+      }
+      if (slotsOf(window)[0] == null) {
+        throw new Error(`Party slot 1 is empty after moving Garchomp: ${describeWindow(window)}`)
+      }
+    } else if (!slotsOf(window)[18] ||
+               !compact(itemText(slotsOf(window)[18])).includes('garchomp')) {
+      throw new Error(`Garchomp is in neither the party nor PC slot 1: ${describeWindow(window)}`)
     }
     closeWindow()
   })

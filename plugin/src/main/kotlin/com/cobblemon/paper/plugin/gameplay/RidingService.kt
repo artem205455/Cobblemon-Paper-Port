@@ -183,6 +183,25 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
                 plugin.logger.log(Level.WARNING, "Could not remove the riding mount", e)
             }
         }
+        // Remove any other mount still tagged for this player (for example a
+        // mount left behind by a style switch) so dismounting never leaves a
+        // controlled horse/boat/ghast behind.
+        val world = player?.world ?: mount?.world
+        if (world != null) {
+            for (entity in world.entities.toList()) {
+                if (entity === mount || entity === player) continue
+                if (entity !is Horse && entity !is OakBoat && entity !is HappyGhast) continue
+                val owner = entity.persistentDataContainer.get(
+                    key(RIDE_MOUNT_KEY), PersistentDataType.STRING,
+                ) ?: continue
+                if (owner != playerId.toString()) continue
+                try {
+                    entity.remove()
+                } catch (e: RuntimeException) {
+                    plugin.logger.log(Level.WARNING, "Could not remove a leftover riding mount", e)
+                }
+            }
+        }
         if (player != null && !styleChange) {
             player.sendMessage(Component.text(
                 "Dismounted ${ride.pokemon.describe()}.", NamedTextColor.GRAY,
