@@ -49,15 +49,20 @@ workflow builds a Shadow JAR for verification and does not upload or publish it.
 | Gradle Wrapper (`gradle-wrapper.jar`, `gradlew`, `gradlew.bat`) | 8.14.3 | Apache-2.0 | Build tooling; wrapper files are committed |
 | Kotlin Gradle Plugin / Kotlin stdlib | 2.2.20 | Apache-2.0 | Build tooling / runtime |
 | Shadow Gradle Plugin (`com.gradleup.shadow`) | 9.2.2 | Apache-2.0 | Build tooling; produces the Shadow JAR |
-| GraalVM Polyglot API (`org.graalvm.polyglot:polyglot`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | `compileOnly`; downloaded at runtime by Paper `plugin.yml` `libraries` |
-| GraalJS language (`org.graalvm.js:js-language`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | Showdown JS runtime; Paper library, not bundled in Shadow JAR |
-| Truffle API/runtime (`org.graalvm.truffle:truffle-api`, `truffle-runtime`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | Showdown JS runtime; Paper libraries, not bundled |
-| Graal SDK (`org.graalvm.sdk:collections`, `nativeimage`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | GraalJS runtime dependencies; Paper libraries, not bundled |
-| Graal regex (`org.graalvm.regex:regex`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | Showdown JS runtime; Paper library, not bundled |
-| Graal shadowed ICU4J (`org.graalvm.shadowed:icu4j`) | 23.1.2 | UPL-1.0 / Unicode-3.0 (ICU4J) | Showdown JS runtime; Paper library, not bundled |
+| GraalVM Polyglot API (`org.graalvm.polyglot:polyglot`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | `compileOnly`; downloaded at runtime by the plugin loader into `plugins/Cobblemon/graaljs` |
+| GraalJS language (`org.graalvm.js:js-language`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | Showdown JS runtime; loaded by the plugin from `plugins/Cobblemon/graaljs`, not bundled in Shadow JAR |
+| Truffle API/runtime/compiler (`org.graalvm.truffle:truffle-api`, `truffle-runtime`, `truffle-compiler`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | Showdown JS runtime; loaded by the plugin from `plugins/Cobblemon/graaljs`, not bundled |
+| Graal SDK (`org.graalvm.sdk:collections`, `nativeimage`, `word`, `jniutils`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | GraalJS runtime dependencies; loaded by the plugin from `plugins/Cobblemon/graaljs`, not bundled |
+| Graal regex (`org.graalvm.regex:regex`) | 23.1.2 | UPL-1.0 (GraalVM Community Edition) | Showdown JS runtime; loaded by the plugin from `plugins/Cobblemon/graaljs`, not bundled |
+| Graal shadowed ICU4J (`org.graalvm.shadowed:icu4j`) | 23.1.2 | UPL-1.0 / Unicode-3.0 (ICU4J) | Showdown JS runtime; loaded by the plugin from `plugins/Cobblemon/graaljs`, not bundled |
 | Paper 1.21.11 server JAR (runtime smoke test) | `1.21.11-133` | PaperMC / Mojang EULA | Downloaded only by `scripts/paper-smoke.py` in CI into `/tmp` for the runtime smoke test; not committed, uploaded or redistributed |
 
 ## Showdown runtime bundle
+
+The Showdown bundle is MIT licensed; the GraalJS JARs are not committed and
+are downloaded by the plugin loader on first start into
+`plugins/Cobblemon/graaljs` (or resolved from the Gradle test classpath in
+unit tests).
 
 - `data/cobblemon/showdown.zip` is fetched during CI from the Cobblemon
   upstream repository at commit `5aba9a9c58f657037e336151589ef5fed2e11421`.

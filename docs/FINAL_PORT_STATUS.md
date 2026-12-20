@@ -49,15 +49,15 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50540520529
-  (job `155947106800`, коммит
-  `1fc2b44ab0c9ed3f1e72e12717efa6d0d53ea0a9`, 139 тестов, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50610952390
+  (job `156166953611`, коммит
+  `1a6c4fe3b933bcf26bc6f416b57710e69979233b`, 139 тестов, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
   test, реальный клиентский бот включая приглашение/два клика/экран
-  ожидания/отсчёт `/duel` и проверка перезапуска — success, 3m 30s).
+  ожидания/отсчёт `/duel` и проверка перезапуска — success, 4m 42s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `f8dcacf1e10b668199f728ea3645b553e06987c7ba3dd041f1112b8b6ee4d950`;
+  `7280b78b0163b44a579fdd5cb8d1a64e78b74cb39650b231e603cd771e7a3194`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
 - Итоговый Velocity JAR в CI:
@@ -99,8 +99,10 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Paper API `1.21.11-R0.1-SNAPSHOT`; Gson `2.13.2`, HikariCP `6.3.3`,
   MySQL Connector/J `9.2.0`, Testcontainers `1.21.4`, JUnit `5.11.4`.
 - GraalVM Polyglot/JS/Truffle/Regex/ICU4J `23.1.2`: `compileOnly` в
-  `engine`/`plugin`, runtime поставляется Paper через `libraries` в
-  `plugin.yml` и тестовым runtime в `engine`/`plugin`.
+  `engine`/`plugin`; плагин сам загружает рантайм из `plugins/Cobblemon/graaljs`
+  (при отсутствии JAR скачивает закреплённый набор с Maven Central), без
+  `libraries` в `plugin.yml`; в CI/тестах используется classpath, поэтому
+  `libraries` не требуется.
 - Клиентский бот: `scripts/package.json` — `mineflayer` `4.39.1`,
   `minecraft-protocol` `1.68.0`, Node.js `>= 22`; `scripts/node_modules`
   и `scripts/package-lock.json` не коммитятся.
@@ -119,7 +121,8 @@ PC GUI, а не полным фоном; часть условий спавна/
   сам resource pack сырая bedrock-геометрия не попадает. Данные и ассеты
   не коммитятся в репозиторий.
 - Shadow JAR: Gson/Hikari/MySQL relocated; SLF4J исключён; GraalJS не
-  бандлится; проверяются ресурсы, новые индексы и отсутствие
+  бандлится (плагин загружает `plugins/Cobblemon/graaljs` через
+  `GraalVmRuntimeLoader`); проверяются ресурсы, новые индексы и отсутствие
   Fabric/Forge/NeoForge, Paper/Bukkit, Brigadier; `verify-integrity.py`
   проверяет `testzip`, дубликаты, точный набор port-assets по индексам,
   обязательные файлы и пороги, печатает SHA-256 JAR и `PORT_ASSETS_SHA256`.
@@ -682,16 +685,16 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50540520529`, коммит
-      `1fc2b44ab0c9ed3f1e72e12717efa6d0d53ea0a9`).
+- [x] Модули компилируются в реальном CI (run `50610952390`, коммит
+      `1a6c4fe3b933bcf26bc6f416b57710e69979233b`).
 - [x] Обязательные написанные тесты выполняются и проходят (139 тестов,
       engine 89 / storage-mysql 12 / plugin 16 / duel-protocol 14 /
       velocity 8).
-- [x] CI успешно завершён (run `50540520529`, job `155947106800`, 3m 30s).
+- [x] CI успешно завершён (run `50610952390`, job `156166953611`, 4m 42s).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`f8dcacf1e10b668199f728ea3645b553e06987c7ba3dd041f1112b8b6ee4d950`)
+      (`7280b78b0163b44a579fdd5cb8d1a64e78b74cb39650b231e603cd771e7a3194`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
       `scripts/verify-velocity-jar.sh`. 
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.

@@ -443,8 +443,14 @@ features.
   Data is not committed to this repository. CI fetches it from
   `https://gitlab.com/cable-mc/cobblemon.git` at pinned commit
   `5aba9a9c58f657037e336151589ef5fed2e11421`.
-- At runtime Paper downloads the GraalJS libraries declared in `plugin.yml`
-  (`polyglot`, `js-language`, `truffle-runtime`, `regex`, `shadowed:icu4j`).
+- At runtime the plugin loads GraalJS 23.1.2 from `plugins/Cobblemon/graaljs`
+  (the same folder as `plugins/Cobblemon/config.yml`). When those JARs are
+  missing it downloads the pinned set (`polyglot`, `js-language`,
+  `truffle-runtime`, `truffle-api`, `truffle-compiler`, `regex`,
+  `shadowed:icu4j`, `sdk:collections`, `sdk:nativeimage`, `sdk:word`,
+  `sdk:jniutils`) from Maven Central into that folder and loads them through
+  an isolated classloader; `plugin.yml` `libraries` is not used and the
+  GraalVM classes are not bundled in the Shadow JAR.
 
 ## Local verification
 
@@ -514,10 +520,10 @@ Latest green run (139 tests, Shadow JAR and Velocity plugin JAR, resource
 integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test, real client bot
 including the `/duel` invitation, two-click selection, waiting screen and
 shared countdown, and restart persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50540520529
-(job `155947106800`, commit
-`1fc2b44ab0c9ed3f1e72e12717efa6d0d53ea0a9`, 3m 30s; Paper JAR SHA-256
-`f8dcacf1e10b668199f728ea3645b553e06987c7ba3dd041f1112b8b6ee4d950`;
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50610952390
+(job `156166953611`, commit
+`1a6c4fe3b933bcf26bc6f416b57710e69979233b`, 4m 42s; Paper JAR SHA-256
+`7280b78b0163b44a579fdd5cb8d1a64e78b74cb39650b231e603cd771e7a3194`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
 generated pack `71743505` bytes, SHA-256

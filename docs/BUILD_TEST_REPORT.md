@@ -8,10 +8,10 @@ MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50540520529
-- Коммит проверки: `1fc2b44ab0c9ed3f1e72e12717efa6d0d53ea0a9`
-- Job: `Build, test and verify JAR` (`155947106800`)
-- Результат: **success** за 3m 30s (сборка/тесты, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50610952390
+- Коммит проверки: `1a6c4fe3b933bcf26bc6f416b57710e69979233b`
+- Job: `Build, test and verify JAR` (`156166953611`)
+- Результат: **success** за 4m 42s (сборка/тесты, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
   Paper 1.21.11 runtime smoke test с реальным клиентским ботом и проверкой
   перезапуска)
@@ -219,7 +219,7 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `155947106800` — 3m 30s).
+Результат smoke test: **PASSED** (job `156166953611` — 4m 42s).
 Артефакты при этом не загружались и не публиковались. Размер и SHA-256
 сгенерированного пака: `71743505` байт,
 `69c2a30e6cc64c8fa5d8bc6de181278be0de15cafe694e48d8dc3f1bbb81a99f`;
@@ -325,7 +325,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=f8dcacf1e10b668199f728ea3645b553e06987c7ba3dd041f1112b8b6ee4d950`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=7280b78b0163b44a579fdd5cb8d1a64e78b74cb39650b231e603cd771e7a3194`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`
@@ -343,8 +343,10 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   драйвера;
 - в JAR отсутствуют Fabric/Forge/NeoForge, Bukkit/Paper API, Brigadier,
   SpongePowered и SLF4J;
-- GraalJS не бандлится в JAR (Paper скачивает `libraries` из
-  `plugin.yml`);
+- GraalJS не бандлится в JAR: плагин загружает `plugins/Cobblemon/graaljs`
+  через `GraalVmRuntimeLoader` (скачивает закреплённые JAR с Maven Central
+  при отсутствии; в тестах использует classpath), `plugin.yml` `libraries`
+  не используется;
 - артефакты не загружались и не публиковались.
 
 ## Найденные и исправленные ошибки
