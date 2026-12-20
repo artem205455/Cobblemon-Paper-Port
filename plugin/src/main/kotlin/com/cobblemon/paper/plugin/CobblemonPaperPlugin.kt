@@ -376,9 +376,11 @@ class CobblemonPaperPlugin : JavaPlugin() {
                             repo as PokemonStoreRepository
                         } else {
                             val cause = unwrap(error ?: RuntimeException("MySQL is unavailable"))
+                            val message = cause.message ?: cause.javaClass.simpleName
+                            val rootMessage = rootCauseMessage(cause)
+                            val detail = if (rootMessage != message) "$message ($rootMessage)" else message
                             logger.warning(
-                                "MySQL is unavailable (${cause.message ?: cause.javaClass.simpleName}); " +
-                                    "using local file storage at $directory. " +
+                                "MySQL is unavailable: $detail; using local file storage at $directory. " +
                                     "Set storage.type: file to skip the MySQL check on startup."
                             )
                             null
@@ -394,6 +396,16 @@ class CobblemonPaperPlugin : JavaPlugin() {
                         }
                     }
         }
+    }
+
+    private fun rootCauseMessage(error: Throwable): String {
+        var current = error
+        var guard = 0
+        while (current.cause != null && current.cause !== current && guard < 32) {
+            current = current.cause!!
+            guard++
+        }
+        return current.message ?: current.javaClass.simpleName
     }
 
     private fun storageDescription(repo: PokemonStoreRepository): String = when (repo) {

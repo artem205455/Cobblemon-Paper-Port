@@ -12,6 +12,8 @@
 # Database settings can be overridden with environment variables:
 # COBBLEMON_DB_HOST, COBBLEMON_DB_PORT, COBBLEMON_DB_NAME,
 # COBBLEMON_DB_USER and COBBLEMON_DB_PASSWORD.
+# database.host accepts a host name with letters and digits (for example
+# "mysql123.hosting.example.com"), an IP address, or "host:port".
 # The password is never written to the log.
 database:
   host: "127.0.0.1"

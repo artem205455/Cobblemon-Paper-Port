@@ -98,13 +98,18 @@ data class PluginConfig(
                 throw ConfigException("storage.directory must stay inside plugins/Cobblemon")
             }
 
-            val host = env("COBBLEMON_DB_HOST")
+            val rawHost = env("COBBLEMON_DB_HOST")
                 ?: config.getString("database.host")?.trim()?.takeIf { it.isNotEmpty() }
                 ?: "127.0.0.1"
-            val port = env("COBBLEMON_DB_PORT")?.let { value ->
+            val configuredPort = env("COBBLEMON_DB_PORT")?.let { value ->
                 value.toIntOrNull()
                     ?: throw ConfigException("COBBLEMON_DB_PORT must be a number, got '$value'")
             } ?: config.getInt("database.port", 3306)
+            val (host, port) = try {
+                MysqlConfig.splitHostAndPort(rawHost, configuredPort)
+            } catch (e: IllegalArgumentException) {
+                throw ConfigException(e.message ?: "Invalid database host configuration")
+            }
             val name = env("COBBLEMON_DB_NAME")
                 ?: config.getString("database.name")?.trim()?.takeIf { it.isNotEmpty() }
                 ?: "cobblemon"

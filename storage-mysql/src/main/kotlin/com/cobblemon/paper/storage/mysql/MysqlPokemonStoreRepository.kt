@@ -653,21 +653,21 @@ class MysqlPokemonStoreRepository private constructor(
             "SELECT pokemon_uuid FROM store_slots WHERE store_uuid = ? AND pokemon_uuid IS NOT NULL"
 
         private const val UPSERT_PLAYER_SQL =
-            "INSERT INTO players (uuid, name) VALUES (?, ?) AS new " +
+            "INSERT INTO players (uuid, name) VALUES (?, ?) " +
                 "ON DUPLICATE KEY UPDATE " +
-                "name = COALESCE(new.name, players.name), " +
+                "name = COALESCE(VALUES(name), name), " +
                 "updated_at = CURRENT_TIMESTAMP"
 
         private const val UPSERT_POKEMON_SQL =
             "INSERT INTO pokemon (uuid, species, form, level, payload, payload_version, revision, updated_at) " +
-                "VALUES (?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP) AS new " +
+                "VALUES (?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP) " +
                 "ON DUPLICATE KEY UPDATE " +
-                "species = new.species, " +
-                "form = new.form, " +
-                "level = new.level, " +
-                "payload = new.payload, " +
-                "payload_version = new.payload_version, " +
-                "revision = pokemon.revision + 1, " +
+                "species = VALUES(species), " +
+                "form = VALUES(form), " +
+                "level = VALUES(level), " +
+                "payload = VALUES(payload), " +
+                "payload_version = VALUES(payload_version), " +
+                "revision = revision + 1, " +
                 "updated_at = CURRENT_TIMESTAMP"
 
         private const val DELETE_STORE_SLOTS_SQL =
@@ -752,9 +752,7 @@ class MysqlPokemonStoreRepository private constructor(
             val hikari = HikariConfig().apply {
                 poolName = "CobblemonPaper-MySQL"
                 driverClassName = "com.mysql.cj.jdbc.Driver"
-                jdbcUrl = "jdbc:mysql://${config.host}:${config.port}/${config.database}" +
-                    "?useUnicode=true&characterEncoding=utf8" +
-                    "&useSSL=false&allowPublicKeyRetrieval=true"
+                jdbcUrl = config.jdbcUrl()
                 username = config.username
                 password = config.password
                 maximumPoolSize = config.maximumPoolSize
