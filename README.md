@@ -209,6 +209,29 @@ features.
   reachable (`storage.type: auto`), so the plugin starts on hosts without a
   database; `storage.type: mysql` requires MySQL and `storage.type: file`
   skips the database connection entirely.
+- **Starter Poké Ball** — on the first completed join (when the player's
+  Party and PC are empty) the plugin chooses a random common implemented
+  species from the original species data (legendary, mythical, restricted,
+  Paradox, Ultra Beast and undiscovered/low-catch-rate species excluded),
+  gives one ordinary Poké Ball containing that Pokémon at Lv.5 and marks the
+  player's persistent data so a restart never gives a second starter.
+  Right-clicking the occupied ball opens it into Party or PC. Existing
+  players with stored Pokémon are marked without receiving a new starter.
+- **Spawn eggs and creative menu** — `/pokemon eggs` (alias
+  `/pokemon creative`) opens a paged creative-inventory style menu with a
+  spawn egg for every implemented species; clicking an egg puts it in the
+  inventory and right-clicking a block spawns that wild Pokémon at Lv.5.
+  Egg textures are deterministic minimalist 16x16 cube/egg sprites coloured
+  by the original species types (the original repository has no spawn egg
+  textures). `/pokemon give <player> <species> [level]` uses the separate
+  `cobblemon.command.give` permission, so it works for OP and through
+  LuckPerms without restricting it to OP-only players.
+- **Poké Balls** — all original Poké Ball items (including Ancient balls)
+  are packaged with their original Cobblemon item models/textures in the
+  generated pack; world capture consumes a real ball, rolls the original
+  capture formula and adds a successful catch to Party/PC with persistence.
+- **World animation** — visible Pokémon displays breathe with a small idle
+  bob and wild Pokémon turn towards the nearest player.
 - **Paper plugin** — async startup of Showdown/data/storage, Paper scheduling of
   Showdown battles (pending choices stay open for three seconds so players can
   use the battle GUI or `/battle move`, then auto-play), session load/save on
@@ -511,8 +534,8 @@ the pinned Cobblemon data (including `ride_settings`, `seasonings` and
 scripts`), builds all modules with the Gradle Wrapper, runs engine tests
 (including real Showdown battles in GraalJS), MySQL Testcontainers tests,
 plugin tests, duel protocol tests and Velocity router tests, verifies that
-the mandatory suites actually executed (**151 tests**: engine 93,
-storage-mysql 16, plugin 20, duel-protocol 14, velocity 8), and verifies the
+the mandatory suites actually executed (**155 tests**: engine 96,
+storage-mysql 16, plugin 21, duel-protocol 14, velocity 8), and verifies the
 resulting Shadow JAR (relocations, original data resources and indexes,
 converted Pokémon/NPC geometry index, Showdown archive, no
 Fabric/Forge/NeoForge classes, no server-provided Paper/SLF4J classes) and
@@ -536,18 +559,19 @@ checks `RESTART_SMOKE_RESULT PASSED` (reused pack fingerprint, restored
 party, PC, nickname, Pokédex progress, healing and no load errors). CI does
 not upload artifacts or create releases.
 
-Latest green run (151 tests, Shadow JAR and Velocity plugin JAR, resource
+Latest green run (155 tests, Shadow JAR and Velocity plugin JAR, resource
 integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test on JDK 25 with
-GraalJS 25.0.0, real client bot including the `/duel` invitation, two-click
-selection, waiting screen and shared countdown, and restart persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50630652543
-(job `156228436269`, commit
-`528d2ad9ed62a24089e2f1636126dcd66134747d`, 4m 29s; Paper JAR SHA-256
-`c2351afbda5abbab4b87a05b933b82c62be92453f10485a80cd5b89054b3ff23`;
+GraalJS 25.0.0, real client bot including starter ball, spawn egg menu,
+Poké Ball models, display animation, `/duel` invitation, two-click selection,
+waiting screen and shared countdown, and restart persistence):
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50637875772
+(job `156251111441`, commit
+`6a1467aa975c65f6f5d0e4368bb5fc673ac25763`, 5m 20s; Paper JAR SHA-256
+`db68c367aee47b66ee9e05e4e359c22004ecdcad0d62c3c5e6e5c8b70a178383`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
-generated pack `71743505` bytes, SHA-256
-`69c2a30e6cc64c8fa5d8bc6de181278be0de15cafe694e48d8dc3f1bbb81a99f`).
+generated pack `72623833` bytes, SHA-256
+`113a0f678974d8aa4932c86348ea70438648312f1e4d8e7c9a15f0e26bc9dafe`).
 
 ## Known remaining work
 

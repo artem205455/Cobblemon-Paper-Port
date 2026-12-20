@@ -30,7 +30,10 @@ class ResourcePackHost(private val plugin: CobblemonPaperPlugin) {
 
     fun start(): Boolean {
         val settings = plugin.resourcePackSettings.host
-        if (!settings.enabled) return false
+        // Old configs may still contain the previous default enabled: false.
+        // If no external pack URL is configured, start the built-in host
+        // anyway so players receive the original Pokémon models/textures.
+        if (!settings.enabled && plugin.resourcePackSettings.hasAnyUrl()) return false
         if (server != null) return true
         val output = plugin.dataFolder.toPath().resolve("resourcepack/cobblemon-paper-generated.zip")
         val fingerprintFile = output.resolveSibling("cobblemon-paper-generated.fingerprint")

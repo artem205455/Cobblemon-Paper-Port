@@ -24,7 +24,7 @@ Cobblemon в resource pack (геометрия покемонов, форм, shi
 конвертируется в Java-модели и отображается ItemDisplay) и встроенным
 HTTP-хостингом этого пака с переиспользованием по fingerprint.
 
-Всё это подтверждено зелёным CI (сборка, **151 тест**, Shadow JAR,
+Всё это подтверждено зелёным CI (сборка, **155 тестов**, Shadow JAR,
 проверка целостности ресурсов и SHA-256, smoke-запуск на реальном Paper
 1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, встроенный
 pack host и подключённым клиентским ботом, который прошёл загрузку пака,
@@ -49,16 +49,17 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50630652543
-  (job `156228436269`, коммит
-  `528d2ad9ed62a24089e2f1636126dcd66134747d`, 151 тест, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50637875772
+  (job `156251111441`, коммит
+  `6a1467aa975c65f6f5d0e4368bb5fc673ac25763`, 155 тестов, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
   test на JDK 25 с GraalJS 25.0.0, реальный клиентский бот включая
+  стартовый покебол, меню яиц призыва, модели покеболов, анимацию,
   приглашение/два клика/экран ожидания/отсчёт `/duel` и проверка
-  перезапуска — success, 4m 29s).
+  перезапуска — success, 5m 20s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `c2351afbda5abbab4b87a05b933b82c62be92453f10485a80cd5b89054b3ff23`;
+  `db68c367aee47b66ee9e05e4e359c22004ecdcad0d62c3c5e6e5c8b70a178383`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
 - Итоговый Velocity JAR в CI:
@@ -70,8 +71,8 @@ PC GUI, а не полным фоном; часть условий спавна/
   (`Resource pack integrity verified: files=19628 item_definitions=4252
   models=3710`; проверены `testzip`, уникальность имён, обязательные записи
   и ссылки моделей/родителей/текстур).
-- Обязательные проверки CI: **151 тест** (engine 93, storage-mysql 16,
-  plugin 20, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
+- Обязательные проверки CI: **155 тестов** (engine 96, storage-mysql 16,
+  plugin 21, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/
   NPC/NPC preset/mechanics/ride settings/seasonings/cooking recipe
   индексы, `showdown.zip`/`showdown.json`, оригинальные ассеты в JAR и
@@ -688,17 +689,18 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50630652543`, коммит
-      `528d2ad9ed62a24089e2f1636126dcd66134747d`).
-- [x] Обязательные написанные тесты выполняются и проходят (151 тест,
-      engine 93 / storage-mysql 16 / plugin 20 / duel-protocol 14 /
-      velocity 8), включая `ConfigTextTest` для повреждённого YAML.
-- [x] CI успешно завершён (run `50630652543`, job `156228436269`, 4m 29s,
+- [x] Модули компилируются в реальном CI (run `50637875772`, коммит
+      `6a1467aa975c65f6f5d0e4368bb5fc673ac25763`).
+- [x] Обязательные написанные тесты выполняются и проходят (155 тестов,
+      engine 96 / storage-mysql 16 / plugin 21 / duel-protocol 14 /
+      velocity 8), включая `StarterSelectorTest`, `ConfigTextTest` и
+      `GeneratedResourcePackTest` для яиц призыва.
+- [x] CI успешно завершён (run `50637875772`, job `156251111441`, 5m 20s,
       включая Paper runtime smoke на JDK 25).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`c2351afbda5abbab4b87a05b933b82c62be92453f10485a80cd5b89054b3ff23`)
+      (`db68c367aee47b66ee9e05e4e359c22004ecdcad0d62c3c5e6e5c8b70a178383`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
       `scripts/verify-velocity-jar.sh`. 
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
