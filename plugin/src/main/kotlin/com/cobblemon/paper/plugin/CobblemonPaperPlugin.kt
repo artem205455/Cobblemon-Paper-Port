@@ -81,6 +81,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
     @Volatile var visualTier: String = "auto"
         private set
     private var periodicSaveTask: BukkitTask? = null
+    private var displayAnimationTask: BukkitTask? = null
     private var speciesExecutor: ExecutorService? = null
 
     // Owned by this plugin so background threads never read Bukkit's
@@ -257,6 +258,8 @@ class CobblemonPaperPlugin : JavaPlugin() {
 
         periodicSaveTask?.cancel()
         periodicSaveTask = null
+        displayAnimationTask?.cancel()
+        displayAnimationTask = null
 
         try {
             ridingService?.shutdown()
@@ -463,6 +466,13 @@ class CobblemonPaperPlugin : JavaPlugin() {
         gameService = boot.game
         isEngineReady = true
         schedulePeriodicSave()
+        displayAnimationTask?.cancel()
+        displayAnimationTask = server.scheduler.runTaskTimer(
+            this,
+            Runnable { com.cobblemon.paper.plugin.game.PokemonDisplay.animate(this) },
+            2L,
+            2L,
+        )
         worldNpcService?.load()
         ridingService?.start()
         boot.game.startTasks()

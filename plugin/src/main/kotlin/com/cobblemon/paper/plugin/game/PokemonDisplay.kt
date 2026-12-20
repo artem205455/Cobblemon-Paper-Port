@@ -16,6 +16,8 @@ import org.bukkit.util.Transformation
 import org.joml.AxisAngle4f
 import org.joml.Vector3f
 import java.util.UUID
+import kotlin.math.atan2
+import kotlin.math.sin
 
 /**
  * Visual models rendered by vanilla clients from the converted original
@@ -29,6 +31,7 @@ object PokemonDisplay {
     private const val STAND_DISPLAY_KEY = "pokemon_display_entity"
     private const val NPC_DISPLAY_OWNER_KEY = "npc_display_owner"
     private const val NPC_STAND_DISPLAY_KEY = "npc_display_entity"
+    private const val DISPLAY_SCALE_KEY = "pokemon_display_scale"
 
     private fun ownerKey(plugin: CobblemonPaperPlugin): NamespacedKey =
         NamespacedKey(plugin, DISPLAY_OWNER_KEY)
@@ -41,6 +44,9 @@ object PokemonDisplay {
 
     private fun npcStandDisplayKey(plugin: CobblemonPaperPlugin): NamespacedKey =
         NamespacedKey(plugin, NPC_STAND_DISPLAY_KEY)
+
+    private fun scaleKey(plugin: CobblemonPaperPlugin): NamespacedKey =
+        NamespacedKey(plugin, DISPLAY_SCALE_KEY)
 
     private fun modelFor(pokemon: Pokemon): PokemonModels.Model? = PokemonModels.modelFor(
         speciesId = pokemon.species.id.path,
@@ -82,6 +88,7 @@ object PokemonDisplay {
             .toFloat()
             .coerceIn(0.02F, 4.0F)
         visual.transformation = transformation(scale)
+        visual.persistentDataContainer.set(scaleKey(plugin), PersistentDataType.DOUBLE, scale.toDouble())
     }
 
     /** Spawns a standalone visual model (e.g. for a riding mount) and returns its UUID. */
@@ -105,7 +112,48 @@ object PokemonDisplay {
             .toFloat()
             .coerceIn(0.02F, 4.0F)
         display.transformation = transformation(scale)
+        display.persistentDataContainer.set(scaleKey(plugin), PersistentDataType.DOUBLE, scale.toDouble())
         return display.uniqueId
+    }
+
+    /**
+     * Lightweight world animation: every visible Pokémon display breathes
+     * (small vertical bob) and wild Pokémon turn towards the nearest player.
+     * Called periodically on the server thread by the plugin.
+     */
+    fun animate(plugin: CobblemonPaperPlugin) {
+        val now = System.currentTimeMillis() / 50.0
+        val bob = (sin(now * 0.18) * 0.035).toFloat()
+        for (world in plugin.server.worlds) {
+            for (entity in world.entities) {
+                if (entity !is ItemDisplay) continue
+                if (!entity.isValid || !entity.scoreboardTags.contains(PokemonModels.DISPLAY_TAG)) continue
+                val scale = entity.persistentDataContainer.get(scaleKey(plugin), PersistentDataType.DOUBLE)
+                    ?.toFloat() ?: continue
+                val stand = owner(plugin, entity) ?: continue
+                if (!stand.isValid) continue
+                val wild = plugin.games?.readWildPokemon(stand)
+                if (wild != null) {
+                    val nearest = stand.world.getNearbyEntities(stand.location, 24.0, 16.0, 24.0)
+                        .filterIsInstance<org.bukkit.entity.Player>()
+                        .minByOrNull { it.location.distanceSquared(stand.location) }
+                    if (nearest != null) {
+                        val dx = nearest.location.x - stand.location.x
+                        val dz = nearest.location.z - stand.location.z
+                        if (dx * dx + dz * dz > 0.01) {
+                            val yaw = Math.toDegrees(atan2(dz, dx)).toFloat() - 90F
+                            entity.setRotation(yaw, 0F)
+                        }
+                    }
+                }
+                entity.transformation = Transformation(
+                    Vector3f(0f, bob, 0f),
+                    AxisAngle4f(0f, 0f, 1f, 0f),
+                    Vector3f(scale, scale, scale),
+                    AxisAngle4f(0f, 0f, 1f, 0f),
+                )
+            }
+        }
     }
 
     /** Keeps a riding mount's visual model at the mount position, respawning it if needed. */
