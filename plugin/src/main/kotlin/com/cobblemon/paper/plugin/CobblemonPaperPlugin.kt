@@ -2,6 +2,7 @@ package com.cobblemon.paper.plugin
 
 import com.cobblemon.paper.engine.data.PokemonJsonCodec
 import com.cobblemon.paper.engine.data.SpeciesRegistry
+import com.cobblemon.paper.engine.storage.FilePokemonStoreRepository
 import com.cobblemon.paper.engine.storage.PokemonStoreRepository
 import com.cobblemon.paper.engine.storage.StorageUnavailableException
 import com.cobblemon.paper.duel.protocol.DuelProtocol
@@ -14,6 +15,7 @@ import com.cobblemon.paper.plugin.config.MigrationSettings
 import com.cobblemon.paper.plugin.config.PluginConfig
 import com.cobblemon.paper.plugin.config.ReloadResult
 import com.cobblemon.paper.plugin.config.ResourcePackSettings
+import com.cobblemon.paper.plugin.config.StorageType
 import com.cobblemon.paper.plugin.duel.DuelGuiListener
 import com.cobblemon.paper.plugin.duel.DuelMessageListener
 import com.cobblemon.paper.plugin.duel.DuelService
@@ -155,7 +157,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
             { SpeciesRegistry.loadFromClasspath() },
             dataPool,
         )
-        val storageFuture = MysqlPokemonStoreRepository.open(config.toMysqlConfig())
+        val storageFuture = openStorage(config)
 
         storageFuture
             .thenCombine(speciesFuture) { repo, loadedRegistry ->
@@ -226,8 +228,8 @@ class CobblemonPaperPlugin : JavaPlugin() {
                     )
                     if (cause is StorageUnavailableException) {
                         logger.severe(
-                            "Check that MySQL is running and fix database.host/port/name/username/password " +
-                                "in plugins/Cobblemon/config.yml, then restart the server.",
+                            "Check storage.type and database.* in plugins/Cobblemon/config.yml " +
+                                "(or set storage.type: file to use local storage), then restart the server.",
                         )
                     } else {
                         logger.severe(
@@ -357,6 +359,49 @@ class CobblemonPaperPlugin : JavaPlugin() {
         }
     }
 
+    private fun openStorage(config: PluginConfig): CompletableFuture<PokemonStoreRepository> {
+        val directory = config.storage.directory
+        return when (config.storage.type) {
+            StorageType.FILE ->
+                FilePokemonStoreRepository.open(directory).thenApply { repo ->
+                    repo as PokemonStoreRepository
+                }
+            StorageType.MYSQL ->
+                MysqlPokemonStoreRepository.open(config.toMysqlConfig())
+                    .thenApply { repo -> repo as PokemonStoreRepository }
+            StorageType.AUTO ->
+                MysqlPokemonStoreRepository.open(config.toMysqlConfig())
+                    .handle { repo, error ->
+                        if (error == null && repo != null) {
+                            repo as PokemonStoreRepository
+                        } else {
+                            val cause = unwrap(error ?: RuntimeException("MySQL is unavailable"))
+                            logger.warning(
+                                "MySQL is unavailable (${cause.message ?: cause.javaClass.simpleName}); " +
+                                    "using local file storage at $directory. " +
+                                    "Set storage.type: file to skip the MySQL check on startup."
+                            )
+                            null
+                        }
+                    }
+                    .thenCompose { repo ->
+                        if (repo != null) {
+                            CompletableFuture.completedFuture(repo)
+                        } else {
+                            FilePokemonStoreRepository.open(directory).thenApply { fileRepo ->
+                                fileRepo as PokemonStoreRepository
+                            }
+                        }
+                    }
+        }
+    }
+
+    private fun storageDescription(repo: PokemonStoreRepository): String = when (repo) {
+        is MysqlPokemonStoreRepository -> "MySQL storage connected"
+        is FilePokemonStoreRepository -> "local file storage connected"
+        else -> "storage connected"
+    }
+
     private fun applyRuntimeConfig(config: PluginConfig) {
         applySpawnerSettings(config)
         resourcePackSettings = config.resourcePack
@@ -412,8 +457,8 @@ class CobblemonPaperPlugin : JavaPlugin() {
         scheduleAutoMigration(migration)
 
         logger.info(
-            "Cobblemon engine ready: ${boot.registry.size} species loaded, MySQL storage connected, " +
-                "Showdown ready=${boot.game.isBattleReady}."
+            "Cobblemon engine ready: ${boot.registry.size} species loaded, " +
+                "${storageDescription(boot.repo)}, Showdown ready=${boot.game.isBattleReady}."
         )
         for (player in server.onlinePlayers) {
             service.onJoin(player)

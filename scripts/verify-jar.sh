@@ -36,6 +36,7 @@ require_entry "com/cobblemon/paper/engine/battles/showdown/GraalShowdownService.
 require_entry "com/cobblemon/paper/engine/battles/showdown/GraalVmRuntimeLoader.class"
 require_entry "com/cobblemon/paper/engine/battles/showdown/ShowdownDiagnostics.class"
 require_entry "com/cobblemon/paper/engine/battles/showdown/runtime/GraalShowdownRuntime.class"
+require_entry "com/cobblemon/paper/engine/storage/FilePokemonStoreRepository.class"
 require_entry "com/cobblemon/paper/plugin/CobblemonPaperPlugin.class"
 require_entry "com/cobblemon/paper/plugin/duel/DuelService.class"
 require_entry "com/cobblemon/paper/plugin/duel/DuelPayloads.class"

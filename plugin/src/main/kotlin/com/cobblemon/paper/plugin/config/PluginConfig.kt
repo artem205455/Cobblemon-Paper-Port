@@ -2,8 +2,22 @@ package com.cobblemon.paper.plugin.config
 
 import com.cobblemon.paper.storage.mysql.MysqlConfig
 import org.bukkit.plugin.java.JavaPlugin
+import java.nio.file.InvalidPathException
+import java.nio.file.Path
+import java.nio.file.Paths
 
 class ConfigException(message: String) : RuntimeException(message)
+
+enum class StorageType {
+    AUTO,
+    MYSQL,
+    FILE,
+}
+
+data class StorageSettings(
+    val type: StorageType = StorageType.AUTO,
+    val directory: Path = Paths.get("playerdata"),
+)
 
 sealed class ReloadResult {
     data class Success(val saveIntervalSeconds: Int, val spawnerIntervalTicks: Int) : ReloadResult()
@@ -51,6 +65,7 @@ data class PluginConfig(
     val resourcePack: ResourcePackSettings = ResourcePackSettings(),
     val visualTier: String = "auto",
     val migration: MigrationSettings = MigrationSettings(),
+    val storage: StorageSettings = StorageSettings(),
 ) {
     fun toMysqlConfig(): MysqlConfig = database
 
@@ -58,19 +73,44 @@ data class PluginConfig(
         fun load(plugin: JavaPlugin): PluginConfig {
             val config = plugin.config
 
+            val storageTypeText = (env("COBBLEMON_STORAGE_TYPE")
+                ?: config.getString("storage.type")
+                ?: "auto").trim().lowercase()
+            val storageType = when (storageTypeText) {
+                "auto" -> StorageType.AUTO
+                "mysql" -> StorageType.MYSQL
+                "file" -> StorageType.FILE
+                else -> throw ConfigException(
+                    "storage.type must be auto, mysql or file, got '$storageTypeText'"
+                )
+            }
+            val storageDirectoryText = (env("COBBLEMON_STORAGE_DIR")
+                ?: config.getString("storage.directory")?.trim()?.ifBlank { "playerdata" }
+                ?: "playerdata")
+            val baseDirectory = plugin.dataFolder.toPath().toAbsolutePath().normalize()
+            val storageDirectory = try {
+                val candidate = Paths.get(storageDirectoryText)
+                if (candidate.isAbsolute) candidate.normalize() else baseDirectory.resolve(candidate).normalize()
+            } catch (e: InvalidPathException) {
+                throw ConfigException("storage.directory is invalid: ${e.message}")
+            }
+            if (!storageDirectory.startsWith(baseDirectory)) {
+                throw ConfigException("storage.directory must stay inside plugins/Cobblemon")
+            }
+
             val host = env("COBBLEMON_DB_HOST")
-                ?: config.getString("database.host")?.trim()
-                ?: throw ConfigException("database.host is not set")
+                ?: config.getString("database.host")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: "127.0.0.1"
             val port = env("COBBLEMON_DB_PORT")?.let { value ->
                 value.toIntOrNull()
                     ?: throw ConfigException("COBBLEMON_DB_PORT must be a number, got '$value'")
             } ?: config.getInt("database.port", 3306)
             val name = env("COBBLEMON_DB_NAME")
-                ?: config.getString("database.name")?.trim()
-                ?: throw ConfigException("database.name is not set")
+                ?: config.getString("database.name")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: "cobblemon"
             val username = env("COBBLEMON_DB_USER")
-                ?: config.getString("database.username")?.trim()
-                ?: throw ConfigException("database.username is not set")
+                ?: config.getString("database.username")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: "cobblemon"
             val password = env("COBBLEMON_DB_PASSWORD")
                 ?: config.getString("database.password")
                 ?: ""
@@ -155,6 +195,7 @@ data class PluginConfig(
                 resourcePack = resourcePack,
                 visualTier = visualTier,
                 migration = migration,
+                storage = StorageSettings(type = storageType, directory = storageDirectory),
             )
         }
 
