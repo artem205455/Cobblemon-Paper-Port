@@ -21,10 +21,11 @@ data class PoserPose(
     val lookBones: List<String> = emptyList(),
 )
 
-/** Active animation clips and look-at bones selected by an original poser pose. */
+/** Active animation clips, look-at bones and quirk clips selected by an original poser pose. */
 data class PoseSelection(
     val clips: List<String>,
     val lookBones: List<String> = emptyList(),
+    val quirkClips: List<String> = emptyList(),
 )
 
 /**
@@ -49,15 +50,21 @@ class BedrockPoser(
         val vars = variables + defaultStateVariables(state)
         if (state == PoseState.ATTACK) {
             topAnimation("physical", vars)?.let {
-                if (it.isNotEmpty()) return PoseSelection(it, lookBonesFor(PoseState.ATTACK, vars))
+                if (it.isNotEmpty()) {
+                    return PoseSelection(it, lookBonesFor(PoseState.ATTACK, vars), quirksFor(PoseState.ATTACK, vars))
+                }
             }
             topAnimation("special", vars)?.let {
-                if (it.isNotEmpty()) return PoseSelection(it, lookBonesFor(PoseState.ATTACK, vars))
+                if (it.isNotEmpty()) {
+                    return PoseSelection(it, lookBonesFor(PoseState.ATTACK, vars), quirksFor(PoseState.ATTACK, vars))
+                }
             }
         }
         if (state == PoseState.FAINT) {
             topAnimation("faint", vars)?.let {
-                if (it.isNotEmpty()) return PoseSelection(it, lookBonesFor(PoseState.FAINT, vars))
+                if (it.isNotEmpty()) {
+                    return PoseSelection(it, lookBonesFor(PoseState.FAINT, vars), quirksFor(PoseState.FAINT, vars))
+                }
             }
         }
         var chosen = choosePose(state, vars)
@@ -66,9 +73,14 @@ class BedrockPoser(
         }
         val clips = linkedSetOf<String>()
         val lookBones = linkedSetOf<String>()
+        val quirks = linkedSetOf<String>()
         if (chosen != null) {
             clips.addAll(chosen.animations)
             lookBones.addAll(chosen.lookBones)
+            quirks.addAll(chosen.quirks)
+        }
+        if (quirks.isEmpty()) {
+            quirks.addAll(quirksFor(state, vars))
         }
         if (state == PoseState.ATTACK && clips.isEmpty()) {
             topAnimation("attack", vars)?.let(clips::addAll)
@@ -82,7 +94,14 @@ class BedrockPoser(
         if (lookBones.isEmpty()) {
             lookBones.addAll(poses.flatMap { it.lookBones })
         }
-        return PoseSelection(clips.toList(), lookBones.toList())
+        return PoseSelection(clips.toList(), lookBones.toList(), quirks.toList())
+    }
+
+    private fun quirksFor(state: PoseState, vars: Map<String, Double>): List<String> {
+        val pose = choosePose(state, vars)
+            ?: choosePose(PoseState.IDLE, vars)
+            ?: return emptyList()
+        return pose.quirks
     }
 
     private fun lookBonesFor(state: PoseState, vars: Map<String, Double>): List<String> {

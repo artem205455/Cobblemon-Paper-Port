@@ -1,5 +1,6 @@
 package com.cobblemon.paper.plugin.resource
 
+import com.cobblemon.paper.engine.data.SpeciesRegistry
 import com.cobblemon.paper.engine.pokemon.Gender
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
@@ -200,6 +201,40 @@ object PokemonModels {
             }.sortedBy { it.baseName }
             if (geos.isNotEmpty() && textures.isNotEmpty()) {
                 result[species] = SpeciesAssets(dir, geos, textures)
+            }
+        }
+        result
+    }
+
+    /**
+     * Every model path the runtime resolver can select for an original species
+     * form, gender and shininess. Only these paths need per-bone rig models;
+     * emitting them for every geometry/texture pair would multiply the pack
+     * by unused form combinations.
+     */
+    private val selectableModelPaths: Set<String> by lazy {
+        val result = linkedSetOf<String>()
+        val registry = try {
+            SpeciesRegistry.loadFromClasspath()
+        } catch (_: RuntimeException) {
+            return@lazy result
+        }
+        val genders = arrayOf(Gender.MALE, Gender.FEMALE, Gender.GENDERLESS)
+        for (species in registry.all()) {
+            val speciesId = species.id.path
+            val forms = linkedSetOf(species.standardForm)
+            forms.addAll(species.forms)
+            for (form in forms) {
+                for (gender in genders) {
+                    for (shiny in booleanArrayOf(false, true)) {
+                        try {
+                            selection(speciesId, form.name, form.aspects, gender, shiny)
+                                ?.let { result.add(it.bareModelPath) }
+                        } catch (_: RuntimeException) {
+                            // One malformed form must not hide the other forms.
+                        }
+                    }
+                }
             }
         }
         result
@@ -492,6 +527,7 @@ object PokemonModels {
 
     /** Emits the converted models of every original Pokémon species through [emit]. */
     fun generateModels(emit: (String, ByteArray) -> Unit) {
+        val neededRigs = selectableModelPaths
         for ((species, assets) in assetsBySpecies) {
             val baseTexture = assets.textures.firstOrNull { it.tokens.isEmpty() }
                 ?: assets.textures.firstOrNull() ?: continue
@@ -541,7 +577,14 @@ object PokemonModels {
                         "assets/$NAMESPACE/items/poke_$keyBase.json",
                         definitionJson("$NAMESPACE:poke/$keyBase").toByteArray(Charsets.UTF_8),
                     )
-                    emitRigBones(keyBase, geometry, textureId(texture.baseEntry), emit, emittedBones)
+                    emitRigBones(
+                        keyBase,
+                        geometry,
+                        textureId(texture.baseEntry),
+                        emit,
+                        emittedBones,
+                        neededRigs.isEmpty() || keyBase in neededRigs,
+                    )
                     if (texture.hasShiny) {
                         val shinyKey = "${keyBase}__shiny"
                         emit(
@@ -559,6 +602,7 @@ object PokemonModels {
                             textureId(texture.shinyEntry),
                             emit,
                             emittedBones,
+                            neededRigs.isEmpty() || shinyKey in neededRigs,
                         )
                     }
                 }
@@ -578,7 +622,9 @@ object PokemonModels {
         textureId: String,
         emit: (String, ByteArray) -> Unit,
         emitted: MutableSet<String>,
+        needed: Boolean = true,
     ) {
+        if (!needed) return
         for (bone in geometry.bones) {
             if (bone.cubes.isEmpty()) continue
             val slug = safeId(bone.name)

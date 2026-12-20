@@ -111,10 +111,19 @@ object BedrockAnimation {
         clips: List<AnimationClip>,
         seconds: Double,
         variables: Map<String, Double> = emptyMap(),
+    ): Map<String, BonePose> = sampleEach(clips.map { it to seconds }, variables)
+
+    /**
+     * Samples clips that have their own local timeline (for example a looping
+     * pose clip plus an independently started original quirk clip).
+     */
+    fun sampleEach(
+        clips: List<Pair<AnimationClip, Double>>,
+        variables: Map<String, Double> = emptyMap(),
     ): Map<String, BonePose> {
         val result = linkedMapOf<String, MutableBonePose>()
-        for (clip in clips) {
-            for ((bone, pose) in sample(clip, seconds, variables)) {
+        for ((clip, time) in clips) {
+            for ((bone, pose) in sample(clip, time, variables)) {
                 val target = result.getOrPut(bone) { MutableBonePose() }
                 for (axis in 0..2) {
                     target.rotation[axis] += pose.rotation[axis]

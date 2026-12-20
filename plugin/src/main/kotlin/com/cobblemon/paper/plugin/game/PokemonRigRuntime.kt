@@ -2,6 +2,7 @@ package com.cobblemon.paper.plugin.game
 
 import com.cobblemon.paper.engine.pokemon.Gender
 import com.cobblemon.paper.engine.pokemon.Pokemon
+import com.cobblemon.paper.engine.visual.AnimationClip
 import com.cobblemon.paper.engine.visual.BedrockAnimation
 import com.cobblemon.paper.engine.visual.BonePose
 import com.cobblemon.paper.engine.visual.PoseState
@@ -42,6 +43,8 @@ object PokemonRigRuntime {
     private const val RIG_KEY = "pokemon_rig_key"
     private const val RIG_BONE_KEY = "pokemon_rig_bone"
     private const val TAG = PokemonModels.DISPLAY_TAG
+    private const val VIEW_DISTANCE = 48.0
+    private const val NEAR_DISTANCE = 24.0
 
     private class WorldBone(
         val position: Vector3f,
@@ -65,6 +68,11 @@ object PokemonRigRuntime {
         var activeUntilNanos: Long = 0L,
         var movingUntilNanos: Long = 0L,
         var moveUntilLocation: Location? = null,
+        var nextQuirkNanos: Long = 0L,
+        var quirkStartNanos: Long = 0L,
+        var quirkClip: String? = null,
+        var quirkIndex: Int = 0,
+        var lastRenderNanos: Long = 0L,
     )
 
     private val rigs = ConcurrentHashMap<UUID, ActiveRig>()
@@ -231,6 +239,7 @@ object PokemonRigRuntime {
         rig.activeState = state
         rig.stateStartNanos = now
         rig.activeUntilNanos = now + (seconds.coerceIn(0.2, 10.0) * 1_000_000_000.0).toLong()
+        rig.lastRenderNanos = 0L
         render(plugin, rig, now)
     }
 
@@ -239,6 +248,7 @@ object PokemonRigRuntime {
         val rig = rigs.values.firstOrNull { it.standId == standId } ?: return
         rig.activeState = null
         rig.stateStartNanos = System.nanoTime()
+        rig.lastRenderNanos = 0L
         render(plugin, rig, rig.stateStartNanos)
     }
 
@@ -332,6 +342,19 @@ object PokemonRigRuntime {
                 cleanup(state)
                 continue
             }
+            val world = state.location.world
+            val players = try { world?.players } catch (_: RuntimeException) { null }
+            val nearestSquared = players?.minOfOrNull { it.location.distanceSquared(state.location) }
+                ?: Double.MAX_VALUE
+            // Do not evaluate Molang or send metadata for Pokémon nobody can see.
+            if (nearestSquared > VIEW_DISTANCE * VIEW_DISTANCE) continue
+            // Far-but-visible rigs update at 10 Hz, close rigs at full tick rate.
+            if (nearestSquared > NEAR_DISTANCE * NEAR_DISTANCE &&
+                now - state.lastRenderNanos < 80_000_000L
+            ) {
+                continue
+            }
+            state.lastRenderNanos = now
             syncDisplays(state)
             render(plugin, state, now)
         }
@@ -369,9 +392,13 @@ object PokemonRigRuntime {
         }
         if (selection.clips.isEmpty()) return
         val seconds = ((now - state.stateStartNanos).coerceAtLeast(0L)) / 1_000_000_000.0
-        val clips = selection.clips.mapNotNull { loaded.clips[it] }
-        if (clips.isEmpty()) return
-        val sampled = BedrockAnimation.sampleAll(clips, seconds)
+        val poseClips = selection.clips.mapNotNull { loaded.clips[it] }
+        if (poseClips.isEmpty()) return
+        val timeline = poseClips.map { it to seconds }.toMutableList()
+        updateQuirk(state, selection.quirkClips, now)?.let { (clip, quirkSeconds) ->
+            timeline.add(clip to quirkSeconds)
+        }
+        val sampled = BedrockAnimation.sampleEach(timeline)
         val look = lookRotation(state, poseState, selection.lookBones)
         val boneMap = rig.bones.associateBy { it.name }
         val world = linkedMapOf<String, WorldBone>()
@@ -451,6 +478,46 @@ object PokemonRigRuntime {
         }
     }
 
+    /**
+     * Schedules the original `q.bedrock_quirk` clips (blink, idle quirks and
+     * similar) at a short random-looking interval and returns the currently
+     * playing quirk with its own timeline position.
+     */
+    private fun updateQuirk(
+        state: ActiveRig,
+        quirkClips: List<String>,
+        now: Long,
+    ): Pair<AnimationClip, Double>? {
+        if (quirkClips.isEmpty()) {
+            state.quirkClip = null
+            return null
+        }
+        val current = state.quirkClip?.let { id -> state.loaded.clips[id]?.let { id to it } }
+        if (current != null) {
+            val elapsed = (now - state.quirkStartNanos).coerceAtLeast(0L) / 1_000_000_000.0
+            val duration = if (current.second.length > 0.0) current.second.length else 0.5
+            if (current.second.loop || elapsed <= duration) {
+                return current.second to elapsed
+            }
+            state.quirkClip = null
+        }
+        if (state.nextQuirkNanos == 0L) {
+            state.nextQuirkNanos = now + QUIRK_FIRST_DELAY_NANOS
+            return null
+        }
+        if (now < state.nextQuirkNanos) return null
+        val clipId = quirkClips[state.quirkIndex % quirkClips.size]
+        state.quirkIndex = (state.quirkIndex + 1) % quirkClips.size
+        val clip = state.loaded.clips[clipId] ?: run {
+            state.nextQuirkNanos = now + QUIRK_INTERVAL_NANOS
+            return null
+        }
+        state.quirkClip = clipId
+        state.quirkStartNanos = now
+        state.nextQuirkNanos = now + QUIRK_INTERVAL_NANOS + (state.quirkIndex * 137_000_000L)
+        return clip to 0.0
+    }
+
     private fun currentPoseState(state: ActiveRig, now: Long): PoseState {
         state.activeState?.let { if (now < state.activeUntilNanos) return it }
         val pokemon = state.pokemon
@@ -513,4 +580,6 @@ object PokemonRigRuntime {
     }
 
     private val DEFAULT_POSE = BonePose()
+    private const val QUIRK_FIRST_DELAY_NANOS = 3_000_000_000L
+    private const val QUIRK_INTERVAL_NANOS = 7_000_000_000L
 }

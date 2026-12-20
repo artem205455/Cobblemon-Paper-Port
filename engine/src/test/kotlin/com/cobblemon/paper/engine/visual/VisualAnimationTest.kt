@@ -67,6 +67,10 @@ class VisualAnimationTest {
         assertTrue("animation.slowpoke.sleep" in slowpoke.clipsFor(PoseState.SLEEP))
         assertTrue("animation.slowpoke.ground_walk" in slowpoke.clipsFor(PoseState.RUN))
         assertTrue("head" in slowpoke.selectionFor(PoseState.IDLE).lookBones)
+        assertTrue(
+            "animation.slowpoke.blink" in slowpoke.selectionFor(PoseState.IDLE).quirkClips,
+            "original Slowpoke blink quirk must be selected from the poser",
+        )
 
         val slakingText = resource(
             animationRoot + "assets/cobblemon/bedrock/pokemon/posers/0289_slaking/slaking.json",

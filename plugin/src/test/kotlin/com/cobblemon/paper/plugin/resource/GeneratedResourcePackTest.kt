@@ -138,6 +138,23 @@ class GeneratedResourcePackTest {
             assertTrue("animation.slowpoke.ground_walk" in loaded.clips)
             assertTrue("animation.slowpoke.sleep" in loaded.clips)
 
+            val rigChecks = listOf(
+                PokemonModels.rigFor("pikachu", "Normal", emptySet(), Gender.MALE, shiny = false),
+                PokemonModels.rigFor("pikachu", "Normal", emptySet(), Gender.MALE, shiny = true),
+                PokemonModels.rigFor("pikachu", "Partner", setOf("partner-cap"), Gender.MALE, shiny = false),
+            )
+            for (rig in rigChecks) {
+                assertTrue(rig != null, "Pikachu rig must resolve for every form/gender/shiny variant")
+                val bones = rig!!.bones.filter { it.itemKey != null }
+                assertTrue(bones.isNotEmpty(), "Pikachu rig has no cube-bearing bones: ${rig.keyBase}")
+                for (bone in bones) {
+                    val key = bone.itemKey!!
+                    assertTrue("assets/cobblemonpaper/items/$key.json" in names, "missing rig item $key")
+                    val modelPath = "assets/cobblemonpaper/models/poke/${key.removePrefix("poke_")}.json"
+                    assertTrue(modelPath in names, "missing rig model $modelPath")
+                }
+            }
+
             val pcDefinition = zip.getInputStream(
                 zip.getEntry("assets/cobblemonpaper/items/block_pc.json"),
             ).readBytes().toString(Charsets.UTF_8)
