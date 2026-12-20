@@ -24,7 +24,7 @@ Cobblemon в resource pack (геометрия покемонов, форм, shi
 конвертируется в Java-модели и отображается ItemDisplay) и встроенным
 HTTP-хостингом этого пака с переиспользованием по fingerprint.
 
-Всё это подтверждено зелёным CI (сборка, **143 теста**, Shadow JAR,
+Всё это подтверждено зелёным CI (сборка, **147 тестов**, Shadow JAR,
 проверка целостности ресурсов и SHA-256, smoke-запуск на реальном Paper
 1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, встроенный
 pack host и подключённым клиентским ботом, который прошёл загрузку пака,
@@ -49,15 +49,15 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50621830919
-  (job `156201008562`, коммит
-  `9669d785b39e63320c60df6202fb6bf6f5a81ced`, 143 теста, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50623056832
+  (job `156204822731`, коммит
+  `1102869e386be6b6d409cf2eb1534f91cf8a76ca`, 147 тестов, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
   test, реальный клиентский бот включая приглашение/два клика/экран
-  ожидания/отсчёт `/duel` и проверка перезапуска — success, 4m 23s).
+  ожидания/отсчёт `/duel` и проверка перезапуска — success, 4m 0s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `111e7392e3112dd540d2ac193ce3375fcec17bd512b8ae9686c425fe6c13c318`;
+  `4cc55c91e37e7d769bee6109cc024673979f93dbcad820ba40c173407e2e64f3`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
 - Итоговый Velocity JAR в CI:
@@ -69,7 +69,7 @@ PC GUI, а не полным фоном; часть условий спавна/
   (`Resource pack integrity verified: files=19628 item_definitions=4252
   models=3710`; проверены `testzip`, уникальность имён, обязательные записи
   и ссылки моделей/родителей/текстур).
-- Обязательные проверки CI: **143 теста** (engine 93, storage-mysql 12,
+- Обязательные проверки CI: **147 тестов** (engine 93, storage-mysql 16,
   plugin 16, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/
   NPC/NPC preset/mechanics/ride settings/seasonings/cooking recipe
@@ -685,16 +685,16 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50621830919`, коммит
-      `9669d785b39e63320c60df6202fb6bf6f5a81ced`).
-- [x] Обязательные написанные тесты выполняются и проходят (143 теста,
-      engine 93 / storage-mysql 12 / plugin 16 / duel-protocol 14 /
+- [x] Модули компилируются в реальном CI (run `50623056832`, коммит
+      `1102869e386be6b6d409cf2eb1534f91cf8a76ca`).
+- [x] Обязательные написанные тесты выполняются и проходят (147 тестов,
+      engine 93 / storage-mysql 16 / plugin 16 / duel-protocol 14 /
       velocity 8).
-- [x] CI успешно завершён (run `50621830919`, job `156201008562`, 4m 23s).
+- [x] CI успешно завершён (run `50623056832`, job `156204822731`, 4m 0s).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`111e7392e3112dd540d2ac193ce3375fcec17bd512b8ae9686c425fe6c13c318`)
+      (`4cc55c91e37e7d769bee6109cc024673979f93dbcad820ba40c173407e2e64f3`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
       `scripts/verify-velocity-jar.sh`. 
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
@@ -704,9 +704,11 @@ PC GUI, а не полным фоном; часть условий спавна/
       экран, боевой GUI (singles/doubles) и Pokédex GUI реализованы и
       проверены клиентским ботом.
 - [x] MySQL-хранилище Party/PC/Pokédex/PC-боксов подтверждено тестами;
-      локальный файловый fallback (`storage.type: auto|mysql|file`,
-      `plugins/Cobblemon/playerdata`) позволяет плагину запускаться без
-      MySQL и также покрыт тестами.
+      подключение поддерживает host из букв/цифр, IP или `host:port`,
+      предпочитает TLS (`sslMode=PREFERRED`), upsert-запросы совместимы с
+      MySQL 5.7/8 и MariaDB; локальный файловый fallback
+      (`storage.type: auto|mysql|file`, `plugins/Cobblemon/playerdata`)
+      позволяет плагину запускаться без MySQL и также покрыт тестами.
 - [x] Реальный smoke-запуск на Paper 1.21.11 (MySQL 8.4, Shadow JAR,
       Showdown, `/pokemon reload`, штатная остановка) подтверждён CI.
 - [x] Клиентская проверка GUI, поиска/drag/detail, doubles, мира и

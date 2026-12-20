@@ -460,7 +460,11 @@ features.
   (`auto` by default, or `mysql` / `file`) and `storage.directory`
   (`playerdata` under `plugins/Cobblemon`). With `auto`, an unreachable MySQL
   logs a short warning and the plugin continues with local JSON files; no
-  database server is needed for the plugin to start.
+  database server is needed for the plugin to start. `database.host` accepts
+  a host name with letters and digits (`mysql123.hosting.example.com`), an
+  IP address, or `host:port`; MySQL connections prefer TLS
+  (`sslMode=PREFERRED`) and allow public key retrieval for
+  `caching_sha2_password`, and the queries work on MySQL 5.7/8 and MariaDB.
 
 ## Local verification
 
@@ -501,8 +505,8 @@ the pinned Cobblemon data (including `ride_settings`, `seasonings` and
 scripts`), builds all modules with the Gradle Wrapper, runs engine tests
 (including real Showdown battles in GraalJS), MySQL Testcontainers tests,
 plugin tests, duel protocol tests and Velocity router tests, verifies that
-the mandatory suites actually executed (**143 tests**: engine 93,
-storage-mysql 12, plugin 16, duel-protocol 14, velocity 8), and verifies the
+the mandatory suites actually executed (**147 tests**: engine 93,
+storage-mysql 16, plugin 16, duel-protocol 14, velocity 8), and verifies the
 resulting Shadow JAR (relocations, original data resources and indexes,
 converted Pokémon/NPC geometry index, Showdown archive, no
 Fabric/Forge/NeoForge classes, no server-provided Paper/SLF4J classes) and
@@ -526,14 +530,14 @@ checks `RESTART_SMOKE_RESULT PASSED` (reused pack fingerprint, restored
 party, PC, nickname, Pokédex progress, healing and no load errors). CI does
 not upload artifacts or create releases.
 
-Latest green run (143 tests, Shadow JAR and Velocity plugin JAR, resource
+Latest green run (147 tests, Shadow JAR and Velocity plugin JAR, resource
 integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test, real client bot
 including the `/duel` invitation, two-click selection, waiting screen and
 shared countdown, and restart persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50621830919
-(job `156201008562`, commit
-`9669d785b39e63320c60df6202fb6bf6f5a81ced`, 4m 23s; Paper JAR SHA-256
-`111e7392e3112dd540d2ac193ce3375fcec17bd512b8ae9686c425fe6c13c318`;
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50623056832
+(job `156204822731`, commit
+`1102869e386be6b6d409cf2eb1534f91cf8a76ca`, 4m 0s; Paper JAR SHA-256
+`4cc55c91e37e7d769bee6109cc024673979f93dbcad820ba40c173407e2e64f3`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
 generated pack `71743505` bytes, SHA-256

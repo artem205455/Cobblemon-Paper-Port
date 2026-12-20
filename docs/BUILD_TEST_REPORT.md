@@ -2,16 +2,16 @@
 
 ## Статус
 
-**РЕАЛЬНАЯ СБОРКА, 143 ТЕСТА, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
+**РЕАЛЬНАЯ СБОРКА, 147 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
 MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ (ВКЛЮЧАЯ ПРИГЛАШЕНИЕ, ДВА КЛИКА, ЭКРАН ОЖИДАНИЯ И ОТСЧЁТ /duel)
 И ПЕРЕЗАПУСК СЕРВЕРА ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50621830919
-- Коммит проверки: `9669d785b39e63320c60df6202fb6bf6f5a81ced`
-- Job: `Build, test and verify JAR` (`156201008562`)
-- Результат: **success** за 4m 23s (сборка/тесты, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50623056832
+- Коммит проверки: `1102869e386be6b6d409cf2eb1534f91cf8a76ca`
+- Job: `Build, test and verify JAR` (`156204822731`)
+- Результат: **success** за 4m 0s (сборка/тесты, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
   Paper 1.21.11 runtime smoke test с реальным клиентским ботом и проверкой
   перезапуска)
@@ -234,11 +234,11 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
 | `engine` | 93 | Все прошли |
-| `storage-mysql` | 12 | Все прошли, MySQL 8.4 Testcontainers |
+| `storage-mysql` | 16 | Все прошли, MySQL 8.4 Testcontainers |
 | `plugin` | 16 | Все прошли |
 | `duel-protocol` | 14 | Все прошли |
 | `velocity` | 8 | Все прошли |
-| **Итого** | **143** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **147** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
@@ -261,7 +261,10 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   `LegacyStoreImporterTest` (5: старый party JSON, старый PC store,
   SNBT + NDJSON Mongo, Mongo-документ с party+pc массивами, бинарный
   gzip-NBT Pokémon-файл).
-- `storage-mysql`: `MysqlPokemonStoreRepositoryTest` (12).
+- `storage-mysql`: `MysqlPokemonStoreRepositoryTest` (12),
+  `MysqlConfigTest` (4: host из букв/цифр/точек/дефиса/подчёркивания,
+  `sslMode=PREFERRED` и `allowPublicKeyRetrieval` в JDBC URL, разбор
+  `host:port` и `jdbc:mysql://...`, отказ при недопустимом host/port).
 - `plugin`: `PlayerSessionTest` (4), `GameplayServiceTest` (5),
   `GeneratedResourcePackTest` (3: оригинальные ассеты и привязка
   tm/berry/sounds/block; fallback-иконки, `block_<id>` модели и
@@ -329,7 +332,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=111e7392e3112dd540d2ac193ce3375fcec17bd512b8ae9686c425fe6c13c318`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=4cc55c91e37e7d769bee6109cc024673979f93dbcad820ba40c173407e2e64f3`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`
