@@ -59,6 +59,8 @@ object PokemonDisplay {
     /** Creates or updates the visual model attached to a Pokémon marker stand. */
     fun attach(plugin: CobblemonPaperPlugin, stand: ArmorStand, pokemon: Pokemon) {
         if (!stand.isValid) return
+        if (PokemonRigRuntime.attach(plugin, stand, pokemon)) return
+        PokemonRigRuntime.removeStand(plugin, stand)
         val model = modelFor(pokemon)
         val existing = existingDisplay(plugin, stand, standDisplayKey(plugin))
         if (model == null) {
@@ -80,7 +82,7 @@ object PokemonDisplay {
             created
         }
         visual.teleport(stand.location)
-        visual.setRotation(stand.location.yaw, stand.location.pitch)
+        visual.setRotation(stand.location.yaw + 180F, 0F)
         visual.setItemStack(itemFor(model.definitionKey))
         visual.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE)
         val targetHeight = (pokemon.form.height.coerceAtLeast(0.1F) / 10.0)
@@ -98,6 +100,12 @@ object PokemonDisplay {
         pokemon: Pokemon,
         persistent: Boolean = false,
     ): UUID? {
+        val rigId = if (location.world != null) {
+            PokemonRigRuntime.spawn(plugin, location, pokemon, persistent)
+        } else {
+            null
+        }
+        if (rigId != null) return rigId
         val world = location.world ?: return null
         val model = modelFor(pokemon) ?: return null
         val display = world.spawn(location, ItemDisplay::class.java)
@@ -106,7 +114,7 @@ object PokemonDisplay {
         display.isInvulnerable = true
         display.setItemStack(itemFor(model.definitionKey))
         display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE)
-        display.setRotation(location.yaw, location.pitch)
+        display.setRotation(location.yaw + 180F, 0F)
         val targetHeight = (pokemon.form.height.coerceAtLeast(0.1F) / 10.0)
         val scale = (targetHeight / (model.height.coerceAtLeast(1.0) / 16.0))
             .toFloat()
@@ -117,43 +125,12 @@ object PokemonDisplay {
     }
 
     /**
-     * Lightweight world animation: every visible Pokémon display breathes
-     * (small vertical bob) and wild Pokémon turn towards the nearest player.
-     * Called periodically on the server thread by the plugin.
+     * World animation: all visible Pokémon rigs evaluate their original poser
+     * and Bedrock animation clips each server tick. Static fallback models stay
+     * as converted and are no longer bobbed procedurally.
      */
     fun animate(plugin: CobblemonPaperPlugin) {
-        val now = System.currentTimeMillis() / 50.0
-        val bob = (sin(now * 0.18) * 0.035).toFloat()
-        for (world in plugin.server.worlds) {
-            for (entity in world.entities) {
-                if (entity !is ItemDisplay) continue
-                if (!entity.isValid || !entity.scoreboardTags.contains(PokemonModels.DISPLAY_TAG)) continue
-                val scale = entity.persistentDataContainer.get(scaleKey(plugin), PersistentDataType.DOUBLE)
-                    ?.toFloat() ?: continue
-                val stand = owner(plugin, entity) ?: continue
-                if (!stand.isValid) continue
-                val wild = plugin.games?.readWildPokemon(stand)
-                if (wild != null) {
-                    val nearest = stand.world.getNearbyEntities(stand.location, 24.0, 16.0, 24.0)
-                        .filterIsInstance<org.bukkit.entity.Player>()
-                        .minByOrNull { it.location.distanceSquared(stand.location) }
-                    if (nearest != null) {
-                        val dx = nearest.location.x - stand.location.x
-                        val dz = nearest.location.z - stand.location.z
-                        if (dx * dx + dz * dz > 0.01) {
-                            val yaw = Math.toDegrees(atan2(dz, dx)).toFloat() - 90F
-                            entity.setRotation(yaw, 0F)
-                        }
-                    }
-                }
-                entity.transformation = Transformation(
-                    Vector3f(0f, bob, 0f),
-                    AxisAngle4f(0f, 0f, 1f, 0f),
-                    Vector3f(scale, scale, scale),
-                    AxisAngle4f(0f, 0f, 1f, 0f),
-                )
-            }
-        }
+        PokemonRigRuntime.animate(plugin)
     }
 
     /** Keeps a riding mount's visual model at the mount position, respawning it if needed. */
@@ -163,6 +140,14 @@ object PokemonDisplay {
         location: Location,
         pokemon: Pokemon,
     ): UUID? {
+        val rigId = PokemonRigRuntime.sync(plugin, displayId, location, pokemon)
+        if (rigId != null) {
+            if (displayId != null && displayId != rigId) {
+                val old = try { Bukkit.getEntity(displayId) } catch (_: RuntimeException) { null }
+                if (old != null && old.isValid) old.remove()
+            }
+            return rigId
+        }
         val existing = displayId?.let { id -> Bukkit.getEntity(id) as? ItemDisplay }
         if (existing != null && existing.isValid) {
             if (existing.world != location.world ||
@@ -180,11 +165,12 @@ object PokemonDisplay {
 
     fun removeById(displayId: UUID?) {
         if (displayId == null) return
-        try {
-            Bukkit.getEntity(displayId)?.remove()
-        } catch (_: RuntimeException) {
-            // The display was already removed with its chunk or mount.
-        }
+        PokemonRigRuntime.removeById(displayId)
+    }
+
+    /** Plays an original one-shot animation state on a wild marker stand's rig. */
+    fun playStandState(plugin: CobblemonPaperPlugin, standId: UUID, state: com.cobblemon.paper.engine.visual.PoseState, seconds: Double) {
+        PokemonRigRuntime.playStandState(plugin, standId, state, seconds)
     }
 
     /** Creates or updates the original trainer model attached to an NPC stand. */
@@ -211,7 +197,7 @@ object PokemonDisplay {
             created
         }
         visual.teleport(stand.location)
-        visual.setRotation(stand.location.yaw, stand.location.pitch)
+        visual.setRotation(stand.location.yaw + 180F, 0F)
         visual.setItemStack(itemFor(definitionKey))
         visual.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE)
         visual.transformation = transformation(0.9F)
@@ -265,6 +251,10 @@ object PokemonDisplay {
 
     /** Removes the visual model owned by a marker stand before it is removed. */
     fun remove(plugin: CobblemonPaperPlugin, stand: ArmorStand) {
+        PokemonRigRuntime.removeStand(plugin, stand)
+        PokemonRigRuntime.removeById(stand.persistentDataContainer
+            .get(standDisplayKey(plugin), PersistentDataType.STRING)
+            ?.let { raw -> try { UUID.fromString(raw) } catch (_: IllegalArgumentException) { null } })
         val displayKey = standDisplayKey(plugin)
         val id = stand.persistentDataContainer.get(displayKey, PersistentDataType.STRING)
         removeById(id?.let { raw ->

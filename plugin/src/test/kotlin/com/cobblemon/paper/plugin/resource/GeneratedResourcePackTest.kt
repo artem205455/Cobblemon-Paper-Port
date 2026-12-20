@@ -114,6 +114,30 @@ class GeneratedResourcePackTest {
             assertTrue(berryDefinition.contains("cobblemon:item/cheri_berry"))
             assertTrue(zip.getEntry("assets/cobblemonpaper/textures/item/cheri_berry.png") == null)
 
+            val slowpokeRig = PokemonModels.rigFor(
+                "slowpoke", "Normal", emptySet(), Gender.GENDERLESS, shiny = false,
+            )
+            assertTrue(slowpokeRig != null, "Slowpoke must have an original bone rig")
+            val rigBones = slowpokeRig!!.bones.filter { it.itemKey != null }
+            assertTrue(rigBones.size >= 3, "Slowpoke rig must expose original cube bones: $rigBones")
+            for (bone in rigBones) {
+                val key = bone.itemKey!!
+                assertTrue("assets/cobblemonpaper/items/$key.json" in names, "missing bone definition $key")
+                val modelPath = "assets/cobblemonpaper/models/poke/${key.removePrefix("poke_")}.json"
+                assertTrue(modelPath in names, "missing bone model $modelPath")
+                val boneModel = zip.getInputStream(zip.getEntry(modelPath))
+                    .readBytes().toString(Charsets.UTF_8)
+                assertTrue(boneModel.contains("\"elements\""), "empty bone model $modelPath")
+                assertTrue(boneModel.contains("cobblemon:pokemon/0079_slowpoke/slowpoke"))
+            }
+            val loaded = PokemonAnimations.load(
+                "slowpoke", "Normal", emptySet(), Gender.GENDERLESS, shiny = false,
+            )
+            assertTrue(loaded != null, "original Slowpoke poser and clips must load from the JAR")
+            assertTrue("animation.slowpoke.ground_idle" in loaded!!.clips)
+            assertTrue("animation.slowpoke.ground_walk" in loaded.clips)
+            assertTrue("animation.slowpoke.sleep" in loaded.clips)
+
             val pcDefinition = zip.getInputStream(
                 zip.getEntry("assets/cobblemonpaper/items/block_pc.json"),
             ).readBytes().toString(Charsets.UTF_8)

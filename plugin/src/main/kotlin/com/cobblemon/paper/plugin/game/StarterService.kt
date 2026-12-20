@@ -63,6 +63,7 @@ object StarterService {
     fun releaseHeldBall(plugin: CobblemonPaperPlugin, player: Player): Boolean {
         val stack = player.inventory.itemInMainHand
         val pokemon = PokeballItems.storedPokemon(plugin, stack) ?: return false
+        val ballId = PokeballItems.identify(plugin, stack) ?: "poke_ball"
         val session = plugin.sessions?.session(player.uniqueId)
         if (session == null || session.stores == null) {
             player.sendMessage(
@@ -89,6 +90,15 @@ object StarterService {
         } else {
             "PC slot ${placement.slot + 1}"
         }
+        val openedAt = player.location.clone().add(player.location.direction.clone().multiply(1.2))
+        VisualEffects.sendOut(
+            plugin,
+            openedAt,
+            ballId,
+            pokemon.species.id.path,
+            pokemon.form.name,
+            pokemon.shiny,
+        )
         player.sendMessage(
             Component.text(
                 "Opened the Poké Ball: ${pokemon.describe()} joined your $where.",

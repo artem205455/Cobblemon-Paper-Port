@@ -90,6 +90,8 @@ jobs:
           common/src/main/resources/assets/cobblemon/sounds/
           common/src/main/resources/assets/cobblemon/sounds.json
           common/src/main/resources/assets/cobblemon/bedrock/pokemon/models/
+          common/src/main/resources/assets/cobblemon/bedrock/pokemon/animations/
+          common/src/main/resources/assets/cobblemon/bedrock/pokemon/posers/
           common/src/main/resources/assets/cobblemon/textures/pokemon/
           common/src/main/resources/assets/cobblemon/bedrock/npcs/models/
           common/src/main/resources/assets/cobblemon/textures/npcs/

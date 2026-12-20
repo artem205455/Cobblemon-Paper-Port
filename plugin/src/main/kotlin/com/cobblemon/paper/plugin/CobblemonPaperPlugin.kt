@@ -470,8 +470,8 @@ class CobblemonPaperPlugin : JavaPlugin() {
         displayAnimationTask = server.scheduler.runTaskTimer(
             this,
             Runnable { com.cobblemon.paper.plugin.game.PokemonDisplay.animate(this) },
-            2L,
-            2L,
+            1L,
+            1L,
         )
         worldNpcService?.load()
         ridingService?.start()

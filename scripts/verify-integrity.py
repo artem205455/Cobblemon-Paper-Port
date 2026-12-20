@@ -11,7 +11,9 @@ from pathlib import Path
 JAR = Path(sys.argv[1] if len(sys.argv) > 1 else "plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar")
 ORIGINAL_INDEX = "META-INF/cobblemon/paper/original-asset-files.txt"
 MODEL_INDEX = "META-INF/cobblemon/paper/pokemon-model-files.txt"
+ANIMATION_INDEX = "META-INF/cobblemon/paper/pokemon-animation-files.txt"
 PORT_ROOT = "data/cobblemon/port-assets/"
+ANIMATION_ROOT = "data/cobblemon/animation-assets/"
 CONVERTED_PREFIXES = (
     "assets/cobblemon/bedrock/pokemon/models/",
     "assets/cobblemon/bedrock/npcs/models/",
@@ -54,7 +56,7 @@ def main() -> int:
         if len(names) != len(set(names)):
             fail("JAR contains duplicate entry names")
         name_set = set(names)
-        for entry in (ORIGINAL_INDEX, MODEL_INDEX):
+        for entry in (ORIGINAL_INDEX, MODEL_INDEX, ANIMATION_INDEX):
             if entry not in name_set:
                 fail(f"missing JAR index: {entry}")
         original_index = [
@@ -67,10 +69,34 @@ def main() -> int:
             for line in archive.read(MODEL_INDEX).decode("utf-8").splitlines()
             if line.strip()
         ]
+        animation_index = [
+            line.strip()
+            for line in archive.read(ANIMATION_INDEX).decode("utf-8").splitlines()
+            if line.strip()
+        ]
         if len(original_index) != len(set(original_index)):
             fail("duplicate entries in original-asset-files.txt")
         if len(model_index) != len(set(model_index)):
             fail("duplicate entries in pokemon-model-files.txt")
+        if len(animation_index) != len(set(animation_index)):
+            fail("duplicate entries in pokemon-animation-files.txt")
+        expected_animations = {ANIMATION_ROOT + entry for entry in animation_index}
+        actual_animations = {
+            name for name in names if name.startswith(ANIMATION_ROOT) and not name.endswith("/")
+        }
+        animation_missing = sorted(expected_animations - actual_animations)
+        animation_unexpected = sorted(actual_animations - expected_animations)
+        if animation_missing:
+            fail(f"missing original animation assets ({len(animation_missing)}): {animation_missing[:5]}")
+        if animation_unexpected:
+            fail(f"unexpected unindexed animation assets ({len(animation_unexpected)}): {animation_unexpected[:5]}")
+        animation_clips = [n for n in animation_index if "/animations/" in n and n.endswith(".animation.json")]
+        animation_posers = [n for n in animation_index if "/posers/" in n and n.endswith(".json")]
+        if len(animation_clips) < 1000 or len(animation_posers) < 750:
+            fail(
+                f"too few original animation files: clips={len(animation_clips)} "
+                f"posers={len(animation_posers)}"
+            )
         expected_assets = {PORT_ROOT + entry for entry in original_index} | {
             PORT_ROOT + entry for entry in model_index
         }
@@ -112,13 +138,20 @@ def main() -> int:
             digest.update(archive.read(name))
         assets_sha = digest.hexdigest()
         index_sha = hashlib.sha256(
-            ("\n".join(original_index) + "\n---\n" + "\n".join(model_index)).encode("utf-8")
+            (
+                "\n".join(original_index)
+                + "\n---\n"
+                + "\n".join(model_index)
+                + "\n---\n"
+                + "\n".join(animation_index)
+            ).encode("utf-8")
         ).hexdigest()
         print(
             "Index: "
             f"original={len(original_index)} models={len(item_models)}/{len(block_models)} "
             f"textures={len(item_textures)}/{len(block_textures)}/{len(pokemon_textures)} "
             f"sounds={len(sounds)} pokemon_models={len(pokemon_models)} npc_models={len(npc_models)} "
+            f"animation_clips={len(animation_clips)} animation_posers={len(animation_posers)} "
             f"sha256={index_sha}"
         )
         print(f"PORT_ASSETS_SHA256: {assets_sha} files={len(actual_assets)}")

@@ -308,10 +308,114 @@ class GameService private constructor(
     // ---------------------------------------------------------------------
 
     override fun onBattleMessage(battle: PokemonBattle, message: String) {
+        try {
+            playBattleVisuals(battle, message)
+        } catch (e: RuntimeException) {
+            plugin.logger.log(Level.FINE, "Battle visual effect failed for '$message'", e)
+        }
         val component = Component.text(message, NamedTextColor.GRAY)
         for (actor in battle.actors) {
             actor.playerId?.let(Bukkit::getPlayer)?.sendMessage(component)
         }
+    }
+
+    /** The wild marker stand participating in [battle], when the battle is wild. */
+    private fun wildStandFor(battle: PokemonBattle): ArmorStand? {
+        val wild = battle.actors.firstOrNull {
+            it.type == com.cobblemon.paper.engine.battles.ActorType.WILD
+        } ?: return null
+        for (battlePokemon in wild.pokemonList) {
+            val entityId = wildEntities[battlePokemon.pokemon.uuid] ?: continue
+            val stand = (try { Bukkit.getEntity(entityId) } catch (_: RuntimeException) { null }) as? ArmorStand
+            if (stand != null && stand.isValid) return stand
+        }
+        return null
+    }
+
+    private fun battleArena(battle: PokemonBattle): Location? {
+        wildStandFor(battle)?.let { return it.location.clone() }
+        for (actor in battle.actors) {
+            val player = actor.playerId?.let(Bukkit::getPlayer) ?: continue
+            return player.location.clone()
+        }
+        return null
+    }
+
+    /**
+     * Synchronizes world visuals with Showdown battle messages: original move
+     * actor/target sounds, original attack/faint rig poses, vanilla particle
+     * hit/status/faint effects and send-out ball effects.
+     */
+    private fun playBattleVisuals(battle: PokemonBattle, message: String) {
+        val arena = battleArena(battle) ?: return
+        val stand = wildStandFor(battle)
+        val target = stand?.location ?: arena
+        when {
+            message.endsWith(" was sent out!") -> {
+                val wild = stand?.let { plugin.games?.readWildPokemon(it) }
+                if (stand != null && wild != null) {
+                    VisualEffects.sendOut(
+                        plugin,
+                        stand.location,
+                        wild.caughtBall?.path ?: "poke_ball",
+                        wild.species.id.path,
+                        wild.form.name,
+                        wild.shiny,
+                    )
+                }
+            }
+            message.contains(" used ") && message.endsWith("!") -> {
+                val moveName = message.substringAfter(" used ").removeSuffix("!")
+                val moveId = toShowdownId(moveName)
+                val moveType = try {
+                    com.cobblemon.paper.engine.moves.Moves.getByName(moveId)?.elementalType?.path
+                } catch (_: RuntimeException) {
+                    null
+                }
+                VisualEffects.battleMove(arena, target, moveId, moveType)
+                if (stand != null) {
+                    PokemonDisplay.playStandState(
+                        plugin,
+                        stand.uniqueId,
+                        com.cobblemon.paper.engine.visual.PoseState.ATTACK,
+                        1.4,
+                    )
+                }
+            }
+            message.endsWith(" took damage!") -> {
+                VisualEffects.battleHit(target)
+            }
+            message.endsWith(" fainted!") -> {
+                handleFaintVisual(battle)
+            }
+            message.contains(" was afflicted with ") -> {
+                val status = message.substringAfter(" was afflicted with ")
+                    .removeSuffix("!")
+                VisualEffects.battleStatus(target, status)
+            }
+            message.endsWith(" forfeited the battle.") -> {
+                VisualEffects.battleEnd(arena, false)
+            }
+        }
+    }
+
+    override fun onFaint(
+        battle: PokemonBattle,
+        battlePokemon: com.cobblemon.paper.engine.battles.BattlePokemon,
+    ) {
+        handleFaintVisual(battle)
+    }
+
+    private fun handleFaintVisual(battle: PokemonBattle) {
+        val stand = wildStandFor(battle) ?: return
+        val wild = plugin.games?.readWildPokemon(stand)
+        PokemonDisplay.playStandState(
+            plugin,
+            stand.uniqueId,
+            com.cobblemon.paper.engine.visual.PoseState.FAINT,
+            4.0,
+        )
+        VisualEffects.battleFaint(stand.location, wild?.species?.id?.path, wild?.form?.name)
     }
 
     override fun onActorMessage(battle: PokemonBattle, actor: BattleActor, message: String) {
@@ -430,6 +534,7 @@ class GameService private constructor(
     }
 
     private fun handleBattleEnd(battle: PokemonBattle, result: BattleResult) {
+        val arena = battleArena(battle)
         val outcomeText = when (result.outcome) {
             BattleOutcome.CAPTURE -> "The wild Pokémon was caught!"
             BattleOutcome.VICTORY -> "You won the battle!"
@@ -494,6 +599,9 @@ class GameService private constructor(
             }
         }
         levelSnapshots.remove(battle.battleId)
+        if (arena != null) {
+            VisualEffects.battleEnd(arena, result.outcome == BattleOutcome.VICTORY)
+        }
     }
 
     private fun giveWildDrops(battle: PokemonBattle, result: BattleResult) {
@@ -657,7 +765,9 @@ class GameService private constructor(
             player.sendMessage(Component.text("Hold a Poké Ball in your main hand or use /battle catch <ball>.", NamedTextColor.RED))
             return
         }
-        com.cobblemon.paper.plugin.audio.CobblemonSounds.play(player, "poke_ball.throw", 0.8F)
+        val target = wildStandFor(actor.battle)?.location
+            ?: player.location.clone().add(player.location.direction.clone().multiply(4.0))
+        VisualEffects.throwBall(plugin, player, target, ball)
         choose(player, actor, listOf(BattleAction.Catch(PokeballItems.caughtBallIdentifier(ball))))
     }
 
@@ -724,6 +834,12 @@ class GameService private constructor(
             alreadyOwned = session.isSpeciesCaught(target.pokemon.species.id),
         )
         val result = CaptureCalculator.calculate(attempt, Random.Default)
+        val stand = wildEntities[target.pokemon.uuid]?.let { entityId ->
+            (try { Bukkit.getEntity(entityId) } catch (_: RuntimeException) { null }) as? ArmorStand
+        }
+        val captureLocation = stand?.location
+            ?: player.location.clone().add(player.location.direction.clone().multiply(4.0))
+        VisualEffects.capture(plugin, captureLocation, ballId, result.shakes, result.success)
         return CaptureResolution(ball, target, result, consumed = true)
     }
 
@@ -752,9 +868,10 @@ class GameService private constructor(
             alreadyOwned = session.isSpeciesCaught(pokemon.species.id),
         )
         val result = CaptureCalculator.calculate(attempt, Random.Default)
-        com.cobblemon.paper.plugin.audio.CobblemonSounds.play(
-            player, if (result.success) "poke_ball.capture_succeeded" else "poke_ball.shake", 0.7F,
-        )
+        val targetLocation = entity?.location?.clone()
+            ?: player.location.clone().add(player.location.direction.clone().multiply(4.0))
+        VisualEffects.throwBall(plugin, player, targetLocation, id)
+        VisualEffects.capture(plugin, targetLocation, id, result.shakes, result.success, delayTicks = 8L)
         if (result.success) {
             pokemon.originalTrainer = player.uniqueId.toString()
             pokemon.originalTrainerName = player.name

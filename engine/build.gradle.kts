@@ -51,6 +51,13 @@ val copiedAssetDirectories = listOf(
     "textures/npcs",
     "textures/gui/pc/wallpaper",
 )
+// Server-side original animation data (animation clips and posers/controllers).
+// These are read from the JAR to animate the converted models; they are not
+// streamed into the client resource pack verbatim.
+val copiedAnimationDirectories = listOf(
+    "bedrock/pokemon/animations",
+    "bedrock/pokemon/posers",
+)
 // Bedrock geometry is copied into the JAR for conversion to Java models, but is
 // not placed in the resource pack itself.
 val convertedAssetDirectories = listOf("bedrock/pokemon/models", "bedrock/npcs/models")
@@ -105,6 +112,13 @@ copiedAssetFiles.forEach { file ->
             "Fetch the original assets at the pinned commit before building."
     }
 }
+copiedAnimationDirectories.forEach { directory ->
+    require(originalAssets.resolve(directory).isDirectory) {
+        "Original Cobblemon animation directory '$directory' not found at " +
+            "${originalAssets.resolve(directory).absolutePath}. " +
+            "Fetch the original assets at the pinned commit before building."
+    }
+}
 convertedAssetDirectories.forEach { directory ->
     require(originalAssets.resolve(directory).isDirectory) {
         "Original Cobblemon asset directory '$directory' not found at " +
@@ -141,7 +155,41 @@ val copyOriginalGameData by tasks.registering(Sync::class) {
             into("data/cobblemon/port-assets/assets/cobblemon/$directory")
         }
     }
+    copiedAnimationDirectories.forEach { directory ->
+        from(originalAssets.resolve(directory)) {
+            into("data/cobblemon/animation-assets/assets/cobblemon/$directory")
+        }
+    }
     into(generatedGameDataDir)
+}
+
+val generatedAnimationIndexDir = layout.buildDirectory
+    .dir("generated/pokemon-animation-index").get().asFile
+
+val generatePokemonAnimationIndex by tasks.registering {
+    group = "cobblemon"
+    description = "Generates the classpath index for the original Pokémon animations and posers."
+    copiedAnimationDirectories.forEach { directory ->
+        inputs.dir(originalAssets.resolve(directory))
+    }
+    val indexFile = File(
+        generatedAnimationIndexDir,
+        "META-INF/cobblemon/paper/pokemon-animation-files.txt",
+    )
+    outputs.file(indexFile)
+
+    doLast {
+        val root = originalAssets.toPath()
+        val entries = mutableListOf<String>()
+        copiedAnimationDirectories.forEach { directory ->
+            originalAssets.resolve(directory).walkTopDown()
+                .filter { it.isFile && it.extension == "json" }
+                .map { "assets/cobblemon/" + root.relativize(it.toPath()).toString().replace(File.separatorChar, '/') }
+                .forEach { entries.add(it) }
+        }
+        indexFile.parentFile.mkdirs()
+        indexFile.writeText(entries.sorted().joinToString("\n"))
+    }
 }
 
 fun registerIndexTask(
@@ -272,6 +320,7 @@ sourceSets {
         resources.srcDir(generatedIndexDir)
         resources.srcDir(generatedOriginalAssetIndexDir)
         resources.srcDir(generatedPokemonModelIndexDir)
+        resources.srcDir(generatedAnimationIndexDir)
     }
 }
 
@@ -282,5 +331,6 @@ tasks.processResources {
         generateGameDataIndexes,
         generateOriginalAssetIndex,
         generatePokemonModelIndex,
+        generatePokemonAnimationIndex,
     )
 }
