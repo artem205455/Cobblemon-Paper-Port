@@ -24,7 +24,7 @@ Cobblemon в resource pack (геометрия покемонов, форм, shi
 конвертируется в Java-модели и отображается ItemDisplay) и встроенным
 HTTP-хостингом этого пака с переиспользованием по fingerprint.
 
-Всё это подтверждено зелёным CI (сборка, **155 тестов**, Shadow JAR,
+Всё это подтверждено зелёным CI (сборка, **160 тестов**, Shadow JAR,
 проверка целостности ресурсов и SHA-256, smoke-запуск на реальном Paper
 1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, встроенный
 pack host и подключённым клиентским ботом, который прошёл загрузку пака,
@@ -34,11 +34,18 @@ GUI, поиск/drag/detail, doubles, приглашение/принятие/д
 и повторным запуском Paper на тех же мире и MySQL с проверкой
 `RESTART_SMOKE_RESULT PASSED`.
 
-Это всё ещё **не полный автономный порт Cobblemon**: модели/текстуры
-покемонов (включая формы/shiny/Gmax), NPC и блоков-машин отображаются, но
-статичны (bind pose, без анимаций и render controllers; выбор формы/shiny
+Это всё ещё **не полный автономный порт Cobblemon**: для покемонов с
+оригинальными poser/клипами реализован серверный скелетный rig (по одному
+`ItemDisplay` на кость с кубами, оригинальные per-bone модели, оригинальные
+Bedrock-клипы с Molang и иерархией костей, состояния IDLE/WALK/RUN/SLEEP/
+ATTACK/FAINT и `q.look`); виды без оригинального rig используют статичную
+bind-pose модель. Оригинальные Snowstorm-частицы клиентские и заменены
+vanilla-частицами; quirk-анимации (blink и т.п.) разбираются, но
+автоматически не планируются; повороты отдельных кубов >45° или по
+нескольким осям не выражаются vanilla Java-моделью (анимация кости при этом
+работает); зеркальные флаги bedrock не запекаются; выбор формы/shiny
 основан на сопоставлении токенов и может использовать ближайшую модель
-или fallback, зеркальные флаги bedrock не учитываются), маунты — невидимые
+или fallback; маунты — невидимые
 реальные сущности с отдельной видимой моделью покемона, NPC — невидимый
 hitbox с видимой моделью `trainer`/`sacchi`/`steve`/`alex`, но без
 диалогов и тренировочного UI, обои боксов показываются превью-иконкой в
@@ -49,29 +56,29 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50637875772
-  (job `156251111441`, коммит
-  `6a1467aa975c65f6f5d0e4368bb5fc673ac25763`, 155 тестов, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50646263541
+  (job `156277466323`, коммит
+  `608c495958fa2936f51a29243843c1d78306f1bf`, 160 тестов, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
   test на JDK 25 с GraalJS 25.0.0, реальный клиентский бот включая
-  стартовый покебол, меню яиц призыва, модели покеболов, анимацию,
-  приглашение/два клика/экран ожидания/отсчёт `/duel` и проверка
-  перезапуска — success, 5m 20s).
+  стартовый покебол, меню яиц призыва, модели покеболов, оригинальные
+  скелетные rig-анимации, приглашение/два клика/экран ожидания/отсчёт
+  `/duel` и проверка перезапуска — success, 7m 56s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `db68c367aee47b66ee9e05e4e359c22004ecdcad0d62c3c5e6e5c8b70a178383`;
+  `88c0c51768074a3a5a211a32af67e84d21aa008b3bdc77487576792f192a5ead`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
 - Итоговый Velocity JAR в CI:
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar` (SHA-256
   `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
   проверен `scripts/verify-velocity-jar.sh`).
-- Сгенерированный resource pack в CI: `71743505` байт, SHA-256
-  `69c2a30e6cc64c8fa5d8bc6de181278be0de15cafe694e48d8dc3f1bbb81a99f`
-  (`Resource pack integrity verified: files=19628 item_definitions=4252
-  models=3710`; проверены `testzip`, уникальность имён, обязательные записи
+- Сгенерированный resource pack в CI: `212654123` байт, SHA-256
+  `a48665b69f96d3ad5d033ff5b2734acd573102946c0aa146dfc285be24138fae`
+  (`Resource pack integrity verified: files=352167 item_definitions=170069
+  models=169527`; проверены `testzip`, уникальность имён, обязательные записи
   и ссылки моделей/родителей/текстур).
-- Обязательные проверки CI: **155 тестов** (engine 96, storage-mysql 16,
+- Обязательные проверки CI: **160 тестов** (engine 101, storage-mysql 16,
   plugin 21, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/
   NPC/NPC preset/mechanics/ride settings/seasonings/cooking recipe
@@ -497,7 +504,7 @@ PC GUI, а не полным фоном; часть условий спавна/
   проверяет сгенерированный ZIP (`testzip`, уникальность имён,
   обязательные записи, все `cobblemonpaper:` item-определения и их
   модели/родители/текстуры, отсутствие сырой bedrock-геометрии) и печатает
-  `Generated pack: bytes=71743505 sha256=69c2a30e6cc64c8fa5d8bc6de181278be0de15cafe694e48d8dc3f1bbb81a99f` и
+  `Generated pack: bytes=212654123 sha256=a48665b69f96d3ad5d033ff5b2734acd573102946c0aa146dfc285be24138fae` и
   `Resource pack integrity verified: ...`.
 - При строке `CobbleBot joined the game` скрипт выдаёт боту `op`
   (консольная команда `op CobbleBot`).
@@ -606,8 +613,8 @@ PC GUI, а не полным фоном; часть условий спавна/
   16. **Перезапуск**: Paper останавливается и запускается снова на тех же
       мире и MySQL; в логе `Reusing generated resource pack`, pack host
       снова отдаёт пак; `verify_generated_pack()` проверяет
-      сгенерированный ZIP и печатает `Generated pack: bytes=71743505
-      sha256=69c2a30e6cc64c8fa5d8bc6de181278be0de15cafe694e48d8dc3f1bbb81a99f`;
+      сгенерированный ZIP и печатает `Generated pack: bytes=212654123
+      sha256=a48665b69f96d3ad5d033ff5b2734acd573102946c0aa146dfc285be24138fae`;
       второй бот (`scripts/restart-smoke.mjs`)
       проверяет `/pokemon list` → `Party (6/6)`, `/pokemon info pc 2` →
       `Squirtle Lv.9`, `/pokemon info party 1` → `Pikachu Lv.10` и
@@ -631,12 +638,16 @@ PC GUI, а не полным фоном; часть условий спавна/
   (бот проверяет записи ZIP с валидацией ссылок и наличие
   display-сущностей). Однако проверка шла через mineflayer-бота (протокол
   1.21.11), а не через графический Minecraft-клиент: экранный рендер,
-  точное позиционирование/масштаб и звук не проверялись вручную. Модели
-  статичны (bind pose, без анимаций и render controllers); выбор
-  формы/shiny основан на токенах имён и может выбрать ближайшую
-  оригинальную модель или fallback; зеркальные флаги bedrock не
-  учитываются; обои боксов показываются превью-иконкой в слоте информации
-  о боксе PC GUI, а не полным фоном.
+  точное позиционирование/масштаб и звук не проверялись вручную.
+  Оригинальные скелетные анимации исполняются серверно через per-bone
+  `ItemDisplay` и матрицы преобразований по оригинальным poser/клипам
+  (IDLE/WALK/RUN/SLEEP/ATTACK/FAINT и `q.look`); при этом Snowstorm-частицы,
+  quirk-циклы (blink и др.), повороты отдельных кубов >45°/по нескольким
+  осям и зеркальные флаги bedrock требуют ограничений или клиентского мода
+  для полного совпадения; выбор формы/shiny основан на токенах имён и может
+  выбрать ближайшую оригинальную модель или fallback; обои боксов
+  показываются превью-иконкой в слоте информации о боксе PC GUI, а не
+  полным фоном.
 - **Маунты/NPC**: riding использует реальные управляемые сущности
   (`Horse`/`OakBoat`/`HappyGhast`), которые невидимы, но над ними
   показывается отдельная `ItemDisplay`-модель покемона (её наличие и
@@ -689,18 +700,20 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50637875772`, коммит
-      `6a1467aa975c65f6f5d0e4368bb5fc673ac25763`).
-- [x] Обязательные написанные тесты выполняются и проходят (155 тестов,
-      engine 96 / storage-mysql 16 / plugin 21 / duel-protocol 14 /
-      velocity 8), включая `StarterSelectorTest`, `ConfigTextTest` и
-      `GeneratedResourcePackTest` для яиц призыва.
+- [x] Модули компилируются в реальном CI (run `50646263541`, коммит
+      `608c495958fa2936f51a29243843c1d78306f1bf`).
+- [x] Обязательные написанные тесты выполняются и проходят (160 тестов,
+      engine 101 / storage-mysql 16 / plugin 21 / duel-protocol 14 /
+      velocity 8), включая `StarterSelectorTest`, `ConfigTextTest`,
+      `VisualAnimationTest` (реальные poser/клипы Slowpoke/Slaking/Bulbasaur
+      и Molang) и `GeneratedResourcePackTest` для яиц призыва и per-bone
+      моделей rig.
 - [x] CI успешно завершён (run `50637875772`, job `156251111441`, 5m 20s,
       включая Paper runtime smoke на JDK 25).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`db68c367aee47b66ee9e05e4e359c22004ecdcad0d62c3c5e6e5c8b70a178383`)
+      (`88c0c51768074a3a5a211a32af67e84d21aa008b3bdc77487576792f192a5ead`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
       `scripts/verify-velocity-jar.sh`. 
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.

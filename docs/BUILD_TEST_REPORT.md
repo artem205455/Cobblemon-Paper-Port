@@ -2,16 +2,16 @@
 
 ## Статус
 
-**РЕАЛЬНАЯ СБОРКА, 155 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
+**РЕАЛЬНАЯ СБОРКА, 160 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
 MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ (ВКЛЮЧАЯ ПРИГЛАШЕНИЕ, ДВА КЛИКА, ЭКРАН ОЖИДАНИЯ И ОТСЧЁТ /duel)
 И ПЕРЕЗАПУСК СЕРВЕРА ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50637875772
-- Коммит проверки: `6a1467aa975c65f6f5d0e4368bb5fc673ac25763`
-- Job: `Build, test and verify JAR` (`156251111441`)
-- Результат: **success** за 5m 20s (сборка/тесты, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50646263541
+- Коммит проверки: `608c495958fa2936f51a29243843c1d78306f1bf`
+- Job: `Build, test and verify JAR` (`156277466323`)
+- Результат: **success** за 7m 56s (сборка/тесты, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
   Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0 и проверкой
   перезапуска)
@@ -208,7 +208,7 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
       проверяет сгенерированный ZIP (`testzip`, уникальность имён,
       обязательные записи, модели/родители/текстуры всех
       `cobblemonpaper:` item-определений, отсутствие сырой bedrock-геометрии)
-      и печатает `Generated pack: bytes=71743505 sha256=69c2a30e6cc64c8fa5d8bc6de181278be0de15cafe694e48d8dc3f1bbb81a99f`;
+      и печатает `Generated pack: bytes=212654123 sha256=a48665b69f96d3ad5d033ff5b2734acd573102946c0aa146dfc285be24138fae`;
       второй бот `scripts/restart-smoke.mjs` проверяет `/pokemon list` →
       `Party (6/6)`, `/pokemon info pc 2` → `Squirtle Lv.9`, `/pokemon
       info party 1` → `Pikachu Lv.10` и `Nickname: Sparky`, `/pokemon dex`
@@ -219,12 +219,12 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `156173292782` — 4m 53s).
+Результат smoke test: **PASSED** (job `156277466323` — 7m 56s).
 Артефакты при этом не загружались и не публиковались. Размер и SHA-256
-сгенерированного пака: `71743505` байт,
-`69c2a30e6cc64c8fa5d8bc6de181278be0de15cafe694e48d8dc3f1bbb81a99f`;
-`Resource pack integrity verified: files=19628 item_definitions=4252
-models=3710`.
+сгенерированного пака: `212654123` байт,
+`a48665b69f96d3ad5d033ff5b2734acd573102946c0aa146dfc285be24138fae`;
+`Resource pack integrity verified: files=352167 item_definitions=170069
+models=169527`.
 
 ## Результаты тестов
 
@@ -233,12 +233,12 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
-| `engine` | 96 | Все прошли |
+| `engine` | 101 | Все прошли |
 | `storage-mysql` | 16 | Все прошли, MySQL 8.4 Testcontainers |
 | `plugin` | 21 | Все прошли |
 | `duel-protocol` | 14 | Все прошли |
 | `velocity` | 8 | Все прошли |
-| **Итого** | **155** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **160** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
@@ -335,7 +335,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=db68c367aee47b66ee9e05e4e359c22004ecdcad0d62c3c5e6e5c8b70a178383`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=88c0c51768074a3a5a211a32af67e84d21aa008b3bdc77487576792f192a5ead`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`
@@ -511,10 +511,22 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   модели (включая формы, shiny, Gmax, NPC и обои) проверены как записи ZIP
   с проверкой ссылок, наличие `ItemDisplay`-сущностей и sound-пакеты, но
   экранный рендер и точное позиционирование/масштаб не проверялись
-  вручную. Модели покемонов/NPC/блоков статичны (bind pose, без анимаций и
-  render controllers); выбор формы/shiny основан на сопоставлении токенов
-  имён геометрии/текстур и может выбрать ближайшую оригинальную модель
-  или fallback; зеркальные флаги bedrock не учитываются; блоки-машины
+  вручную. Для покемонов с оригинальными poser/клипами сервер теперь
+  создаёт скелетный rig: по одному `ItemDisplay` на каждую кость с кубами,
+  отдельные сгенерированные модели/определения костей, а каждый тик
+  вычисляет матрицу преобразования из оригинального poser (IDLE/WALK/RUN/
+  SLEEP/ATTACK/FAINT, `q.look`) и Bedrock-клипов с Molang (keyframes,
+  `pre`/`post`, `lerp_mode`, `q.anim_time`) по иерархии костей. Ограничения:
+  оригинальные Snowstorm-частицы клиентские и не отдаются Paper (в бою/
+  захвате используются vanilla-частицы, оригинальные звуки и состояния
+  rig); quirk-анимации (`q.bedrock_quirk`, например blink) разбираются, но
+  автоматически планируются только pose-клипы; vanilla Java-модель не
+  выражает поворот одного куба более чем по одной оси или больше ±45°, поэтому
+  такие редкие повороты кубов остаются без вращения внутри кости (анимация
+  самой кости применяется); зеркальные флаги bedrock не запекаются; выбор
+  формы/shiny основан на сопоставлении токенов имён геометрии/текстур и
+  может выбрать ближайшую оригинальную модель или fallback; виды без
+  оригинального poser/анимации используют статичную bind-pose модель; блоки-машины
   остаются ванильными блоками с PDC и коллизией, поверх которых показан
   `ItemDisplay` с оригинальной блочной моделью; обои боксов показываются
   иконкой-превью в слоте информации о боксе PC GUI, а не полным фоном.

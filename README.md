@@ -561,7 +561,7 @@ the pinned Cobblemon data (including `ride_settings`, `seasonings` and
 scripts`), builds all modules with the Gradle Wrapper, runs engine tests
 (including real Showdown battles in GraalJS), MySQL Testcontainers tests,
 plugin tests, duel protocol tests and Velocity router tests, verifies that
-the mandatory suites actually executed (**155 tests**: engine 96,
+the mandatory suites actually executed (**160 tests**: engine 101,
 storage-mysql 16, plugin 21, duel-protocol 14, velocity 8), and verifies the
 resulting Shadow JAR (relocations, original data resources and indexes,
 converted Pokémon/NPC geometry index, Showdown archive, no
@@ -586,19 +586,21 @@ checks `RESTART_SMOKE_RESULT PASSED` (reused pack fingerprint, restored
 party, PC, nickname, Pokédex progress, healing and no load errors). CI does
 not upload artifacts or create releases.
 
-Latest green run (155 tests, Shadow JAR and Velocity plugin JAR, resource
+Latest green run (160 tests, Shadow JAR and Velocity plugin JAR, resource
 integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test on JDK 25 with
 GraalJS 25.0.0, real client bot including starter ball, spawn egg menu,
-Poké Ball models, display animation, `/duel` invitation, two-click selection,
-waiting screen and shared countdown, and restart persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50637875772
-(job `156251111441`, commit
-`6a1467aa975c65f6f5d0e4368bb5fc673ac25763`, 5m 20s; Paper JAR SHA-256
-`db68c367aee47b66ee9e05e4e359c22004ecdcad0d62c3c5e6e5c8b70a178383`;
+Poké Ball models, original skeletal rig animation, `/duel` invitation,
+two-click selection, waiting screen and shared countdown, and restart
+persistence):
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50646263541
+(job `156277466323`, commit
+`608c495958fa2936f51a29243843c1d78306f1bf`, 7m 56s; Paper JAR SHA-256
+`88c0c51768074a3a5a211a32af67e84d21aa008b3bdc77487576792f192a5ead`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
-generated pack `72623833` bytes, SHA-256
-`113a0f678974d8aa4932c86348ea70438648312f1e4d8e7c9a15f0e26bc9dafe`).
+generated pack `212654123` bytes, SHA-256
+`a48665b69f96d3ad5d033ff5b2734acd573102946c0aa146dfc285be24138fae`,
+`files=352167 item_definitions=170069 models=169527`).
 
 ## Known remaining work
 

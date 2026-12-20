@@ -385,9 +385,6 @@ class GameService private constructor(
             message.endsWith(" took damage!") -> {
                 VisualEffects.battleHit(target)
             }
-            message.endsWith(" fainted!") -> {
-                handleFaintVisual(battle)
-            }
             message.contains(" was afflicted with ") -> {
                 val status = message.substringAfter(" was afflicted with ")
                     .removeSuffix("!")
@@ -403,6 +400,10 @@ class GameService private constructor(
         battle: PokemonBattle,
         battlePokemon: com.cobblemon.paper.engine.battles.BattlePokemon,
     ) {
+        val wild = battle.actors.firstOrNull {
+            it.type == com.cobblemon.paper.engine.battles.ActorType.WILD
+        } ?: return
+        if (battlePokemon !in wild.pokemonList) return
         handleFaintVisual(battle)
     }
 
