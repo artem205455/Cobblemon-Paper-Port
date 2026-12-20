@@ -32,6 +32,10 @@ forbid_prefix() {
   fi
 }
 
+require_entry "com/cobblemon/paper/engine/battles/showdown/GraalShowdownService.class"
+require_entry "com/cobblemon/paper/engine/battles/showdown/GraalVmRuntimeLoader.class"
+require_entry "com/cobblemon/paper/engine/battles/showdown/ShowdownDiagnostics.class"
+require_entry "com/cobblemon/paper/engine/battles/showdown/runtime/GraalShowdownRuntime.class"
 require_entry "com/cobblemon/paper/plugin/CobblemonPaperPlugin.class"
 require_entry "com/cobblemon/paper/plugin/duel/DuelService.class"
 require_entry "com/cobblemon/paper/plugin/duel/DuelPayloads.class"
@@ -218,6 +222,16 @@ fi
 
 if ! unzip -p "$JAR" plugin.yml | grep -q "version: '0.1.0-SNAPSHOT'"; then
   echo "ERROR: plugin.yml version was not expanded" >&2
+  exit 1
+fi
+
+if unzip -p "$JAR" plugin.yml | grep -q '^libraries:'; then
+  echo "ERROR: plugin.yml must not declare GraalVM libraries; the plugin loads them into plugins/Cobblemon/graaljs" >&2
+  exit 1
+fi
+
+if grep -q "^org/graalvm/" "$ENTRIES"; then
+  echo "ERROR: GraalVM classes must not be bundled in the plugin JAR" >&2
   exit 1
 fi
 

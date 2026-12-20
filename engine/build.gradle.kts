@@ -12,8 +12,9 @@ kotlin {
 
 dependencies {
     implementation(libs.gson)
-    // GraalJS provides Showdown at runtime: Paper downloads it through the
-    // plugin.yml libraries list, and the unit tests use the test runtime below.
+    // GraalJS is compiled against in the isolated runtime class, loaded at
+    // runtime from the plugin's plugins/Cobblemon/graaljs folder (or the test
+    // classpath in unit tests) by GraalVmRuntimeLoader.
     compileOnly(libs.graal.polyglot)
 
     testImplementation(libs.junit.jupiter)

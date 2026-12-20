@@ -1,4 +1,7 @@
 # Cobblemon (Paper) configuration.
+# Plugin folder: plugins/Cobblemon (this config.yml lives there).
+# The GraalJS runtime JARs are loaded from plugins/Cobblemon/graaljs; when they
+# are missing the plugin downloads them there from Maven Central on first start.
 #
 # Database settings can be overridden with environment variables:
 # COBBLEMON_DB_HOST, COBBLEMON_DB_PORT, COBBLEMON_DB_NAME,

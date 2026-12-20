@@ -1245,7 +1245,10 @@ class GameService private constructor(
             loader.getResourceAsStream("data/cobblemon/showdown.zip")?.use { zip ->
                 ShowdownArchive.install(zip, metadata, showdownDir)
             } ?: error("data/cobblemon/showdown.zip is missing from the plugin JAR")
-            val showdown = GraalShowdownService(showdownDir)
+            val showdown = GraalShowdownService(
+                showdownDir = showdownDir,
+                graalDir = plugin.dataFolder.resolve("graaljs"),
+            )
             try {
                 showdown.openConnection()
                 showdown.indicateSpeciesInitialized()

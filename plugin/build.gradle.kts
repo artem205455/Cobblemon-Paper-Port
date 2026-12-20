@@ -28,7 +28,8 @@ dependencies {
     compileOnly(libs.slf4j.api)
 
     // The plugin module tests load the engine registries; Graal is only needed
-    // at test runtime if a test starts a Showdown battle.
+    // at test runtime if a test starts a Showdown battle. In production the
+    // plugin's GraalVmRuntimeLoader downloads/loads it in plugins/Cobblemon/graaljs.
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.graal.polyglot)
     testRuntimeOnly(libs.junit.platform.launcher)

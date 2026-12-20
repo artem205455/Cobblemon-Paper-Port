@@ -3,6 +3,7 @@ package com.cobblemon.paper.plugin
 import com.cobblemon.paper.engine.data.PokemonJsonCodec
 import com.cobblemon.paper.engine.data.SpeciesRegistry
 import com.cobblemon.paper.engine.storage.PokemonStoreRepository
+import com.cobblemon.paper.engine.storage.StorageUnavailableException
 import com.cobblemon.paper.duel.protocol.DuelProtocol
 import com.cobblemon.paper.plugin.blocks.WorldBlockService
 import com.cobblemon.paper.plugin.command.DuelCommands
@@ -223,11 +224,19 @@ class CobblemonPaperPlugin : JavaPlugin() {
                         "Cobblemon is disabled: ${cause.message ?: cause.javaClass.simpleName}",
                         cause,
                     )
-                    logger.severe(
-                        "Pokémon features are disabled. Check that the Paper server provides the GraalJS " +
-                            "libraries from plugin.yml, plugins/Cobblemon/config.yml and the server log, " +
-                            "then restart."
-                    )
+                    if (cause is StorageUnavailableException) {
+                        logger.severe(
+                            "Check that MySQL is running and fix database.host/port/name/username/password " +
+                                "in plugins/Cobblemon/config.yml, then restart the server.",
+                        )
+                    } else {
+                        logger.severe(
+                            "Pokémon features are disabled. The GraalJS runtime is loaded from " +
+                                "plugins/Cobblemon/graaljs; check plugins/Cobblemon/config.yml, the " +
+                                "folder permissions, internet access for the first download, and the server log, " +
+                                "then restart.",
+                        )
+                    }
                 }
             }
     }

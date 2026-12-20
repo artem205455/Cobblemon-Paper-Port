@@ -7,18 +7,9 @@ authors: [Cobblemon Contributors]
 website: https://cobblemon.com
 softdepend: [ViaVersion, ViaBackwards, LuckPerms]
 
-# Showdown runs on GraalJS. Paper downloads these libraries at startup and
-# loads them into the plugin class loader; the Shadow JAR does not bundle them.
-libraries:
-  - org.graalvm.polyglot:polyglot:23.1.2
-  - org.graalvm.js:js-language:23.1.2
-  - org.graalvm.truffle:truffle-api:23.1.2
-  - org.graalvm.truffle:truffle-runtime:23.1.2
-  - org.graalvm.regex:regex:23.1.2
-  - org.graalvm.shadowed:icu4j:23.1.2
-  - org.graalvm.sdk:collections:23.1.2
-  - org.graalvm.sdk:nativeimage:23.1.2
-
+# Showdown runs on GraalJS. The plugin downloads/loads the GraalVM JARs in
+# plugins/Cobblemon/graaljs itself, so Paper's plugin.yml libraries loader is
+# not required.
 permissions:
   cobblemon.command.pokemon:
     description: Allows using /pokemon, /battle, /pokedex and /cobblemon

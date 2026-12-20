@@ -16,7 +16,8 @@ import java.util.UUID
  * simulator. The production implementation runs the original Cobblemon
  * Showdown bundle (MIT licensed, see THIRD_PARTY_NOTICES.md) in GraalJS; the
  * interface contains no Graal types so the engine and plugin only depend on
- * the API jar at compile time and the runtime comes from Paper libraries.
+ * the API jar at compile time and the plugin's GraalVmRuntimeLoader provides
+ * the runtime from plugins/Cobblemon/graaljs (or the test classpath in tests).
  */
 interface ShowdownService {
     /** Extracts the JS runtime, opens the JS context and boots `index.js`. */
