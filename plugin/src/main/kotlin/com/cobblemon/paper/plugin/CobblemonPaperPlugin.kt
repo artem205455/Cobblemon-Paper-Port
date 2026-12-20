@@ -318,14 +318,6 @@ class CobblemonPaperPlugin : JavaPlugin() {
 
     fun reloadRuntimeConfig(): ReloadResult {
         return try {
-            try {
-                reloadConfig()
-            } catch (e: RuntimeException) {
-                logger.warning(
-                    "plugins/Cobblemon/config.yml cannot be parsed as YAML " +
-                        "(${e.message ?: e.javaClass.simpleName}); reading it in tolerant mode."
-                )
-            }
             val newConfig = PluginConfig.load(this)
             saveIntervalSeconds = newConfig.saveIntervalSeconds
             applyRuntimeConfig(newConfig)

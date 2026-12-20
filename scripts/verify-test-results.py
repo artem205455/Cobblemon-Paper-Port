@@ -35,6 +35,7 @@ EXPECTED = {
         "com.cobblemon.paper.storage.mysql.MysqlPokemonStoreRepositoryTest": 12,
     },
     "plugin": {
+        "com.cobblemon.paper.plugin.config.ConfigTextTest": 4,
         "com.cobblemon.paper.plugin.session.PlayerSessionTest": 4,
         "com.cobblemon.paper.plugin.gameplay.GameplayServiceTest": 5,
         "com.cobblemon.paper.plugin.resource.GeneratedResourcePackTest": 3,
