@@ -878,7 +878,6 @@ class GameService private constructor(
             pokemon.caughtBall = PokeballItems.caughtBallIdentifier(id)
             val placement = session.place(pokemon)
             session.markCaught(pokemon)
-            entity?.remove()
             removeWildEntity(pokemon.uuid)
             if (placement == null) {
                 player.sendMessage(Component.text("You caught ${pokemon.describe()} but your storage is full!", NamedTextColor.RED))

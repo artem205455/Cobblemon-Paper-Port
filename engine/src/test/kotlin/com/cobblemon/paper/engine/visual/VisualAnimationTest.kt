@@ -74,10 +74,17 @@ class VisualAnimationTest {
         assertTrue(slakingText != null)
         val slaking = BedrockPoser.parse(JsonParser.parseString(slakingText!!).asJsonObject)
         assertTrue("animation.slaking.physical" in slaking.clipsFor(PoseState.ATTACK))
-        assertTrue(slaking.clipsFor(PoseState.FAINT).isNotEmpty())
+        assertTrue("animation.slaking.physical" in slaking.selectionFor(PoseState.ATTACK).clips)
         assertTrue(BedrockPoser.resolveExpression(
             "q.bedrock_primary('slaking', 'physical', q.curve('symmetrical_wide'))",
         ).contains("animation.slaking.physical"))
+
+        val bulbasaurText = resource(
+            animationRoot + "assets/cobblemon/bedrock/pokemon/posers/0001_bulbasaur/bulbasaur.json",
+        )
+        assertTrue(bulbasaurText != null)
+        val bulbasaur = BedrockPoser.parse(JsonParser.parseString(bulbasaurText!!).asJsonObject)
+        assertTrue("animation.bulbasaur.faint" in bulbasaur.clipsFor(PoseState.FAINT))
     }
 
     @Test

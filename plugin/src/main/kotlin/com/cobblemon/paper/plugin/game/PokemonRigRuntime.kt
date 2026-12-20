@@ -342,7 +342,7 @@ object PokemonRigRuntime {
         val yaw = location.yaw + 180F
         val moved = state.syncedLocation.world != location.world ||
             state.syncedLocation.distanceSquared(location) > 1e-6
-        val rotated = !yaw.equals(state.syncedYaw, 0.01F)
+        val rotated = state.syncedYaw.isNaN() || abs(yaw - state.syncedYaw) > 0.01F
         if (!moved && !rotated) return
         for (display in state.displays.values) {
             if (!display.isValid) continue
@@ -376,7 +376,8 @@ object PokemonRigRuntime {
         val boneMap = rig.bones.associateBy { it.name }
         val world = linkedMapOf<String, WorldBone>()
         val lookBones = selection.lookBones.toSet()
-        for (bone in rig.bones) {
+        fun resolveBone(bone: PokemonModels.RigBone, visiting: Set<String>): WorldBone {
+            world[bone.name]?.let { return it }
             val pose = sampled[bone.name] ?: DEFAULT_POSE
             val rx = bone.rotation[0] + pose.rotation[0]
             val ry = bone.rotation[1] + pose.rotation[1]
@@ -394,9 +395,15 @@ object PokemonRigRuntime {
                 (pose.position[1] * rig.fit).toFloat(),
                 (pose.position[2] * rig.fit).toFloat(),
             )
-            val parent = bone.parent?.let { world[it] }
             val parentBone = bone.parent?.let { boneMap[it] }
-            if (parent != null && parentBone != null) {
+            val parent = if (parentBone != null && parentBone.name != bone.name &&
+                parentBone.name !in visiting
+            ) {
+                resolveBone(parentBone, visiting + bone.name)
+            } else {
+                null
+            }
+            val result = if (parent != null && parentBone != null) {
                 val offset = Vector3f(
                     (bone.pivot[0] - parentBone.pivot[0]).toFloat() + delta.x,
                     (bone.pivot[1] - parentBone.pivot[1]).toFloat() + delta.y,
@@ -405,15 +412,20 @@ object PokemonRigRuntime {
                 parent.rotation.transform(offset)
                 offset.add(parent.position)
                 val quat = Quaternionf(parent.rotation).mul(local)
-                world[bone.name] = WorldBone(offset, quat, parent.scale * localScale)
+                WorldBone(offset, quat, parent.scale * localScale)
             } else {
                 val position = Vector3f(
                     bone.pivot[0].toFloat() + delta.x,
                     bone.pivot[1].toFloat() + delta.y,
                     bone.pivot[2].toFloat() + delta.z,
                 )
-                world[bone.name] = WorldBone(position, local, localScale)
+                WorldBone(position, local, localScale)
             }
+            world[bone.name] = result
+            return result
+        }
+        for (bone in rig.bones) {
+            resolveBone(bone, emptySet())
         }
         val targetHeight = (state.pokemon.form.height.coerceAtLeast(0.1F) / 10.0).toDouble()
         val height = rig.height.coerceAtLeast(1e-6)

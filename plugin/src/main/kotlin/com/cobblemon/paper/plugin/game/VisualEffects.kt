@@ -228,7 +228,7 @@ object VisualEffects {
         "fire" -> Particle.FLAME
         "water" -> Particle.SPLASH
         "electric" -> Particle.ELECTRIC_SPARK
-        "grass", "bug" -> Particle.VILLAGER_HAPPY
+        "grass", "bug" -> Particle.HAPPY_VILLAGER
         "ice" -> Particle.SNOWFLAKE
         "dragon" -> Particle.DRAGON_BREATH
         "psychic", "fairy" -> Particle.ENCHANT

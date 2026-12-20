@@ -65,7 +65,7 @@ object CobblemonSounds {
     /** Plays the first existing sound event of [events] at [location]. */
     fun playFirstNearby(
         location: Location,
-        events: List<String>,
+        events: Collection<String>,
         volume: Float = 0.7F,
         pitch: Float = 1F,
         radius: Double = 32.0,
@@ -80,7 +80,7 @@ object CobblemonSounds {
     }
 
     /** Plays the first existing sound event of [events] for one player. */
-    fun playFirst(player: Player, events: List<String>, volume: Float = 0.7F, pitch: Float = 1F): String? {
+    fun playFirst(player: Player, events: Collection<String>, volume: Float = 0.7F, pitch: Float = 1F): String? {
         for (event in events) {
             if (has(event)) {
                 play(player, event, volume, pitch)
