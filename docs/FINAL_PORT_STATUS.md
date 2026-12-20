@@ -24,7 +24,7 @@ Cobblemon в resource pack (геометрия покемонов, форм, shi
 конвертируется в Java-модели и отображается ItemDisplay) и встроенным
 HTTP-хостингом этого пака с переиспользованием по fingerprint.
 
-Всё это подтверждено зелёным CI (сборка, **147 тестов**, Shadow JAR,
+Всё это подтверждено зелёным CI (сборка, **151 тест**, Shadow JAR,
 проверка целостности ресурсов и SHA-256, smoke-запуск на реальном Paper
 1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, встроенный
 pack host и подключённым клиентским ботом, который прошёл загрузку пака,
@@ -49,16 +49,16 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50625653721
-  (job `156212885218`, коммит
-  `535dca3d492c6dc0a248bffdd416375f3fbd168f`, 147 тестов, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50630652543
+  (job `156228436269`, коммит
+  `528d2ad9ed62a24089e2f1636126dcd66134747d`, 151 тест, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
   test на JDK 25 с GraalJS 25.0.0, реальный клиентский бот включая
   приглашение/два клика/экран ожидания/отсчёт `/duel` и проверка
-  перезапуска — success, 5m 1s).
+  перезапуска — success, 4m 29s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `9f5cac55246668514a29f55a772722a761c4886febe44953b5365ba7c19c2b24`;
+  `c2351afbda5abbab4b87a05b933b82c62be92453f10485a80cd5b89054b3ff23`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
 - Итоговый Velocity JAR в CI:
@@ -70,8 +70,8 @@ PC GUI, а не полным фоном; часть условий спавна/
   (`Resource pack integrity verified: files=19628 item_definitions=4252
   models=3710`; проверены `testzip`, уникальность имён, обязательные записи
   и ссылки моделей/родителей/текстур).
-- Обязательные проверки CI: **147 тестов** (engine 93, storage-mysql 16,
-  plugin 16, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
+- Обязательные проверки CI: **151 тест** (engine 93, storage-mysql 16,
+  plugin 20, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/
   NPC/NPC preset/mechanics/ride settings/seasonings/cooking recipe
   индексы, `showdown.zip`/`showdown.json`, оригинальные ассеты в JAR и
@@ -688,17 +688,17 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50625653721`, коммит
-      `535dca3d492c6dc0a248bffdd416375f3fbd168f`).
-- [x] Обязательные написанные тесты выполняются и проходят (147 тестов,
-      engine 93 / storage-mysql 16 / plugin 16 / duel-protocol 14 /
-      velocity 8).
-- [x] CI успешно завершён (run `50625653721`, job `156212885218`, 5m 1s,
+- [x] Модули компилируются в реальном CI (run `50630652543`, коммит
+      `528d2ad9ed62a24089e2f1636126dcd66134747d`).
+- [x] Обязательные написанные тесты выполняются и проходят (151 тест,
+      engine 93 / storage-mysql 16 / plugin 20 / duel-protocol 14 /
+      velocity 8), включая `ConfigTextTest` для повреждённого YAML.
+- [x] CI успешно завершён (run `50630652543`, job `156228436269`, 4m 29s,
       включая Paper runtime smoke на JDK 25).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`9f5cac55246668514a29f55a772722a761c4886febe44953b5365ba7c19c2b24`)
+      (`c2351afbda5abbab4b87a05b933b82c62be92453f10485a80cd5b89054b3ff23`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
       `scripts/verify-velocity-jar.sh`. 
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.

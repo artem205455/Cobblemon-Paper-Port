@@ -457,10 +457,11 @@ features.
   an isolated classloader; `plugin.yml` `libraries` is not used and the
   GraalVM classes are not bundled in the Shadow JAR. GraalJS 25 fixes the
   `sun.misc.Unsafe.ensureClassInitialized` failure on Java 25 hosts.
-- If `plugins/Cobblemon/config.yml` has a YAML syntax error (for example a
-  wrong indentation or quote around the database password), the plugin logs a
-  warning and reads `database.*`, `storage.*` and the other settings in
-  tolerant mode instead of disabling itself.
+- If `plugins/Cobblemon/config.yml` has a YAML syntax error (for example an
+  unclosed quote on the line before the password), the plugin logs a warning
+  and reads `database.*`, `storage.*` and the other settings with the
+  tolerant parser (`ConfigText`) instead of disabling itself; the 4
+  `ConfigTextTest` cases cover this exact broken-YAML scenario.
 - Storage is configured in `plugins/Cobblemon/config.yml`: `storage.type`
   (`auto` by default, or `mysql` / `file`) and `storage.directory`
   (`playerdata` under `plugins/Cobblemon`). With `auto`, an unreachable MySQL
@@ -510,8 +511,8 @@ the pinned Cobblemon data (including `ride_settings`, `seasonings` and
 scripts`), builds all modules with the Gradle Wrapper, runs engine tests
 (including real Showdown battles in GraalJS), MySQL Testcontainers tests,
 plugin tests, duel protocol tests and Velocity router tests, verifies that
-the mandatory suites actually executed (**147 tests**: engine 93,
-storage-mysql 16, plugin 16, duel-protocol 14, velocity 8), and verifies the
+the mandatory suites actually executed (**151 tests**: engine 93,
+storage-mysql 16, plugin 20, duel-protocol 14, velocity 8), and verifies the
 resulting Shadow JAR (relocations, original data resources and indexes,
 converted Pokémon/NPC geometry index, Showdown archive, no
 Fabric/Forge/NeoForge classes, no server-provided Paper/SLF4J classes) and
@@ -535,14 +536,14 @@ checks `RESTART_SMOKE_RESULT PASSED` (reused pack fingerprint, restored
 party, PC, nickname, Pokédex progress, healing and no load errors). CI does
 not upload artifacts or create releases.
 
-Latest green run (147 tests, Shadow JAR and Velocity plugin JAR, resource
+Latest green run (151 tests, Shadow JAR and Velocity plugin JAR, resource
 integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test on JDK 25 with
 GraalJS 25.0.0, real client bot including the `/duel` invitation, two-click
 selection, waiting screen and shared countdown, and restart persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50625653721
-(job `156212885218`, commit
-`535dca3d492c6dc0a248bffdd416375f3fbd168f`, 5m 1s; Paper JAR SHA-256
-`9f5cac55246668514a29f55a772722a761c4886febe44953b5365ba7c19c2b24`;
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50630652543
+(job `156228436269`, commit
+`528d2ad9ed62a24089e2f1636126dcd66134747d`, 4m 29s; Paper JAR SHA-256
+`c2351afbda5abbab4b87a05b933b82c62be92453f10485a80cd5b89054b3ff23`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
 generated pack `71743505` bytes, SHA-256

@@ -2,16 +2,16 @@
 
 ## Статус
 
-**РЕАЛЬНАЯ СБОРКА, 147 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
+**РЕАЛЬНАЯ СБОРКА, 151 ТЕСТ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
 MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ (ВКЛЮЧАЯ ПРИГЛАШЕНИЕ, ДВА КЛИКА, ЭКРАН ОЖИДАНИЯ И ОТСЧЁТ /duel)
 И ПЕРЕЗАПУСК СЕРВЕРА ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50625653721
-- Коммит проверки: `535dca3d492c6dc0a248bffdd416375f3fbd168f`
-- Job: `Build, test and verify JAR` (`156212885218`)
-- Результат: **success** за 5m 1s (сборка/тесты, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50630652543
+- Коммит проверки: `528d2ad9ed62a24089e2f1636126dcd66134747d`
+- Job: `Build, test and verify JAR` (`156228436269`)
+- Результат: **success** за 4m 29s (сборка/тесты, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
   Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0 и проверкой
   перезапуска)
@@ -235,10 +235,10 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 |---|---:|---|
 | `engine` | 93 | Все прошли |
 | `storage-mysql` | 16 | Все прошли, MySQL 8.4 Testcontainers |
-| `plugin` | 16 | Все прошли |
+| `plugin` | 20 | Все прошли |
 | `duel-protocol` | 14 | Все прошли |
 | `velocity` | 8 | Все прошли |
-| **Итого** | **147** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **151** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
@@ -266,6 +266,9 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   `sslMode=PREFERRED` и `allowPublicKeyRetrieval` в JDBC URL, разбор
   `host:port` и `jdbc:mysql://...`, отказ при недопустимом host/port).
 - `plugin`: `PlayerSessionTest` (4), `GameplayServiceTest` (5),
+  `ConfigTextTest` (4: парсинг database при незакрытой кавычке в строке
+  выше, host из букв/цифр с `:port`, экранированные символы, лишние
+  отступы/табы/комментарии и отсутствующие ключи),
   `GeneratedResourcePackTest` (3: оригинальные ассеты и привязка
   tm/berry/sounds/block; fallback-иконки, `block_<id>` модели и
   детерминированный ZIP; сконвертированные `poke_*` модели/текстуры
@@ -332,7 +335,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=9f5cac55246668514a29f55a772722a761c4886febe44953b5365ba7c19c2b24`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=c2351afbda5abbab4b87a05b933b82c62be92453f10485a80cd5b89054b3ff23`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`
