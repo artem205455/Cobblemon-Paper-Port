@@ -455,7 +455,12 @@ features.
   `shadowed:icu4j`, `sdk:collections`, `sdk:nativeimage`, `sdk:word`,
   `sdk:jniutils`) from Maven Central into that folder and loads them through
   an isolated classloader; `plugin.yml` `libraries` is not used and the
-  GraalVM classes are not bundled in the Shadow JAR.
+  GraalVM classes are not bundled in the Shadow JAR. GraalJS 25 fixes the
+  `sun.misc.Unsafe.ensureClassInitialized` failure on Java 25 hosts.
+- If `plugins/Cobblemon/config.yml` has a YAML syntax error (for example a
+  wrong indentation or quote around the database password), the plugin logs a
+  warning and reads `database.*`, `storage.*` and the other settings in
+  tolerant mode instead of disabling itself.
 - Storage is configured in `plugins/Cobblemon/config.yml`: `storage.type`
   (`auto` by default, or `mysql` / `file`) and `storage.directory`
   (`playerdata` under `plugins/Cobblemon`). With `auto`, an unreachable MySQL
@@ -531,13 +536,13 @@ party, PC, nickname, Pokédex progress, healing and no load errors). CI does
 not upload artifacts or create releases.
 
 Latest green run (147 tests, Shadow JAR and Velocity plugin JAR, resource
-integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test, real client bot
-including the `/duel` invitation, two-click selection, waiting screen and
-shared countdown, and restart persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50623056832
-(job `156204822731`, commit
-`1102869e386be6b6d409cf2eb1534f91cf8a76ca`, 4m 0s; Paper JAR SHA-256
-`4cc55c91e37e7d769bee6109cc024673979f93dbcad820ba40c173407e2e64f3`;
+integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test on JDK 25 with
+GraalJS 25.0.0, real client bot including the `/duel` invitation, two-click
+selection, waiting screen and shared countdown, and restart persistence):
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50625653721
+(job `156212885218`, commit
+`535dca3d492c6dc0a248bffdd416375f3fbd168f`, 5m 1s; Paper JAR SHA-256
+`9f5cac55246668514a29f55a772722a761c4886febe44953b5365ba7c19c2b24`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
 generated pack `71743505` bytes, SHA-256

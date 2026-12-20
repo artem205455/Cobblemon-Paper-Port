@@ -8,12 +8,12 @@ MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50623056832
-- Коммит проверки: `1102869e386be6b6d409cf2eb1534f91cf8a76ca`
-- Job: `Build, test and verify JAR` (`156204822731`)
-- Результат: **success** за 4m 0s (сборка/тесты, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50625653721
+- Коммит проверки: `535dca3d492c6dc0a248bffdd416375f3fbd168f`
+- Job: `Build, test and verify JAR` (`156212885218`)
+- Результат: **success** за 5m 1s (сборка/тесты, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
-  Paper 1.21.11 runtime smoke test с реальным клиентским ботом и проверкой
+  Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0 и проверкой
   перезапуска)
 
 Локально на телефоне нет shell/JDK/Docker, поэтому проверка выполнялась
@@ -34,7 +34,7 @@ Releases, Packages).
 | Gson | `2.13.2` |
 | HikariCP | `6.3.3` |
 | MySQL Connector/J | `9.2.0` |
-| GraalVM Polyglot/JS/Truffle/Regex/ICU4J | `23.1.2` |
+| GraalVM Polyglot/JS/Truffle/Regex/ICU4J | `25.0.0` |
 | JUnit Jupiter | `5.11.4` |
 | JUnit Platform Launcher | `1.11.4` |
 | Testcontainers | `1.21.4` |
@@ -332,7 +332,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=4cc55c91e37e7d769bee6109cc024673979f93dbcad820ba40c173407e2e64f3`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=9f5cac55246668514a29f55a772722a761c4886febe44953b5365ba7c19c2b24`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`

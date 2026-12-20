@@ -49,15 +49,16 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50623056832
-  (job `156204822731`, коммит
-  `1102869e386be6b6d409cf2eb1534f91cf8a76ca`, 147 тестов, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50625653721
+  (job `156212885218`, коммит
+  `535dca3d492c6dc0a248bffdd416375f3fbd168f`, 147 тестов, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
-  test, реальный клиентский бот включая приглашение/два клика/экран
-  ожидания/отсчёт `/duel` и проверка перезапуска — success, 4m 0s).
+  test на JDK 25 с GraalJS 25.0.0, реальный клиентский бот включая
+  приглашение/два клика/экран ожидания/отсчёт `/duel` и проверка
+  перезапуска — success, 5m 1s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `4cc55c91e37e7d769bee6109cc024673979f93dbcad820ba40c173407e2e64f3`;
+  `9f5cac55246668514a29f55a772722a761c4886febe44953b5365ba7c19c2b24`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
 - Итоговый Velocity JAR в CI:
@@ -98,11 +99,13 @@ PC GUI, а не полным фоном; часть условий спавна/
   `2.2.20`, JVM target 21, Gradle Wrapper `8.14.3`, Shadow `9.2.2`.
 - Paper API `1.21.11-R0.1-SNAPSHOT`; Gson `2.13.2`, HikariCP `6.3.3`,
   MySQL Connector/J `9.2.0`, Testcontainers `1.21.4`, JUnit `5.11.4`.
-- GraalVM Polyglot/JS/Truffle/Regex/ICU4J `23.1.2`: `compileOnly` в
+- GraalVM Polyglot/JS/Truffle/Regex/ICU4J `25.0.0`: `compileOnly` в
   `engine`/`plugin`; плагин сам загружает рантайм из `plugins/Cobblemon/graaljs`
   (при отсутствии JAR скачивает закреплённый набор с Maven Central), без
   `libraries` в `plugin.yml`; в CI/тестах используется classpath, поэтому
-  `libraries` не требуется.
+  `libraries` не требуется. Версия 25.0.0 исправляет
+  `NoSuchMethodError: sun.misc.Unsafe.ensureClassInitialized` на Java 25;
+  CI дополнительно запускает runtime smoke на JDK 25.
 - Клиентский бот: `scripts/package.json` — `mineflayer` `4.39.1`,
   `minecraft-protocol` `1.68.0`, Node.js `>= 22`; `scripts/node_modules`
   и `scripts/package-lock.json` не коммитятся.
@@ -685,16 +688,17 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50623056832`, коммит
-      `1102869e386be6b6d409cf2eb1534f91cf8a76ca`).
+- [x] Модули компилируются в реальном CI (run `50625653721`, коммит
+      `535dca3d492c6dc0a248bffdd416375f3fbd168f`).
 - [x] Обязательные написанные тесты выполняются и проходят (147 тестов,
       engine 93 / storage-mysql 16 / plugin 16 / duel-protocol 14 /
       velocity 8).
-- [x] CI успешно завершён (run `50623056832`, job `156204822731`, 4m 0s).
+- [x] CI успешно завершён (run `50625653721`, job `156212885218`, 5m 1s,
+      включая Paper runtime smoke на JDK 25).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`4cc55c91e37e7d769bee6109cc024673979f93dbcad820ba40c173407e2e64f3`)
+      (`9f5cac55246668514a29f55a772722a761c4886febe44953b5365ba7c19c2b24`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
       `scripts/verify-velocity-jar.sh`. 
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
