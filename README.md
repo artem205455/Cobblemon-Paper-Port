@@ -617,8 +617,8 @@ generated pack `161718300` bytes, SHA-256
   the original Snowstorm battle/ambient particle JSONs are client-side and
   are not shipped/rendered by Paper, so battle/status/faint/ball effects use
   vanilla particles plus the original sound events and rig states; animation
-  quirks (`q.bedrock_quirk` such as blink) are parsed but only pose clips
-  are scheduled automatically; vanilla Java item models cannot express a
+  quirks (`q.bedrock_quirk` such as blink) are scheduled on their own
+  timeline (3 s first delay, ~7 s interval); vanilla Java item models cannot express a
   single cube rotation with more than one axis or beyond ±45°, so such rare
   cube rotations stay unrotated inside their bone (the bone animation itself
   is still applied); bedrock mirror flags are not baked; form/shiny
