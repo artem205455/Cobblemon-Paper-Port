@@ -358,7 +358,10 @@ object PokemonModels {
         val texture: TextureSet,
         val textureEntry: String,
         val keyBase: String,
+        /** Model path including the `poke/` folder, e.g. `poke/pikachu_male`. */
         val modelPath: String,
+        /** Model path without the `poke/` folder, used for per-bone keys. */
+        val bareModelPath: String,
         val definitionKey: String,
         val geometry: Geometry,
     )
@@ -388,7 +391,7 @@ object PokemonModels {
         }
         val suffix = textureSuffix(texture.baseName, species)
         val keyBase = if (suffix.isEmpty()) geo.base else "${geo.base}__$suffix"
-        val modelPath = if (shinyUsed) "${keyBase}__shiny" else keyBase
+        val bareModelPath = if (shinyUsed) "${keyBase}__shiny" else keyBase
         val geometry = geometry(geo.entry) ?: return null
         if (geometry.cubes.isEmpty()) return null
         val textureEntry = if (shinyUsed) texture.shinyEntry ?: texture.baseEntry else texture.baseEntry
@@ -399,8 +402,9 @@ object PokemonModels {
             texture = texture,
             textureEntry = textureEntry,
             keyBase = keyBase,
-            modelPath = modelPath,
-            definitionKey = "poke_$modelPath",
+            modelPath = "poke/$bareModelPath",
+            bareModelPath = bareModelPath,
+            definitionKey = "poke_$bareModelPath",
             geometry = geometry,
         )
     }
@@ -471,13 +475,13 @@ object PokemonModels {
                 itemKey = if (cubes.isEmpty()) {
                     null
                 } else {
-                    "poke_${selected.modelPath}__bone_${safeId(bone.name)}"
+                    "poke_${selected.bareModelPath}__bone_${safeId(bone.name)}"
                 },
             )
         }
         if (bones.none { it.itemKey != null }) return null
         return Rig(
-            keyBase = selected.modelPath,
+            keyBase = selected.bareModelPath,
             staticItemKey = selected.definitionKey,
             height = selected.geometry.height,
             fit = fit,
@@ -936,7 +940,8 @@ object PokemonModels {
     private fun round(value: Double): Double =
         Math.round(value * 1000.0) / 1000.0
 
-    private fun JsonObject.doubleArray(key: String): DoubleArray? {        val array = get(key)?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
+    private fun JsonObject.doubleArray(key: String): DoubleArray? {
+        val array = get(key)?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
         if (array.size() < 3) return null
         val result = DoubleArray(array.size())
         for (i in 0 until array.size()) {

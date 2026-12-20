@@ -162,19 +162,42 @@ features.
   textures (`poke/pikachu_male__shiny`), prunes geometry/texture pairs that
   the resolver cannot select, and converts the original NPC models
   (`trainer`, `alex`, `steve`, `sacchi`) into `models/npc/<name>.json` and
-  `items/npc_<name>.json`. `GeneratedResourcePack` also generates original
+  `items/npc_<name>.json`. `PokemonModels` also parses the original bone
+  hierarchy (pivots, bind rotations, cube rotations and parents) and emits
+  per-bone models/definitions
+  (`models/poke/<model>__bone_<bone>.json`,
+  `items/poke_<model>__bone_<bone>.json`) for every cube-bearing bone,
+  including form and shiny variants. The original
+  `bedrock/pokemon/animations` and `bedrock/pokemon/posers` JSON trees are
+  copied into the JAR under `data/cobblemon/animation-assets/...` and indexed
+  in `META-INF/cobblemon/paper/pokemon-animation-files.txt`.
+  `GeneratedResourcePack` also generates original
   wallpaper preview models (`models/item/wallpaper_<path>.json` and
   `items/wallpaper_<path>.json`) used by the box-info slot of the PC GUI.
-  `PokemonDisplay` renders wild, pasture, riding mount and NPC models with
-  `ItemDisplay` entities using those definitions, scaled to the Pokémon
-  form height (or 0.9 for NPCs), while marker ArmorStands stay the invisible
-  hitboxes/payload holders; `WorldBlockService` shows the original
+  `PokemonDisplay` and `PokemonRigRuntime` render wild, pasture, riding mount
+  and NPC models with vanilla `ItemDisplay` entities. For every Pokémon with
+  original poser/animation data one `ItemDisplay` is created per cube-bearing
+  bone; every server tick the original poser selects pose clips and
+  `q.look` bones, the original Bedrock animation clips are sampled with
+  Molang (keyframes, `pre`/`post`, `lerp_mode`, `q.anim_time`), bind and
+  animated rotations/positions/scales are composed through the original bone
+  hierarchy, and each display receives the resulting transformation matrix.
+  Idle, walk, run (walk fallback), sleep, attack and faint states, look-at,
+  send-out/cry and form/shiny scaling work this way without procedural
+  bobbing; species without an original rig fall back to the converted static
+  model, while marker ArmorStands stay the invisible hitboxes/payload holders.
+  `WorldBlockService` shows the original
   `cobblemon:block/<id>` model over each placed machine block.
   `CobblemonSounds` plays the original `sounds.json` events
   (`pc.on/off/grab/drop/release/click`, `block.tm_machine.open/craft`,
   `item.tm.use`, `block.campfire_pot.*`, `block.healing_machine.active`,
-  `poke_ball.throw/capture_succeeded/shake`, `gui.click`, `ride.loop.*`) as
-  `cobblemon:<event>` sound events.
+  `poke_ball.throw/hit/open/shut/shake/capture_succeeded/break/send_out/recall`,
+  species `pokemon.<species>.cry`/`ambient`, move `move.<id>.actor*`/
+  `.target*`, `gui.click`, `ride.loop.*`) as `cobblemon:<event>` sound
+  events. Poké Ball throws/shakes/captures/openings and battle move/hit/
+  status/faint events also spawn vanilla particles synchronized to the
+  Showdown messages (the original Snowstorm particle definitions are
+  client-side and are not shipped by Paper).
 - **Generated resource pack and built-in host** — `/cobblemon resourcepack`
   builds `cobblemon-paper-generated.zip` from the original assets, converted
   original Pokémon/NPC/form/shiny models and textures, item model definitions
@@ -189,10 +212,11 @@ features.
   straight from the JAR into the ZIP (with deterministic entry timestamps and
   fastest deflate) so the large pack is not held in memory twice. A
   fingerprint of the original commit, game items and block definitions lets
-  the built-in `ResourcePackHost` (JDK `HttpServer`, disabled by default)
-  reuse the ZIP across `/pokemon reload` and server restarts; it serves
+  the built-in `ResourcePackHost` (JDK `HttpServer`, enabled by default,
+  also auto-started for older configs with no external URL) reuse the ZIP
+  across `/pokemon reload` and server restarts; it serves
   `/cobblemon-paper-generated.zip` at `resourcePack.host.bind:port` (default
-  `127.0.0.1:8123`) or `resourcePack.host.publicUrl` with
+  `0.0.0.0:8123`) or `resourcePack.host.publicUrl` with
   `Content-Type: application/zip`, `X-Pack-SHA1` and `Cache-Control`; joining
   players receive the host URL/SHA1 when no URL is configured. CI runs
   `scripts/verify-integrity.py` on the Shadow JAR (ZIP CRC, duplicate
@@ -228,10 +252,13 @@ features.
   LuckPerms without restricting it to OP-only players.
 - **Poké Balls** — all original Poké Ball items (including Ancient balls)
   are packaged with their original Cobblemon item models/textures in the
-  generated pack; world capture consumes a real ball, rolls the original
-  capture formula and adds a successful catch to Party/PC with persistence.
-- **World animation** — visible Pokémon displays breathe with a small idle
-  bob and wild Pokémon turn towards the nearest player.
+  generated pack; world and battle throws animate the original ball model in
+  an arc, play the original `poke_ball.*` sounds, show shakes/capture
+  success/break-free, and a successful catch is added to Party/PC with
+  persistence.
+- **World animation** — server-side original skeletal rigs: per-bone
+  `ItemDisplay` models driven by the original poser controllers and Bedrock
+  Molang animation clips each tick, plus original `q.look` head tracking.
 - **Paper plugin** — async startup of Showdown/data/storage, Paper scheduling of
   Showdown battles (pending choices stay open for three seconds so players can
   use the battle GUI or `/battle move`, then auto-play), session load/save on
@@ -576,18 +603,31 @@ generated pack `72623833` bytes, SHA-256
 ## Known remaining work
 
 - Original Cobblemon item/block models, textures, sounds, Pokémon/NPC
-  geometry and `sounds.json` are copied or converted from the pinned data at
-  build time and packaged in the generated resource pack. Wild/pasture/riding
-  Pokémon, NPC trainers and placed machine blocks render with vanilla
-  `ItemDisplay` entities using those models/textures (the client bot verifies
-  the ZIP entries and that the display entities exist), but the models are
-  static bind poses: there are no animation files or render controllers.
-  Form/shiny selection is a token-based resolver over the original geometry
-  and texture names, so a form without matching tokens can fall back to the
-  closest original model, and ignored bedrock mirror flags can flip small
-  details. Box wallpapers are visually previewed in the box-info slot of the
-  PC GUI, not rendered as the full box background. Final visual
-  positioning/scale still needs a check in a graphical Minecraft client.
+  geometry, `sounds.json`, native animation clips and posers are copied or
+  converted from the pinned data at build time. Wild/pasture/riding Pokémon
+  render with a server-side skeletal rig: one vanilla `ItemDisplay` per
+  cube-bearing bone, per-bone converted item models, and transformation
+  matrices computed each tick from the original poser controllers
+  (`IDLE`/`WALK`/`RUN`/`SLEEP`/`ATTACK`/`FAINT`, `q.look`) and Bedrock
+  Molang animation clips. No client mod is required for this, and unit tests
+  parse/sample the real Slowpoke/Slaking/Bulbasaur/Chikorita/Garchomp
+  posers/clips and verify the generated per-bone pack entries. Limitations:
+  the original Snowstorm battle/ambient particle JSONs are client-side and
+  are not shipped/rendered by Paper, so battle/status/faint/ball effects use
+  vanilla particles plus the original sound events and rig states; animation
+  quirks (`q.bedrock_quirk` such as blink) are parsed but only pose clips
+  are scheduled automatically; vanilla Java item models cannot express a
+  single cube rotation with more than one axis or beyond ±45°, so such rare
+  cube rotations stay unrotated inside their bone (the bone animation itself
+  is still applied); bedrock mirror flags are not baked; form/shiny
+  selection is a token-based resolver over the original geometry/texture
+  names, so a form without matching tokens can fall back to the closest
+  original model; species without an original poser/animation fall back to a
+  static bind-pose model. Box wallpapers are visually previewed in the
+  box-info slot of the PC GUI, not rendered as the full box background.
+  Final visual positioning/scale, bone rotations and textures still need a
+  check in a graphical Minecraft client (CI's client bot verifies the pack
+  and that the display entities exist, not the rendered pixels).
 - Riding mounts are real controlled entities (`Horse`, `OakBoat`,
   `HappyGhast`) that are invisible themselves and show a separate Pokémon
   `ItemDisplay` model; world NPC trainers show a converted original NPC
@@ -619,7 +659,7 @@ generated pack `72623833` bytes, SHA-256
   paths are configured.
 - The built-in resource pack host uses `com.sun.net.httpserver.HttpServer`
   with no CDN or HTTPS termination; for remote players `publicUrl` or a
-  reachable bind must be configured, and the host is disabled by default.
+  reachable bind (`0.0.0.0` by default) must be configured/exposed.
 - Legal notices record Cobblemon (MPL-2.0), Showdown (MIT), GraalJS
   (UPL-1.0) and Velocity API (MIT, compileOnly); a final legal review
   before redistribution outside CI is still recommended, and the repository
