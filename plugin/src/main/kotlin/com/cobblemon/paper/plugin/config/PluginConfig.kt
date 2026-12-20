@@ -1,7 +1,9 @@
 package com.cobblemon.paper.plugin.config
 
 import com.cobblemon.paper.storage.mysql.MysqlConfig
+import org.bukkit.configuration.file.FileConfiguration
 import org.bukkit.plugin.java.JavaPlugin
+import java.io.File
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -71,7 +73,23 @@ data class PluginConfig(
 
     companion object {
         fun load(plugin: JavaPlugin): PluginConfig {
-            val config = plugin.config
+            val bukkitConfig = try {
+                plugin.config
+            } catch (e: Exception) {
+                plugin.logger.warning(
+                    "plugins/Cobblemon/config.yml cannot be parsed as YAML " +
+                        "(${rootMessage(e)}); reading it in tolerant mode. " +
+                        "Fix its indentation and quotes to remove this warning."
+                )
+                null
+            }
+            val flat = if (bukkitConfig == null) parseLenientConfig(plugin) else emptyMap()
+            if (bukkitConfig == null && flat.isEmpty()) {
+                plugin.logger.warning(
+                    "plugins/Cobblemon/config.yml was not readable; using defaults."
+                )
+            }
+            val config = ConfigValues(bukkitConfig, flat)
 
             val storageTypeText = (env("COBBLEMON_STORAGE_TYPE")
                 ?: config.getString("storage.type")
@@ -205,5 +223,170 @@ data class PluginConfig(
         }
 
         private fun env(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
+
+        private fun rootMessage(error: Throwable): String {
+            var current = error
+            var guard = 0
+            while (current.cause != null && current.cause !== current && guard < 32) {
+                current = current.cause!!
+                guard++
+            }
+            return current.message ?: current.javaClass.simpleName
+        }
+
+        /**
+         * Reads top-level `section.key` values from config.yml without
+         * SnakeYAML, so a single bad indentation or quote in another part of
+         * the file does not stop the plugin from starting.
+         */
+        private fun parseLenientConfig(plugin: JavaPlugin): Map<String, String> {
+            val file = File(plugin.dataFolder, "config.yml")
+            if (!file.isFile) {
+                return emptyMap()
+            }
+            val values = linkedMapOf<String, String>()
+            val sections = ArrayDeque<Pair<Int, String>>()
+            val lines = try {
+                file.readLines(Charsets.UTF_8)
+            } catch (_: Exception) {
+                return emptyMap()
+            }
+            for (rawLine in lines) {
+                val line = rawLine.replace("\t", "    ")
+                val content = line.trim()
+                if (content.isEmpty() || content.startsWith("#") || content == "---") {
+                    continue
+                }
+                val indent = line.length - line.trimStart().length
+                val colon = findSeparator(content)
+                if (colon <= 0) {
+                    continue
+                }
+                val key = content.substring(0, colon).trim().trim('"', '\'')
+                if (key.isEmpty()) {
+                    continue
+                }
+                val valuePart = content.substring(colon + 1).trim()
+                while (sections.isNotEmpty() && sections.last().first >= indent) {
+                    sections.removeLast()
+                }
+                val path = (sections.map { it.second } + key).joinToString(".")
+                if (valuePart.isEmpty() || valuePart.startsWith("#")) {
+                    sections.addLast(indent to key)
+                } else {
+                    values[path] = scalar(valuePart)
+                }
+            }
+            return values
+        }
+
+        private fun findSeparator(content: String): Int {
+            var quote: Char? = null
+            var index = 0
+            while (index < content.length) {
+                val ch = content[index]
+                if (quote != null) {
+                    if (ch == '\\' && quote == '"') {
+                        index += 2
+                        continue
+                    }
+                    if (ch == quote) {
+                        quote = null
+                    }
+                } else if (ch == '"' || ch == '\'') {
+                    quote = ch
+                } else if (ch == ':') {
+                    return index
+                }
+                index++
+            }
+            return -1
+        }
+
+        private fun scalar(text: String): String {
+            if (text.isEmpty()) {
+                return text
+            }
+            val first = text[0]
+            if (first == '"' || first == '\'') {
+                var end = -1
+                var index = 1
+                while (index < text.length) {
+                    val ch = text[index]
+                    if (ch == '\\' && first == '"') {
+                        index += 2
+                        continue
+                    }
+                    if (ch == first) {
+                        end = index
+                        break
+                    }
+                    index++
+                }
+                if (end > 0) {
+                    val raw = text.substring(1, end)
+                    return if (first == '"') unescapeDoubleQuoted(raw) else raw.replace("''", "'")
+                }
+                return text.substring(1).trim()
+            }
+            val comment = Regex("\\s+#").find(text)
+            return (if (comment != null) text.substring(0, comment.range.first) else text).trim()
+        }
+
+        private fun unescapeDoubleQuoted(text: String): String {
+            val builder = StringBuilder(text.length)
+            var index = 0
+            while (index < text.length) {
+                val ch = text[index]
+                if (ch == '\\' && index + 1 < text.length) {
+                    when (val next = text[index + 1]) {
+                        'n' -> builder.append('\n')
+                        'r' -> builder.append('\r')
+                        't' -> builder.append('\t')
+                        '"' -> builder.append('"')
+                        '\\' -> builder.append('\\')
+                        else -> builder.append(next)
+                    }
+                    index += 2
+                } else {
+                    builder.append(ch)
+                    index++
+                }
+            }
+            return builder.toString()
+        }
+
+        private class ConfigValues(
+            private val bukkit: FileConfiguration?,
+            private val flat: Map<String, String>,
+        ) {
+            fun getString(path: String): String? =
+                bukkit?.getString(path) ?: flat[path]
+
+            fun getInt(path: String, default: Int): Int {
+                if (bukkit != null) {
+                    return bukkit.getInt(path, default)
+                }
+                return flat[path]?.trim()?.toIntOrNull() ?: default
+            }
+
+            fun getLong(path: String, default: Long): Long {
+                if (bukkit != null) {
+                    return bukkit.getLong(path, default)
+                }
+                return flat[path]?.trim()?.toLongOrNull() ?: default
+            }
+
+            fun getBoolean(path: String, default: Boolean): Boolean {
+                if (bukkit != null) {
+                    return bukkit.getBoolean(path, default)
+                }
+                return when (flat[path]?.trim()?.lowercase()) {
+                    "true", "yes", "on" -> true
+                    "false", "no", "off" -> false
+                    else -> default
+                }
+            }
+        }
     }
 }

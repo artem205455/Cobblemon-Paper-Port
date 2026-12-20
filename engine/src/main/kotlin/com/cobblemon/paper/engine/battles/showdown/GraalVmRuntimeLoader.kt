@@ -32,7 +32,7 @@ data class LoadedShowdownRuntime(
  * the Showdown runtime package.
  */
 object GraalVmRuntimeLoader {
-    const val VERSION = "23.1.2"
+    const val VERSION = "25.0.0"
     const val DEFAULT_DIRECTORY = "graaljs"
     private const val MAVEN_CENTRAL = "https://repo1.maven.org/maven2"
     private const val RUNTIME_CLASS =

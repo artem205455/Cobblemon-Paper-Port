@@ -448,7 +448,7 @@ features.
   Data is not committed to this repository. CI fetches it from
   `https://gitlab.com/cable-mc/cobblemon.git` at pinned commit
   `5aba9a9c58f657037e336151589ef5fed2e11421`.
-- At runtime the plugin loads GraalJS 23.1.2 from `plugins/Cobblemon/graaljs`
+- At runtime the plugin loads GraalJS 25.0.0 from `plugins/Cobblemon/graaljs`
   (the same folder as `plugins/Cobblemon/config.yml`). When those JARs are
   missing it downloads the pinned set (`polyglot`, `js-language`,
   `truffle-runtime`, `truffle-api`, `truffle-compiler`, `regex`,

@@ -10,7 +10,7 @@ junit = "5.11.4"
 junit-platform = "1.11.4"
 testcontainers = "1.21.4"
 slf4j = "2.0.17"
-graal = "23.1.2"
+graal = "25.0.0"
 
 [libraries]
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper-api" }
