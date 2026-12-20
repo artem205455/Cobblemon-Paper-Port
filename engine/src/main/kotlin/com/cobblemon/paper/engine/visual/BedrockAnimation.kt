@@ -42,7 +42,7 @@ sealed interface ChannelValue {
 
 /**
  * Parser and sampler for the original Cobblemon bedrock animation JSON
- * (`bedrock/pokemon/animations/.../*.animation.json`). All original clip
+ * under `bedrock/pokemon/animations/...` (`.animation.json` files). All original clip
  * names and bone channels are preserved; numeric channels contain Molang
  * expressions evaluated with [Molang] at the current animation time.
  */

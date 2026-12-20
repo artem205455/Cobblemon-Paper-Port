@@ -28,8 +28,8 @@ data class PoseSelection(
 )
 
 /**
- * Original Cobblemon poser (animation controller) JSON:
- * `bedrock/pokemon/posers/.../*.json`. Poses are selected by pose type,
+ * Original Cobblemon poser (animation controller) JSON under
+ * `bedrock/pokemon/posers/...` (JSON files). Poses are selected by pose type,
  * name and Molang condition; `q.bedrock(...)`/`q.bedrock_primary(...)`
  * expressions are resolved to the original `animation.<species>.<name>` clips.
  */
