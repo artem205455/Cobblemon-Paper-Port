@@ -1030,6 +1030,7 @@ async function main() {
       item.name === 'paper' && compact(itemText(item)).includes('aprijuicered'),
     )
     if (!paper) throw new Error('Cooked aprijuice item missing from inventory')
+    await equipItem(paper)
     const mark = sounds.length
     await command('/cobblemon usecooked 1', 'Applied riding boosts to Pikachu Lv.10')
     await waitForSound('cobblemon:block.campfire_pot.take_item', 4000, mark)
