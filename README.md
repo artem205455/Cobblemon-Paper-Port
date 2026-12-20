@@ -203,8 +203,13 @@ features.
   parent and texture reference, and prints its size and SHA-256).
 - **Storage** — MySQL 8/HikariCP persistence of party, PC, PC box
   configuration and Pokédex (`player_pokedex`, `player_data`) with
-  revision-checked transactions; Testcontainers integration tests.
-- **Paper plugin** — async startup of Showdown/data/MySQL, Paper scheduling of
+  revision-checked transactions; Testcontainers integration tests. A local
+  JSON file backend (`plugins/Cobblemon/playerdata/<uuid>.json`, atomic
+  writes, same revision checks) is used automatically when MySQL is not
+  reachable (`storage.type: auto`), so the plugin starts on hosts without a
+  database; `storage.type: mysql` requires MySQL and `storage.type: file`
+  skips the database connection entirely.
+- **Paper plugin** — async startup of Showdown/data/storage, Paper scheduling of
   Showdown battles (pending choices stay open for three seconds so players can
   use the battle GUI or `/battle move`, then auto-play), session load/save on
   join/quit/shutdown, Pokédex GUI, wild spawner, world machine blocks, world
@@ -451,6 +456,11 @@ features.
   `sdk:jniutils`) from Maven Central into that folder and loads them through
   an isolated classloader; `plugin.yml` `libraries` is not used and the
   GraalVM classes are not bundled in the Shadow JAR.
+- Storage is configured in `plugins/Cobblemon/config.yml`: `storage.type`
+  (`auto` by default, or `mysql` / `file`) and `storage.directory`
+  (`playerdata` under `plugins/Cobblemon`). With `auto`, an unreachable MySQL
+  logs a short warning and the plugin continues with local JSON files; no
+  database server is needed for the plugin to start.
 
 ## Local verification
 
@@ -491,7 +501,7 @@ the pinned Cobblemon data (including `ride_settings`, `seasonings` and
 scripts`), builds all modules with the Gradle Wrapper, runs engine tests
 (including real Showdown battles in GraalJS), MySQL Testcontainers tests,
 plugin tests, duel protocol tests and Velocity router tests, verifies that
-the mandatory suites actually executed (**139 tests**: engine 89,
+the mandatory suites actually executed (**143 tests**: engine 93,
 storage-mysql 12, plugin 16, duel-protocol 14, velocity 8), and verifies the
 resulting Shadow JAR (relocations, original data resources and indexes,
 converted Pokémon/NPC geometry index, Showdown archive, no
@@ -516,14 +526,14 @@ checks `RESTART_SMOKE_RESULT PASSED` (reused pack fingerprint, restored
 party, PC, nickname, Pokédex progress, healing and no load errors). CI does
 not upload artifacts or create releases.
 
-Latest green run (139 tests, Shadow JAR and Velocity plugin JAR, resource
+Latest green run (143 tests, Shadow JAR and Velocity plugin JAR, resource
 integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test, real client bot
 including the `/duel` invitation, two-click selection, waiting screen and
 shared countdown, and restart persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50612979748
-(job `156173292782`, commit
-`bdca6faeea84aa8760413ae37033d5488e56688c`, 4m 53s; Paper JAR SHA-256
-`8c27886a6073647b5f29604ad15715da9e9307355fef6fdda14165842b842f9e`;
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50621830919
+(job `156201008562`, commit
+`9669d785b39e63320c60df6202fb6bf6f5a81ced`, 4m 23s; Paper JAR SHA-256
+`111e7392e3112dd540d2ac193ce3375fcec17bd512b8ae9686c425fe6c13c318`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
 generated pack `71743505` bytes, SHA-256

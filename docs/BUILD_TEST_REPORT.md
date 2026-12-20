@@ -2,16 +2,16 @@
 
 ## Статус
 
-**РЕАЛЬНАЯ СБОРКА, 139 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
+**РЕАЛЬНАЯ СБОРКА, 143 ТЕСТА, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
 MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ (ВКЛЮЧАЯ ПРИГЛАШЕНИЕ, ДВА КЛИКА, ЭКРАН ОЖИДАНИЯ И ОТСЧЁТ /duel)
 И ПЕРЕЗАПУСК СЕРВЕРА ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50612979748
-- Коммит проверки: `bdca6faeea84aa8760413ae37033d5488e56688c`
-- Job: `Build, test and verify JAR` (`156173292782`)
-- Результат: **success** за 4m 53s (сборка/тесты, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50621830919
+- Коммит проверки: `9669d785b39e63320c60df6202fb6bf6f5a81ced`
+- Job: `Build, test and verify JAR` (`156201008562`)
+- Результат: **success** за 4m 23s (сборка/тесты, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
   Paper 1.21.11 runtime smoke test с реальным клиентским ботом и проверкой
   перезапуска)
@@ -233,19 +233,23 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
-| `engine` | 89 | Все прошли |
+| `engine` | 93 | Все прошли |
 | `storage-mysql` | 12 | Все прошли, MySQL 8.4 Testcontainers |
 | `plugin` | 16 | Все прошли |
 | `duel-protocol` | 14 | Все прошли |
 | `velocity` | 8 | Все прошли |
-| **Итого** | **139** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **143** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
 - `engine`: `StatsTest` (3), `PokemonJsonCodecTest` (10, включая
   восстановление legacy payload без `health` в полное HP и отказ при
   `health > maxHealth`),
-  `PlayerStoresTest` (7), `PokemonProgressTest` (3), `HeldItemEffectsTest`
+  `PlayerStoresTest` (7), `PokemonProgressTest` (3),
+  `FilePokemonStoreRepositoryTest` (4: пустое хранилище с revision 0,
+  round-trip party/PC/покедекса/PC-боксов через локальные JSON-файлы,
+  отклонение устаревших revision без записи, ошибка при повреждённом файле),
+  `HeldItemEffectsTest`
   (3), `DropTableTest` (2), `MoveTemplatesTest` (4), `EvolutionTest` (7),
   `PokedexTest` (3), `SpawnerTest` (5), `TagRegistryTest` (2),
   `CaptureCalculatorTest` (4), `BattleRequestTest` (3),
@@ -325,7 +329,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=8c27886a6073647b5f29604ad15715da9e9307355fef6fdda14165842b842f9e`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=111e7392e3112dd540d2ac193ce3375fcec17bd512b8ae9686c425fe6c13c318`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`
