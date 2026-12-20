@@ -1,5 +1,6 @@
 package com.cobblemon.paper.plugin.resource
 
+import com.cobblemon.paper.engine.data.SpeciesRegistry
 import com.cobblemon.paper.engine.pokemon.Gender
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -212,5 +213,39 @@ class GeneratedResourcePackTest {
             assertTrue(tmDefinition.contains("cobblemon:block/tm_machine"))
             assertTrue(original.fileCount > 1000)
         }
+    }
+
+    @Test
+    fun `spawn egg items cover every implemented species with generated minimalist textures`() {
+        val output = tempDir.resolve("spawn-eggs.zip")
+        val pack = GeneratedResourcePack.generateForItems(
+            output,
+            listOf("spawn_egg_pikachu", "spawn_egg_slowpoke"),
+            includeOriginalAssets = false,
+        )
+        assertEquals(1 + 2 * 3, pack.fileCount)
+        ZipFile(output.toFile()).use { zip ->
+            val names = zip.entries().asSequence().map { it.name }.toSet()
+            for (species in listOf("pikachu", "slowpoke")) {
+                assertTrue("assets/cobblemonpaper/items/spawn_egg_$species.json" in names)
+                assertTrue("assets/cobblemonpaper/models/item/spawn_egg_$species.json" in names)
+                assertTrue("assets/cobblemonpaper/textures/item/spawn_egg_$species.png" in names)
+            }
+            val pikachu = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/textures/item/spawn_egg_pikachu.png"),
+            ).readBytes()
+            val slowpoke = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/textures/item/spawn_egg_slowpoke.png"),
+            ).readBytes()
+            assertArrayEquals(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47), pikachu.copyOfRange(0, 4))
+            assertTrue(pikachu.size > 50)
+            assertTrue(!pikachu.contentEquals(slowpoke), "different species must get different colours")
+        }
+        val ids = GeneratedResourcePack.collectItemIds()
+        val expected = SpeciesRegistry.loadFromClasspath().all()
+            .count { it.implemented && it.nationalPokedexNumber > 0 }
+        assertEquals(expected, ids.count { it.startsWith("spawn_egg_") })
+        assertTrue("spawn_egg_pikachu" in ids)
+        assertTrue("spawn_egg_slowpoke" in ids)
     }
 }

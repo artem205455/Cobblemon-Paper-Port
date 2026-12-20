@@ -2,6 +2,7 @@ package com.cobblemon.paper.plugin.listener
 
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
 import com.cobblemon.paper.plugin.game.PokeballItems
+import com.cobblemon.paper.plugin.game.StarterService
 import org.bukkit.entity.ArmorStand
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -31,6 +32,7 @@ class WildEntityListener(private val plugin: CobblemonPaperPlugin) : Listener {
             return
         }
         if (event.hand != EquipmentSlot.HAND) return
+        if (StarterService.releaseHeldBall(plugin, player)) return
         val ball = PokeballItems.identify(plugin, player.inventory.itemInMainHand)
         if (ball != null) {
             game.attemptWorldCapture(player, wild, stand, ball)

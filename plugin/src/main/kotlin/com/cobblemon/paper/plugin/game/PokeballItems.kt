@@ -7,6 +7,8 @@ import com.cobblemon.paper.engine.moves.toShowdownId
 import com.cobblemon.paper.engine.pokemon.Pokemon
 import com.cobblemon.paper.engine.stats.Stats
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
+import com.cobblemon.paper.plugin.resource.GeneratedResourcePack
+import com.google.gson.JsonParser
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Material
@@ -57,9 +59,31 @@ object PokeballItems {
         "beast_ball" to "Beast Ball",
         "dream_ball" to "Dream Ball",
         "cherish_ball" to "Cherish Ball",
+        "slate_ball" to "Slate Ball",
+        "azure_ball" to "Azure Ball",
+        "verdant_ball" to "Verdant Ball",
+        "roseate_ball" to "Roseate Ball",
+        "citrine_ball" to "Citrine Ball",
+        "ancient_poke_ball" to "Ancient Poké Ball",
+        "ancient_great_ball" to "Ancient Great Ball",
+        "ancient_ultra_ball" to "Ancient Ultra Ball",
+        "ancient_heavy_ball" to "Ancient Heavy Ball",
+        "ancient_leaden_ball" to "Ancient Leaden Ball",
+        "ancient_gigaton_ball" to "Ancient Gigaton Ball",
+        "ancient_feather_ball" to "Ancient Feather Ball",
+        "ancient_wing_ball" to "Ancient Wing Ball",
+        "ancient_jet_ball" to "Ancient Jet Ball",
+        "ancient_origin_ball" to "Ancient Origin Ball",
+        "ancient_slate_ball" to "Ancient Slate Ball",
+        "ancient_azure_ball" to "Ancient Azure Ball",
+        "ancient_verdant_ball" to "Ancient Verdant Ball",
+        "ancient_roseate_ball" to "Ancient Roseate Ball",
+        "ancient_citrine_ball" to "Ancient Citrine Ball",
+        "ancient_ivory_ball" to "Ancient Ivory Ball",
     )
 
     private fun ballKey(plugin: CobblemonPaperPlugin) = NamespacedKey(plugin, "ball")
+    private fun storedKey(plugin: CobblemonPaperPlugin) = NamespacedKey(plugin, "stored_pokemon")
 
     fun create(plugin: CobblemonPaperPlugin, ballId: String, amount: Int = 1): ItemStack? {
         val id = normalize(ballId) ?: return null
@@ -73,8 +97,45 @@ object PokeballItems {
             )
         )
         meta.persistentDataContainer.set(ballKey(plugin), PersistentDataType.STRING, id)
+        meta.setItemModel(GeneratedResourcePack.modelKey(id))
+        meta.setCustomModelData(GeneratedResourcePack.modelDataId(id))
         item.itemMeta = meta
         return item
+    }
+
+    /** Creates an occupied Poké Ball that holds [pokemon] until it is opened. */
+    fun createHolding(plugin: CobblemonPaperPlugin, ballId: String, pokemon: Pokemon): ItemStack? {
+        val codec = plugin.codec ?: return null
+        val item = create(plugin, ballId) ?: return null
+        val meta = item.itemMeta ?: return item
+        meta.persistentDataContainer.set(
+            storedKey(plugin),
+            PersistentDataType.STRING,
+            codec.encode(pokemon).toString(),
+        )
+        meta.displayName(
+            Component.text("${BALLS.getValue(normalize(ballId) ?: "poke_ball")} (${pokemon.species.name})", NamedTextColor.GOLD)
+        )
+        meta.lore(
+            listOf(
+                Component.text("Contains ${pokemon.describe()}", NamedTextColor.GRAY),
+                Component.text("Right-click to release it into your party or PC.", NamedTextColor.DARK_GRAY),
+            )
+        )
+        item.itemMeta = meta
+        return item
+    }
+
+    /** The Pokémon stored inside an occupied Poké Ball, or null for an empty ball. */
+    fun storedPokemon(plugin: CobblemonPaperPlugin, stack: ItemStack?): Pokemon? {
+        if (stack == null || stack.type.isAir) return null
+        val meta = stack.itemMeta ?: return null
+        val json = meta.persistentDataContainer.get(storedKey(plugin), PersistentDataType.STRING) ?: return null
+        return try {
+            plugin.codec?.decode(JsonParser.parseString(json).asJsonObject)
+        } catch (_: RuntimeException) {
+            null
+        }
     }
 
     fun identify(plugin: CobblemonPaperPlugin, stack: ItemStack?): String? {

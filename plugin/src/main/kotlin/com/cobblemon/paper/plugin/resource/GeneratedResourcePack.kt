@@ -1,7 +1,9 @@
 package com.cobblemon.paper.plugin.resource
 
 import com.cobblemon.paper.engine.cooking.CookingRegistry
+import com.cobblemon.paper.engine.data.SpeciesRegistry
 import com.cobblemon.paper.engine.items.GameItems
+import com.cobblemon.paper.engine.pokemon.Species
 import org.bukkit.NamespacedKey
 import java.awt.Color
 import java.awt.Graphics2D
@@ -121,6 +123,22 @@ object GeneratedResourcePack {
         "medicinal_brew", "medicinal_leek",
     )
 
+    private val spawnEggs: List<Pair<Species, String>> by lazy {
+        try {
+            SpeciesRegistry.loadFromClasspath().all()
+                .asSequence()
+                .filter { it.implemented && it.nationalPokedexNumber > 0 }
+                .sortedBy { it.nationalPokedexNumber }
+                .map { species -> species to ("spawn_egg_" + safeId(species.id.path)) }
+                .toList()
+        } catch (_: RuntimeException) {
+            emptyList()
+        }
+    }
+
+    /** Item ids of every implemented Pokémon spawn egg in Pokédex order. */
+    fun spawnEggItemIds(): List<String> = spawnEggs.map { it.second }
+
     /**
      * Generates the pack at [output] for all original TMs, berries, fossils,
      * poke rods and medicines. Returns the file hash and entry count so a
@@ -158,6 +176,7 @@ object GeneratedResourcePack {
         itemIds.addAll(
             extraItems.map { it.trim().lowercase(Locale.ROOT).removePrefix("cobblemon:").replace(':', '_') },
         )
+        itemIds.addAll(spawnEggItemIds())
         return itemIds.map { it.trim().lowercase(Locale.ROOT) }
             .filter { it.isNotEmpty() }
             .distinct()
@@ -241,7 +260,12 @@ object GeneratedResourcePack {
                     if (originalModel == null) {
                         val model = """{"parent":"minecraft:item/generated","textures":{"layer0":"$NAMESPACE:item/$safe"}}"""
                         put("assets/$NAMESPACE/models/item/$safe.json", model.toByteArray(Charsets.UTF_8))
-                        put("assets/$NAMESPACE/textures/item/$safe.png", png(icon(safe)))
+                        val texture = if (item.startsWith(SPAWN_EGG_PREFIX)) {
+                            spawnEggPng(item.removePrefix(SPAWN_EGG_PREFIX))
+                        } else {
+                            png(icon(safe))
+                        }
+                        put("assets/$NAMESPACE/textures/item/$safe.png", texture)
                     }
                 }
                 for (block in blockIds.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct()) {
@@ -353,6 +377,81 @@ object GeneratedResourcePack {
         }
         return candidates.firstOrNull { "cobblemon:$it" in originalBlockModels }?.let { "cobblemon:$it" }
     }
+
+    private const val SPAWN_EGG_PREFIX = "spawn_egg_"
+
+    /**
+     * Minimalist 16x16 Minecraft-style spawn egg: blocky egg/cube silhouette,
+     * one primary type colour, a secondary type spot and a small highlight.
+     * The original repository has no spawn egg textures, so these are drawn
+     * deterministically from the original species types.
+     */
+    private fun spawnEggPng(speciesId: String): ByteArray {
+        val species = spawnEggs.firstOrNull { it.second == "$SPAWN_EGG_PREFIX$speciesId" }?.first
+        val base = typeColor(species?.primaryType?.path)
+        val accent = species?.secondaryType?.let { typeColor(it.path) } ?: darken(base, 0.62F)
+        val outline = darken(base, 0.38F)
+        val highlight = lighten(base, 0.72F)
+        val image = BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB)
+        val g: Graphics2D = image.createGraphics()
+        g.color = Color(0, 0, 0, 0)
+        g.fillRect(0, 0, 16, 16)
+        // Blocky egg/cube silhouette (16x16 pixels, no anti-aliasing).
+        g.color = outline
+        g.fillRect(5, 2, 6, 2)
+        g.fillRect(4, 4, 8, 8)
+        g.fillRect(5, 12, 6, 2)
+        g.color = base
+        g.fillRect(5, 3, 6, 1)
+        g.fillRect(4, 4, 8, 7)
+        g.fillRect(5, 11, 6, 2)
+        // Simple secondary-type spots, like the original spawn-egg markings.
+        g.color = accent
+        g.fillRect(5, 6, 2, 2)
+        g.fillRect(9, 9, 2, 2)
+        g.fillRect(8, 4, 2, 1)
+        g.color = highlight
+        g.fillRect(6, 4, 2, 1)
+        g.fillRect(5, 5, 1, 1)
+        g.dispose()
+        return png(image)
+    }
+
+    private fun typeColor(type: String?): Color = when (type?.lowercase(Locale.ROOT)) {
+        "fire" -> Color(232, 86, 52)
+        "water" -> Color(72, 140, 232)
+        "electric" -> Color(238, 196, 48)
+        "grass" -> Color(96, 178, 78)
+        "ice" -> Color(128, 214, 224)
+        "fighting" -> Color(196, 68, 52)
+        "poison" -> Color(156, 72, 184)
+        "ground" -> Color(204, 166, 96)
+        "flying" -> Color(150, 166, 228)
+        "psychic" -> Color(236, 96, 136)
+        "bug" -> Color(158, 176, 56)
+        "rock" -> Color(176, 152, 88)
+        "ghost" -> Color(104, 88, 168)
+        "dragon" -> Color(112, 72, 208)
+        "dark" -> Color(96, 80, 72)
+        "steel" -> Color(164, 172, 184)
+        "fairy" -> Color(236, 156, 196)
+        "stellar" -> Color(196, 144, 220)
+        else -> Color(168, 168, 168)
+    }
+
+    private fun darken(color: Color, factor: Float): Color =
+        Color(
+            (color.red * factor).toInt().coerceIn(0, 255),
+            (color.green * factor).toInt().coerceIn(0, 255),
+            (color.blue * factor).toInt().coerceIn(0, 255),
+        )
+
+    private fun lighten(color: Color, factor: Float): Color =
+        Color(
+            (color.red + (255 - color.red) * factor).toInt().coerceIn(0, 255),
+            (color.green + (255 - color.green) * factor).toInt().coerceIn(0, 255),
+            (color.blue + (255 - color.blue) * factor).toInt().coerceIn(0, 255),
+        )
 
     private fun png(image: BufferedImage): ByteArray {
         val buffer = ByteArrayOutputStream()

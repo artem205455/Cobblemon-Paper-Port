@@ -37,6 +37,8 @@ object PokemonCommands {
         Commands.literal("pokemon")
             .requires { source -> source.sender.hasPermission(Permissions.COMMAND_POKEMON) }
             .executes { context -> openPartyGui(plugin, context.source.sender) }
+            .then(spawnEggSubcommand(plugin, "eggs"))
+            .then(spawnEggSubcommand(plugin, "creative"))
             .then(
                 Commands.literal("list")
                     .requires { source -> source.sender.hasPermission(Permissions.COMMAND_POKEMON) }
@@ -234,7 +236,10 @@ object PokemonCommands {
             )
             .then(
                 Commands.literal("give")
-                    .requires { source -> source.sender.hasPermission(Permissions.COMMAND_ADMIN) }
+                    .requires { source ->
+                        source.sender.hasPermission(Permissions.COMMAND_GIVE) ||
+                            source.sender.hasPermission(Permissions.COMMAND_ADMIN)
+                    }
                     .then(
                         Commands.argument("player", StringArgumentType.word())
                             .suggests { _, builder ->
@@ -297,6 +302,37 @@ object PokemonCommands {
             .sorted()
             .take(50)
             .forEach { builder.suggest(it) }
+    }
+
+    private fun spawnEggSubcommand(
+        plugin: CobblemonPaperPlugin,
+        literal: String,
+    ): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal(literal)
+            .requires { source -> source.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+            .executes { context -> openSpawnEggs(plugin, context.source.sender, 1) }
+            .then(
+                Commands.argument("page", IntegerArgumentType.integer(1, 1000))
+                    .executes { context ->
+                        openSpawnEggs(
+                            plugin,
+                            context.source.sender,
+                            IntegerArgumentType.getInteger(context, "page"),
+                        )
+                    }
+            )
+
+    private fun openSpawnEggs(plugin: CobblemonPaperPlugin, sender: CommandSender, page: Int): Int {
+        val player = sender as? Player
+        if (player == null) {
+            sender.sendMessage(Component.text("Only players can open the spawn egg menu.", NamedTextColor.RED))
+            return 0
+        }
+        if (!plugin.isEngineReady) {
+            return unavailable(sender)
+        }
+        com.cobblemon.paper.plugin.gui.GameGuis.openSpawnEggs(plugin, player, page - 1)
+        return Command.SINGLE_SUCCESS
     }
 
     private fun openPartyGui(plugin: CobblemonPaperPlugin, sender: CommandSender): Int {

@@ -21,7 +21,10 @@ permissions:
     description: Allows using /pc to open the boxed PC storage
     default: true
   cobblemon.command.admin:
-    description: Allows giving Pokémon, Poké Balls and held items to players
+    description: Allows giving Pokémon, Poké Balls, items and machine blocks to players
+    default: op
+  cobblemon.command.give:
+    description: Allows using /pokemon give <player> <species> [level]
     default: op
   cobblemon.admin.reload:
     description: Allows using /pokemon reload to reload the plugin configuration

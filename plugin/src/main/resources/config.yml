@@ -64,13 +64,16 @@ resourcePack:
   viaHash: ""
   legacyUrl: ""
   legacyHash: ""
-  # Optional built-in HTTP host for the generated ZIP. Disabled by default;
-  # enabling it binds the configured address/port (open the firewall yourself).
+  # Optional built-in HTTP host for the generated ZIP. Enabled by default so
+  # joining players receive the original Pokémon models/textures immediately.
+  # If your hosting blocks port 8123, allocate/open that port or put the ZIP
+  # behind a URL and set publicUrl (or host.enabled: false and modernUrl).
   host:
-    enabled: false
-    bind: "127.0.0.1"
+    enabled: true
+    bind: "0.0.0.0"
     port: 8123
-    # URL clients should use; empty means http://<bind>:<port>/cobblemon-paper-generated.zip
+    # URL clients should use; empty uses the address the player joined with
+    # plus the port above (falling back to the server IP).
     publicUrl: ""
 # Optional migration of old Cobblemon data when the engine becomes ready.
 migration:

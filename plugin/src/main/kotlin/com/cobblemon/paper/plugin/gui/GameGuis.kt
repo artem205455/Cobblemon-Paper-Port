@@ -13,6 +13,7 @@ import com.cobblemon.paper.plugin.blocks.PastureService
 import com.cobblemon.paper.plugin.blocks.WorldBlockService
 import com.cobblemon.paper.plugin.game.GameItemStacks
 import com.cobblemon.paper.plugin.game.PokeballItems
+import com.cobblemon.paper.plugin.game.SpawnEggItems
 import com.cobblemon.paper.plugin.session.PlayerSession
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
@@ -42,6 +43,7 @@ object GameGuis {
     const val KIND_POKEDEX = "pokedex"
     const val KIND_TM_MACHINE = "tm_machine"
     const val KIND_PASTURE = "pasture"
+    const val KIND_SPAWN_EGGS = "spawn_eggs"
     private const val PAGE_SIZE = 45
     // Showdown target locators: positive slots are foes, negative slots are
     // the player's own side (in doubles -1 is slot a, the user, and -2 is the
@@ -581,6 +583,71 @@ object GameGuis {
     }
 
     // ---------------------------------------------------------------------
+    // Creative spawn-egg menu
+    // ---------------------------------------------------------------------
+
+    /** Paged creative-inventory style menu with every Pokémon spawn egg. */
+    fun openSpawnEggs(plugin: CobblemonPaperPlugin, player: Player, page: Int) {
+        val species = SpawnEggItems.allEggSpecies(plugin)
+        if (species.isEmpty()) {
+            player.sendMessage(Component.text("Species data is not loaded yet.", NamedTextColor.YELLOW))
+            return
+        }
+        val totalPages = ((species.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
+        val currentPage = page.coerceIn(0, totalPages - 1)
+        val holder = GameGuiHolder(KIND_SPAWN_EGGS, currentPage.toString())
+        val inventory = Bukkit.createInventory(
+            holder,
+            54,
+            Component.text("Creative Inventory — Spawn Eggs (${currentPage + 1}/$totalPages)"),
+        )
+        holder.assign(inventory)
+        val start = currentPage * PAGE_SIZE
+        for (offset in 0 until PAGE_SIZE) {
+            val entry = species.getOrNull(start + offset) ?: break
+            inventory.setItem(offset, SpawnEggItems.create(plugin, entry))
+        }
+        if (currentPage > 0) {
+            inventory.setItem(45, icon(Material.ARROW, "Previous page", NamedTextColor.YELLOW, emptyList()))
+        }
+        inventory.setItem(49, icon(
+            Material.EGG,
+            "Spawn Eggs: ${species.size}",
+            NamedTextColor.GOLD,
+            listOf(
+                "All implemented Pokémon spawn eggs, Pokédex order.",
+                "Click an egg to put it in your inventory.",
+                "Use it on a block to spawn a wild Pokémon Lv.${SpawnEggItems.SPAWN_LEVEL}.",
+            ),
+        ))
+        if (currentPage + 1 < totalPages) {
+            inventory.setItem(50, icon(Material.ARROW, "Next page", NamedTextColor.YELLOW, emptyList()))
+        }
+        inventory.setItem(53, icon(Material.BARRIER, "Close", NamedTextColor.GRAY, emptyList()))
+        player.openInventory(inventory)
+    }
+
+    private fun handleSpawnEggsClick(
+        plugin: CobblemonPaperPlugin,
+        player: Player,
+        holder: GameGuiHolder,
+        rawSlot: Int,
+    ) {
+        val page = holder.data?.toIntOrNull() ?: 0
+        val species = SpawnEggItems.allEggSpecies(plugin)
+        val totalPages = ((species.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
+        when (rawSlot) {
+            45 -> openSpawnEggs(plugin, player, (page - 1).coerceAtLeast(0))
+            50 -> openSpawnEggs(plugin, player, (page + 1).coerceAtMost(totalPages - 1))
+            53 -> player.closeInventory()
+            in 0 until PAGE_SIZE -> {
+                val entry = species.getOrNull(page * PAGE_SIZE + rawSlot) ?: return
+                WorldBlockService.dropOrGive(player, SpawnEggItems.create(plugin, entry))
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
     // Pasture GUI
     // ---------------------------------------------------------------------
 
@@ -669,6 +736,7 @@ object GameGuis {
             KIND_POKEDEX -> handlePokedexClick(plugin, player, holder, rawSlot)
             KIND_TM_MACHINE -> handleTmMachineClick(plugin, player, holder, rawSlot)
             KIND_PASTURE -> handlePastureClick(plugin, player, holder, rawSlot)
+            KIND_SPAWN_EGGS -> handleSpawnEggsClick(plugin, player, holder, rawSlot)
         }
     }
 

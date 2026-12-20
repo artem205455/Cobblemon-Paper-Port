@@ -20,6 +20,7 @@ import com.cobblemon.paper.plugin.duel.DuelGuiListener
 import com.cobblemon.paper.plugin.duel.DuelMessageListener
 import com.cobblemon.paper.plugin.duel.DuelService
 import com.cobblemon.paper.plugin.game.GameService
+import com.cobblemon.paper.plugin.game.StarterService
 import com.cobblemon.paper.plugin.gameplay.GameplayService
 import com.cobblemon.paper.plugin.gameplay.RidingService
 import com.cobblemon.paper.plugin.gameplay.RuntimeData
@@ -444,6 +445,9 @@ class CobblemonPaperPlugin : JavaPlugin() {
         }
 
         val service = PlayerSessionService(this, boot.repo, boot.codec)
+        service.onSessionLoaded = { player, session ->
+            StarterService.maybeGiveStarter(this, player, session)
+        }
         val runtime = RuntimeData(
             species = boot.game.species,
             pokedex = boot.game.pokedex,

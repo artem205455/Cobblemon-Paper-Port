@@ -31,6 +31,9 @@ class PlayerSessionService(
     // Session state is only read or written on the main thread.
     private val sessions = HashMap<UUID, PlayerSession>()
 
+    /** Called on the main thread after a player's stores finish loading. */
+    @Volatile var onSessionLoaded: ((Player, PlayerSession) -> Unit)? = null
+
     // Quit saves complete on the storage executor. They are kept so a quick
     // reconnect waits for them, and so shutdown can wait for them too.
     private val pendingSaves = ConcurrentHashMap<UUID, CompletableFuture<StoredPlayerStores>>()
@@ -124,6 +127,10 @@ class PlayerSessionService(
                     } else if (decoded != null) {
                         session.stores = decoded
                         session.dirty = false
+                        val player = plugin.server.getPlayer(session.uuid)
+                        if (player != null) {
+                            onSessionLoaded?.invoke(player, session)
+                        }
                     }
                 }
             }

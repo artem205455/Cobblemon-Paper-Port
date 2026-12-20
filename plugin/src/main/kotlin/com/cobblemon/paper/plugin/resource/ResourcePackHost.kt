@@ -79,16 +79,38 @@ class ResourcePackHost(private val plugin: CobblemonPaperPlugin) {
         http.start()
         server = http
         isRunning = true
-        val hostForUrl = if (settings.bind == "0.0.0.0" || settings.bind == "::") "127.0.0.1" else settings.bind
+        val hostForUrl = if (settings.bind == "0.0.0.0" || settings.bind == "::") {
+            plugin.server.ip.takeIf {
+                it.isNotBlank() && it != "0.0.0.0" && it != "::"
+            } ?: "127.0.0.1"
+        } else {
+            settings.bind
+        }
         url = settings.publicUrl.ifBlank {
             "http://$hostForUrl:${settings.port}/cobblemon-paper-generated.zip"
         }
         plugin.logger.warning(
             "Built-in resource pack host started at $url (${settings.bind}:${settings.port}, " +
                 "${pack.fileCount} files, SHA1 ${pack.sha1}). " +
-                "Make sure TCP port ${settings.port} is reachable through your firewall.",
+                "If players cannot download it, open TCP port ${settings.port} or set resourcePack.host.publicUrl.",
         )
         return true
+    }
+
+    /**
+     * URL for a specific joining player. When no fixed publicUrl is configured
+     * it uses the hostname the player connected with (Paper's virtual host) and
+     * the configured port, so hosting panels that map a domain to the server do
+     * not need a manual publicUrl for the resource pack.
+     */
+    fun urlFor(connectedHost: String?): String {
+        if (!isRunning) return ""
+        val settings = plugin.resourcePackSettings.host
+        if (settings.publicUrl.isNotBlank()) return settings.publicUrl
+        val host = connectedHost?.trim()?.takeIf {
+            it.isNotEmpty() && it != "127.0.0.1" && it != "0.0.0.0" && it != "::" && it != "::1"
+        } ?: return url
+        return "http://$host:${settings.port}/cobblemon-paper-generated.zip"
     }
 
     fun stop() {

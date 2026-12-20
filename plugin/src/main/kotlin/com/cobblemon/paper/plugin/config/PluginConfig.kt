@@ -36,8 +36,8 @@ data class SpawnerSettings(
 )
 
 data class ResourcePackHostSettings(
-    val enabled: Boolean = false,
-    val bind: String = "127.0.0.1",
+    val enabled: Boolean = true,
+    val bind: String = "0.0.0.0",
     val port: Int = 8123,
     val publicUrl: String = "",
 )
@@ -184,9 +184,9 @@ data class PluginConfig(
                 legacyUrl = config.getString("resourcePack.legacyUrl")?.trim().orEmpty(),
                 legacyHash = config.getString("resourcePack.legacyHash")?.trim().orEmpty(),
                 host = ResourcePackHostSettings(
-                    enabled = config.getBoolean("resourcePack.host.enabled", false),
+                    enabled = config.getBoolean("resourcePack.host.enabled", true),
                     bind = config.getString("resourcePack.host.bind")?.trim()
-                        ?.ifBlank { "127.0.0.1" } ?: "127.0.0.1",
+                        ?.ifBlank { "0.0.0.0" } ?: "0.0.0.0",
                     port = config.getInt("resourcePack.host.port", 8123).also {
                         if (it !in 1..65535) {
                             throw ConfigException("resourcePack.host.port must be in 1..65535, got $it")
