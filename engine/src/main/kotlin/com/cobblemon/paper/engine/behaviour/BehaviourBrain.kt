@@ -116,14 +116,14 @@ class BehaviourBrain(
     fun initialize() {
         if (initialized) return
         val ids = resolvedIds(behaviourIds)
-        applyResolved(registry.resolve(ids, scope, maxDepth))
+        applyResolved(registry.resolve(ids, scope, maxDepth, filterTaskConditions = false))
         initialized = true
     }
 
     /** Re-resolves behaviours (for example after a form or ownership change). */
     fun reapply(newBehaviourIds: List<String> = behaviourIds) {
         val ids = resolvedIds(newBehaviourIds)
-        applyResolved(registry.resolve(ids, scope, maxDepth))
+        applyResolved(registry.resolve(ids, scope, maxDepth, filterTaskConditions = false))
         initialized = true
     }
 

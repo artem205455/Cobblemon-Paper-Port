@@ -232,8 +232,9 @@ class BehaviourRegistry(
         behaviourIds: List<String>,
         scope: MolangScope,
         maxDepth: Int = 32,
+        filterTaskConditions: Boolean = true,
     ): ResolvedBehaviour {
-        val resolver = Resolver(this, scope, maxDepth)
+        val resolver = Resolver(this, scope, maxDepth, filterTaskConditions)
         for (id in behaviourIds) resolver.applyBehaviour(id, 0)
         return resolver.result()
     }
@@ -270,6 +271,7 @@ class BehaviourRegistry(
         private val registry: BehaviourRegistry,
         private val scope: MolangScope,
         private val maxDepth: Int,
+        private val filterTaskConditions: Boolean,
     ) {
         private val tasks = linkedMapOf<String, MutableList<PrioritizedBehaviourTask>>()
         private val memories = linkedSetOf<String>()
@@ -317,7 +319,7 @@ class BehaviourRegistry(
                     val list = tasks.getOrPut(activity) { mutableListOf() }
                     for ((priority, entries) in configuration.tasksByPriority) {
                         for (task in entries) {
-                            if (conditionPasses(task.condition)) {
+                            if (!filterTaskConditions || conditionPasses(task.condition)) {
                                 list.add(PrioritizedBehaviourTask(priority, task))
                             }
                         }
