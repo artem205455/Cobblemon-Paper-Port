@@ -2,6 +2,7 @@ package com.cobblemon.paper.plugin.game
 
 import com.cobblemon.paper.engine.pokemon.Gender
 import com.cobblemon.paper.engine.pokemon.Pokemon
+import com.cobblemon.paper.engine.behaviour.WoolVisibility
 import com.cobblemon.paper.engine.visual.AnimationClip
 import com.cobblemon.paper.engine.visual.BedrockAnimation
 import com.cobblemon.paper.engine.visual.BonePose
@@ -84,6 +85,7 @@ object PokemonRigRuntime {
         var lastWorld: Map<String, WorldBone>? = null,
         var lastBlockScale: Float = 0F,
         var lastRenderNanos: Long = 0L,
+        var hiddenBones: Set<String> = emptySet(),
     )
 
     private val rigs = ConcurrentHashMap<UUID, ActiveRig>()
@@ -459,6 +461,42 @@ object PokemonRigRuntime {
         removeOwnerDisplays(plugin, stand.uniqueId, stand.location)
     }
 
+    private fun applyBoneVisibility(state: ActiveRig, hidden: Set<String>) {
+        val rig = state.rig
+        for (bone in rig.bones) {
+            val isHidden = bone.name in hidden
+            if (bone.itemKey != null) {
+                val display = state.displays[bone.name] ?: continue
+                if (!display.isValid) continue
+                setDisplayItem(display, if (isHidden) null else bone.itemKey)
+            }
+            for (extra in bone.extraCubes) {
+                val display = state.cubeDisplays[cubeKey(bone.name, extra.index)] ?: continue
+                if (!display.isValid) continue
+                setDisplayItem(display, if (isHidden) null else extra.itemKey)
+            }
+        }
+    }
+
+    private fun setDisplayItem(display: ItemDisplay, itemKey: String?) {
+        val current = display.itemStack
+        if (itemKey == null) {
+            if (current.type != Material.AIR) {
+                try {
+                    display.setItemStack(ItemStack(Material.AIR))
+                } catch (_: RuntimeException) {
+                    // The display may have been removed between validation and update.
+                }
+            }
+        } else if (current.type == Material.AIR) {
+            try {
+                display.setItemStack(itemFor(itemKey))
+            } catch (_: RuntimeException) {
+                // The display may have been removed between validation and update.
+            }
+        }
+    }
+
     private fun cleanup(state: ActiveRig) {
         rigs.remove(state.rootId)
         for (display in state.displays.values) {
@@ -564,6 +602,14 @@ object PokemonRigRuntime {
 
     private fun render(plugin: CobblemonPaperPlugin, state: ActiveRig, now: Long) {
         val rig = state.rig
+        val hidden = WoolVisibility.hiddenBones(
+            state.pokemon.species.id.path,
+            state.pokemon.hasFlagFeature("sheared"),
+        )
+        if (hidden != state.hiddenBones) {
+            state.hiddenBones = hidden
+            applyBoneVisibility(state, hidden)
+        }
         val loaded = state.loaded
         var poseState = currentPoseState(state, now)
         if (state.activeState != null && now >= state.activeUntilNanos) {
@@ -573,9 +619,13 @@ object PokemonRigRuntime {
         }
         val variables = environmentVariables(state, poseState)
         var selection = loaded.poser.selectionFor(poseState, variables)
-        if (selection.clips.isEmpty() && poseState != PoseState.IDLE) {
+        val keepFallbackPose = poseState == PoseState.SLEEP || poseState == PoseState.FAINT
+        if (selection.clips.isEmpty() && poseState != PoseState.IDLE && !keepFallbackPose) {
             selection = loaded.poser.selectionFor(PoseState.IDLE, variables)
             poseState = PoseState.IDLE
+        } else if (selection.clips.isEmpty() && poseState != PoseState.IDLE && keepFallbackPose) {
+            // Dubwool's original sleep and faint clips are named animations
+            // rather than part of a poser selection. Try the fallback below.
         }
         state.lastSelection = selection
         val namedActive = state.namedClip != null && now < state.namedUntilNanos
@@ -583,11 +633,29 @@ object PokemonRigRuntime {
             state.namedClip = null
             state.lastRenderNanos = 0L
         }
-        if (selection.clips.isEmpty() && !namedActive) return
-        val seconds = ((now - state.stateStartNanos).coerceAtLeast(0L)) / 1_000_000_000.0
         val poseClips = selection.clips.mapNotNull { loaded.clips[it] }
-        if (poseClips.isEmpty() && !namedActive) return
+        val fallbackNames = if (poseClips.isEmpty() && !namedActive && keepFallbackPose) {
+            WoolVisibility.poseClips(state.pokemon.species.id.path, poseState.name)
+        } else {
+            emptyList()
+        }
+        val fallbackRoot = if (fallbackNames.isNotEmpty()) {
+            resolveNamedClip(
+                loaded.clips,
+                fallbackNames,
+                listOfNotNull(state.lastSelection?.namedAnimations, loaded.poser.topAnimations),
+            )
+        } else {
+            null
+        }
+        val fallbackClip = fallbackRoot?.let { loaded.clips[it] }
+        if (selection.clips.isEmpty() && !namedActive && fallbackClip == null) return
+        val seconds = ((now - state.stateStartNanos).coerceAtLeast(0L)) / 1_000_000_000.0
+        if (poseClips.isEmpty() && !namedActive && fallbackClip == null) return
         val timeline = poseClips.map { it to seconds }.toMutableList()
+        if (fallbackClip != null) {
+            timeline.add(fallbackClip to seconds)
+        }
         if (namedActive) {
             val namedClip = state.namedClip
             val clip = if (namedClip != null) loaded.clips[namedClip] else null

@@ -38,6 +38,7 @@ EXPECTED = {
         "com.cobblemon.paper.engine.behaviour.WildControllerTest": 6,
         "com.cobblemon.paper.engine.behaviour.WildForagingTest": 9,
         "com.cobblemon.paper.engine.behaviour.AlphaLevelMatchingTest": 3,
+        "com.cobblemon.paper.engine.behaviour.OwnedBehaviourTest": 12,
     },
     "storage-mysql": {
         "com.cobblemon.paper.storage.mysql.MysqlConfigTest": 4,

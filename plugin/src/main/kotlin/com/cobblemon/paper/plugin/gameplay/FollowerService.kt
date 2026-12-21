@@ -1,6 +1,10 @@
 package com.cobblemon.paper.plugin.gameplay
 
 import com.cobblemon.paper.engine.battles.BattleManager
+import com.cobblemon.paper.engine.behaviour.OwnedAttacker
+import com.cobblemon.paper.engine.behaviour.OwnedBehaviour
+import com.cobblemon.paper.engine.behaviour.OwnedTaskRules
+import com.cobblemon.paper.engine.behaviour.WildCombat
 import com.cobblemon.paper.engine.movement.FollowerController
 import com.cobblemon.paper.engine.movement.FollowerPlacement
 import com.cobblemon.paper.engine.movement.FollowerTerrain
@@ -19,6 +23,7 @@ import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.World
 import org.bukkit.entity.ArmorStand
+import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.scheduler.BukkitTask
@@ -48,6 +53,8 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
         val terrain: BukkitTerrain,
         var worldName: String,
         var lastLocation: Location,
+        var defendTargetId: UUID? = null,
+        var lastAttackTick: Long = 0L,
     )
 
     private class BukkitTerrain(var world: World?) : FollowerTerrain {
@@ -318,6 +325,34 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
         return recallInternal(player, follower, notify = true)
     }
 
+    /**
+     * Records the mob that just hurt an owner. The original
+     * `DefendOwnerSensor` reads this as `NEAREST_VISIBLE_ATTACKER` on its
+     * ten-tick sensor; the next follower tick feeds it to the owner-defence
+     * task when the species has `willDefendOwner`.
+     */
+    fun onOwnerDamaged(player: Player, attacker: org.bukkit.entity.Entity) {
+        if (attacker === player || attacker is Player) return
+        if (attacker !is LivingEntity || attacker.isDead || attacker.health <= 0.0) return
+        val follower = followers[player.uniqueId] ?: return
+        follower.defendTargetId = attacker.uniqueId
+    }
+
+    private fun findBed(player: Player): Location? {
+        val base = player.location.block
+        val world = base.world
+        for (dx in -2..2) {
+            for (dy in -1..2) {
+                for (dz in -2..2) {
+                    val block = world.getBlockAt(base.x + dx, base.y + dy, base.z + dz)
+                    if (!org.bukkit.Tag.BEDS.isTagged(block.type)) continue
+                    return block.location.clone().add(0.5, 0.5, 0.5)
+                }
+            }
+        }
+        return null
+    }
+
     /** Recalls the follower before a riding mount replaces it in the world. */
     fun recallForRiding(player: Player) {
         val follower = followers[player.uniqueId] ?: return
@@ -448,12 +483,127 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
             }
         }
 
+        val now = tickCounter
+        var targetX = player.location.x
+        var targetY = player.location.y
+        var targetZ = player.location.z
+        var completion = 3.0
+        var startFollow = 5.0
+        var teleportDistance = 32.0
+        var specialTarget = false
+        var sleepingPose = false
+        val combat = current.form.behaviour.combat
+        val resting = current.form.behaviour.resting
+
+        if (OwnedTaskRules.appliesDefendOwner(
+                isWild = false,
+                isInParty = true,
+                willDefendOwner = combat.willDefendOwner,
+            )
+        ) {
+            val attacker = follower.defendTargetId?.let { id ->
+                try {
+                    plugin.server.getEntity(id) as? LivingEntity
+                } catch (_: RuntimeException) {
+                    null
+                }
+            }
+            if (attacker != null && !attacker.isDead && attacker.health > 0.0 &&
+                attacker.world === player.world &&
+                attacker.location.distanceSquared(player.location) <=
+                OwnedBehaviour.OWNED_DEFEND_RANGE * OwnedBehaviour.OWNED_DEFEND_RANGE
+            ) {
+                val candidate = OwnedAttacker(
+                    id = attacker.uniqueId.toString(),
+                    x = attacker.location.x,
+                    y = attacker.location.y,
+                    z = attacker.location.z,
+                    isPlayer = false,
+                    alive = true,
+                    visible = stand.hasLineOfSight(attacker),
+                    lastHurtOwner = true,
+                    targetingOwner = false,
+                    attackTargetOwner = false,
+                    distanceSq = stand.location.distanceSquared(attacker.location),
+                )
+                if (OwnedTaskRules.nearestOwnerAttacker(listOf(candidate)) != null) {
+                    specialTarget = true
+                    targetX = attacker.location.x
+                    targetY = attacker.location.y
+                    targetZ = attacker.location.z
+                    completion = 1.5
+                    startFollow = 2.0
+                    teleportDistance = 40.0
+                    if (stand.location.distanceSquared(attacker.location) <=
+                        OwnedBehaviour.ATTACK_RANGE * OwnedBehaviour.ATTACK_RANGE &&
+                        now >= follower.lastAttackTick
+                    ) {
+                        follower.lastAttackTick = now + OwnedBehaviour.ATTACK_COOLDOWN_TICKS
+                        PokemonDisplay.playStandState(plugin, stand.uniqueId, PoseState.ATTACK, 1.0)
+                        val damage = WildCombat.attackDamage(current.attack)
+                            .coerceAtLeast(1)
+                            .toDouble()
+                        try {
+                            attacker.damage(damage, stand)
+                        } catch (_: RuntimeException) {
+                            // The attacker may have died between validation and damage.
+                        }
+                    }
+                } else {
+                    follower.defendTargetId = null
+                }
+            } else {
+                follower.defendTargetId = null
+            }
+        } else {
+            follower.defendTargetId = null
+        }
+
+        if (!specialTarget && resting.willSleepOnBed && player.isSleeping &&
+            OwnedTaskRules.shouldGoToTrainerBed(
+                player.isSleeping,
+                stand.location.distance(player.location),
+            )
+        ) {
+            val bed = findBed(player)
+            if (bed != null) {
+                specialTarget = true
+                val spot = FollowerPlacement.findSafeSpot(
+                    profile,
+                    follower.terrain,
+                    bed.x,
+                    bed.y,
+                    bed.z,
+                    radius = 2,
+                    verticalRange = 3,
+                    includeCenter = true,
+                    preferAir = profile.canFly && !player.isOnGround,
+                )
+                if (spot != null) {
+                    targetX = spot.x + 0.5
+                    targetY = spot.y.toDouble()
+                    targetZ = spot.z + 0.5
+                } else {
+                    targetX = bed.x
+                    targetY = bed.y
+                    targetZ = bed.z
+                }
+                completion = 0.8
+                startFollow = 1.0
+                teleportDistance = 48.0
+                sleepingPose = stand.location.distanceSquared(bed) <=
+                    OwnedBehaviour.SLEEP_DISTANCE * OwnedBehaviour.SLEEP_DISTANCE
+            }
+        }
+        follower.controller.completionRange = completion
+        follower.controller.startFollowDistance = startFollow
+        follower.controller.teleportDistance = teleportDistance
         val state = follower.controller.tick(
-            ownerX = player.location.x,
-            ownerY = player.location.y,
-            ownerZ = player.location.z,
-            ownerOnGround = player.isOnGround,
-            nowTick = tickCounter,
+            ownerX = targetX,
+            ownerY = targetY,
+            ownerZ = targetZ,
+            ownerOnGround = if (specialTarget) true else player.isOnGround,
+            nowTick = now,
         )
         val location = Location(player.world, state.x, state.y, state.z, state.yaw, 0F)
         val currentLocation = stand.location
@@ -472,6 +622,7 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
         follower.lastLocation = location.clone()
         follower.worldName = player.world.name
         val pose = when {
+            sleepingPose -> PoseState.SLEEP
             state.moving && (state.medium == MoveMedium.WATER || state.medium == MoveMedium.LAVA) ->
                 PoseState.SWIM
             state.moving && state.medium == MoveMedium.AIR -> PoseState.FLY
@@ -480,7 +631,12 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
             state.medium == MoveMedium.AIR -> PoseState.HOVER
             else -> null
         }
-        PokemonDisplay.setStandMovement(plugin, stand.uniqueId, pose, 0.35)
+        PokemonDisplay.setStandMovement(
+            plugin,
+            stand.uniqueId,
+            pose,
+            if (sleepingPose) 1.0 else 0.35,
+        )
     }
 
     private fun relocate(follower: ActiveFollower, stand: ArmorStand?, player: Player) {

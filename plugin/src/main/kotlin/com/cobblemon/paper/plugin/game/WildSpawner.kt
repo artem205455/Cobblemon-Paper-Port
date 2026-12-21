@@ -8,6 +8,7 @@ import com.cobblemon.paper.engine.pokemon.PokemonFactory
 import com.cobblemon.paper.engine.spawning.SpawnContext
 import com.cobblemon.paper.engine.spawning.SpawnSelector
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
+import com.cobblemon.paper.plugin.blocks.SaccharineLogService
 import net.kyori.adventure.text.Component
 import org.bukkit.Location
 import org.bukkit.Material
@@ -83,8 +84,9 @@ class WildSpawner(
             random = random,
         )
         com.cobblemon.paper.engine.battles.BattleMoveSetPreparer.ensureMoves(pokemon)
-        val world = location.world ?: return false
-        val stand = world.spawn(location, ArmorStand::class.java)
+        val spawnLocation = SaccharineLogService.influenceSpawn(plugin, pokemon, location) ?: location
+        val world = spawnLocation.world ?: return false
+        val stand = world.spawn(spawnLocation, ArmorStand::class.java)
         configureStand(stand)
         game.registerWildEntity(pokemon.uuid, stand.uniqueId)
         game.writeWildPayload(stand, pokemon)
@@ -117,7 +119,9 @@ class WildSpawner(
                     random = random,
                 )
                 com.cobblemon.paper.engine.battles.BattleMoveSetPreparer.ensureMoves(pokemon)
-                val stand = world.spawn(candidate.location, ArmorStand::class.java)
+                val spawnLocation = SaccharineLogService.influenceSpawn(plugin, pokemon, candidate.location)
+                    ?: candidate.location
+                val stand = world.spawn(spawnLocation, ArmorStand::class.java)
                 configureStand(stand)
                 game.registerWildEntity(pokemon.uuid, stand.uniqueId)
                 game.writeWildPayload(stand, pokemon)

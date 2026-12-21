@@ -10,8 +10,10 @@ import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.block.Block
+import org.bukkit.block.BlockFace
 import org.bukkit.block.Campfire
 import org.bukkit.block.TileState
+import org.bukkit.entity.Player
 import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.player.PlayerInteractEvent
@@ -21,6 +23,7 @@ import org.bukkit.inventory.meta.ItemMeta
 import org.bukkit.persistence.PersistentDataContainer
 import org.bukkit.persistence.PersistentDataType
 import java.util.Locale
+import java.util.UUID
 
 /** Paper block items and TileState payloads for the original Cobblemon machines. */
 object WorldBlockService {
@@ -29,9 +32,35 @@ object WorldBlockService {
     const val POT_INGREDIENTS_KEY = "pot_ingredients"
     const val POT_SEASONINGS_KEY = "pot_seasonings"
     const val SACCHARINE_AGE_KEY = "saccharine_age"
-    val PERSISTED_KEYS = listOf(PASTURE_KEY, POT_INGREDIENTS_KEY, POT_SEASONINGS_KEY, SACCHARINE_AGE_KEY)
+    const val SACCHARINE_AXIS_KEY = "saccharine_axis"
+    const val SACCHARINE_FACING_KEY = "saccharine_facing"
+    const val SACCHARINE_HONEY_TYPE_KEY = "saccharine_honey_type"
+    const val PASTURE_OWNER_KEY = "pasture_owner"
+    const val PASTURE_FACING_KEY = "pasture_facing"
+    const val PASTURE_CONFLICT_KEY = "pasture_conflict"
+    val PERSISTED_KEYS = listOf(
+        PASTURE_KEY,
+        POT_INGREDIENTS_KEY,
+        POT_SEASONINGS_KEY,
+        SACCHARINE_AGE_KEY,
+        SACCHARINE_AXIS_KEY,
+        SACCHARINE_FACING_KEY,
+        SACCHARINE_HONEY_TYPE_KEY,
+        PASTURE_OWNER_KEY,
+        PASTURE_FACING_KEY,
+        PASTURE_CONFLICT_KEY,
+    )
 
-    enum class Kind { PC, HEALING_MACHINE, PASTURE, TM_MACHINE, CAMPFIRE_POT, SACCHARINE_LEAVES }
+    enum class Kind {
+        PC,
+        HEALING_MACHINE,
+        PASTURE,
+        TM_MACHINE,
+        CAMPFIRE_POT,
+        SACCHARINE_LEAVES,
+        SACCHARINE_LOG,
+        SACCHARINE_LOG_SLATHERED,
+    }
 
     data class BlockDefinition(
         val id: String,
@@ -55,6 +84,19 @@ object WorldBlockService {
         // is displayed through the resource pack.
         "saccharine_leaves" to BlockDefinition(
             "saccharine_leaves", Material.CHISELED_BOOKSHELF, "Saccharine Leaves", Kind.SACCHARINE_LEAVES,
+        ),
+        // The original SaccharineLogBlock/SaccharineLogSlatheredBlock are
+        // rotated/custom-state blocks. The tile-state carrier keeps the
+        // original axis, facing and honey type while the original model is
+        // displayed through the generated resource pack.
+        "saccharine_log" to BlockDefinition(
+            "saccharine_log", Material.CHISELED_BOOKSHELF, "Saccharine Log", Kind.SACCHARINE_LOG,
+        ),
+        "saccharine_log_slathered" to BlockDefinition(
+            "saccharine_log_slathered",
+            Material.CHISELED_BOOKSHELF,
+            "Slathered Saccharine Log",
+            Kind.SACCHARINE_LOG_SLATHERED,
         ),
     )
 
@@ -139,6 +181,59 @@ object WorldBlockService {
         }
         state.persistentDataContainer.set(key(plugin, BLOCK_KEY), PersistentDataType.STRING, id)
         copyItemDataToBlock(plugin, event.itemInHand, state)
+        when (definition.kind) {
+            Kind.PASTURE -> {
+                state.persistentDataContainer.set(
+                    key(plugin, PASTURE_OWNER_KEY),
+                    PersistentDataType.STRING,
+                    event.player.uniqueId.toString(),
+                )
+                val facing = try {
+                    (event.blockPlaced.blockData as? org.bukkit.block.data.Directional)?.facing
+                        ?: event.player.facing
+                } catch (_: RuntimeException) {
+                    event.player.facing
+                }
+                state.persistentDataContainer.set(
+                    key(plugin, PASTURE_FACING_KEY),
+                    PersistentDataType.STRING,
+                    facing.name,
+                )
+                state.persistentDataContainer.set(
+                    key(plugin, PASTURE_CONFLICT_KEY),
+                    PersistentDataType.STRING,
+                    "true",
+                )
+            }
+            Kind.SACCHARINE_LOG -> {
+                state.persistentDataContainer.set(
+                    key(plugin, SACCHARINE_AXIS_KEY),
+                    PersistentDataType.STRING,
+                    axisForPlacement(event),
+                )
+            }
+            Kind.SACCHARINE_LOG_SLATHERED -> {
+                val facing = event.player.facing.oppositeFace
+                state.persistentDataContainer.set(
+                    key(plugin, SACCHARINE_AXIS_KEY),
+                    PersistentDataType.STRING,
+                    "y",
+                )
+                state.persistentDataContainer.set(
+                    key(plugin, SACCHARINE_FACING_KEY),
+                    PersistentDataType.STRING,
+                    facing.name,
+                )
+                state.persistentDataContainer.set(
+                    key(plugin, SACCHARINE_HONEY_TYPE_KEY),
+                    PersistentDataType.STRING,
+                    kotlin.random.Random.nextInt(0, 6).toString(),
+                )
+            }
+            else -> {
+                // No extra block state beyond the marker key.
+            }
+        }
         state.update()
         when (definition.kind) {
             Kind.PC, Kind.HEALING_MACHINE -> {
@@ -158,8 +253,28 @@ object WorldBlockService {
             Kind.SACCHARINE_LEAVES -> {
                 setSaccharineAge(plugin, event.blockPlaced, 0)
             }
+            Kind.SACCHARINE_LOG -> {
+                // Axis is stored above; the overlay display uses it below.
+            }
+            Kind.SACCHARINE_LOG_SLATHERED -> {
+                SaccharineLogService.register(plugin, event.blockPlaced)
+            }
         }
         attachDisplay(plugin, event.blockPlaced, id)
+    }
+
+    private fun axisForPlacement(event: BlockPlaceEvent): String {
+        val face = try {
+            event.block.getFace(event.blockAgainst())
+        } catch (_: RuntimeException) {
+            null
+        }
+        return when (face) {
+            BlockFace.UP, BlockFace.DOWN -> "y"
+            BlockFace.EAST, BlockFace.WEST -> "x"
+            BlockFace.NORTH, BlockFace.SOUTH -> "z"
+            else -> "y"
+        }
     }
 
     fun onBreak(plugin: CobblemonPaperPlugin, event: BlockBreakEvent) {
@@ -180,6 +295,9 @@ object WorldBlockService {
         if (definition.kind == Kind.PASTURE) {
             PastureService.removeMarkers(plugin, block)
         }
+        if (definition.kind == Kind.SACCHARINE_LOG_SLATHERED) {
+            SaccharineLogService.unregister(block)
+        }
         block.world.dropItemNaturally(block.location.add(0.5, 0.5, 0.5), item)
     }
 
@@ -195,6 +313,9 @@ object WorldBlockService {
                     val id = identify(plugin, block) ?: continue
                     if (id == "pasture") {
                         PastureService.spawnMarkers(plugin, block)
+                    }
+                    if (id == "saccharine_log_slathered") {
+                        SaccharineLogService.register(plugin, block)
                     }
                     attachDisplay(plugin, block, id)
                 }
@@ -237,10 +358,21 @@ object WorldBlockService {
         }
         val item = ItemStack(Material.PAPER)
         val meta = item.itemMeta ?: return
-        meta.setItemModel(GeneratedResourcePack.blockModelKey(id))
+        meta.setItemModel(GeneratedResourcePack.blockModelKey(displayModelId(plugin, block, id)))
         item.itemMeta = meta
         display.setItemStack(item)
         display.setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.NONE)
+        if (id == "saccharine_log_slathered") {
+            val yaw = when (saccharineFacing(plugin, block)) {
+                BlockFace.EAST -> 90F
+                BlockFace.SOUTH -> 180F
+                BlockFace.WEST -> 270F
+                else -> 0F
+            }
+            display.setRotation(yaw, 0F)
+        } else if (id == "saccharine_log") {
+            display.setRotation(0F, 0F)
+        }
         display.transformation = org.bukkit.util.Transformation(
             org.joml.Vector3f(0f, 0f, 0f),
             org.joml.AxisAngle4f(0f, 0f, 1f, 0f),
@@ -260,6 +392,80 @@ object WorldBlockService {
         state.persistentDataContainer.remove(displayKey(plugin))
     }
 
+    private fun displayModelId(plugin: CobblemonPaperPlugin, block: Block, id: String): String =
+        when (id) {
+            "saccharine_log" -> if (saccharineAxis(plugin, block) == "y") {
+                "saccharine_log"
+            } else {
+                "saccharine_log_horizontal"
+            }
+            "saccharine_log_slathered" ->
+                "saccharine_log_slathered_${saccharineHoneyType(plugin, block)}"
+            else -> id
+        }
+
+    fun saccharineAxis(plugin: CobblemonPaperPlugin, block: Block): String {
+        val state = block.state as? TileState ?: return "y"
+        val raw = readData(plugin, state, SACCHARINE_AXIS_KEY)?.trim()?.lowercase(Locale.ROOT) ?: return "y"
+        return raw.takeIf { it == "x" || it == "y" || it == "z" } ?: "y"
+    }
+
+    fun saccharineFacing(plugin: CobblemonPaperPlugin, block: Block): BlockFace {
+        val state = block.state as? TileState ?: return BlockFace.NORTH
+        val raw = readData(plugin, state, SACCHARINE_FACING_KEY) ?: return BlockFace.NORTH
+        return try {
+            BlockFace.valueOf(raw.trim().uppercase(Locale.ROOT)).takeIf {
+                it != BlockFace.UP && it != BlockFace.DOWN && it != BlockFace.SELF
+            } ?: BlockFace.NORTH
+        } catch (_: IllegalArgumentException) {
+            BlockFace.NORTH
+        }
+    }
+
+    fun saccharineHoneyType(plugin: CobblemonPaperPlugin, block: Block): Int {
+        val state = block.state as? TileState ?: return 0
+        return (readData(plugin, state, SACCHARINE_HONEY_TYPE_KEY) ?: "0")
+            .trim().toIntOrNull()?.coerceIn(0, 5) ?: 0
+    }
+
+    fun pastureFacing(plugin: CobblemonPaperPlugin, block: Block): BlockFace {
+        val state = block.state as? TileState ?: return BlockFace.NORTH
+        val raw = readData(plugin, state, PASTURE_FACING_KEY) ?: return BlockFace.NORTH
+        return try {
+            BlockFace.valueOf(raw.trim().uppercase(Locale.ROOT))
+        } catch (_: IllegalArgumentException) {
+            BlockFace.NORTH
+        }
+    }
+
+    fun pastureOwner(plugin: CobblemonPaperPlugin, block: Block): UUID? {
+        val state = block.state as? TileState ?: return null
+        val raw = readData(plugin, state, PASTURE_OWNER_KEY) ?: return null
+        return try {
+            UUID.fromString(raw)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    fun pastureConflictEnabled(plugin: CobblemonPaperPlugin, block: Block): Boolean {
+        val state = block.state as? TileState ?: return true
+        return readData(plugin, state, PASTURE_CONFLICT_KEY)?.trim()?.lowercase(Locale.ROOT) != "false"
+    }
+
+    /** Original slathered log consumption restores a normal log with the same axis. */
+    fun convertSlatheredToLog(plugin: CobblemonPaperPlugin, block: Block): Boolean {
+        val state = block.state as? TileState ?: return false
+        val current = state.persistentDataContainer
+            .get(key(plugin, BLOCK_KEY), PersistentDataType.STRING)
+        if (current != "saccharine_log_slathered") return false
+        val axis = saccharineAxis(plugin, block)
+        writeData(plugin, state, BLOCK_KEY, "saccharine_log")
+        writeData(plugin, state, SACCHARINE_AXIS_KEY, axis)
+        attachDisplay(plugin, block, "saccharine_log")
+        return true
+    }
+
     fun onInteract(plugin: CobblemonPaperPlugin, event: PlayerInteractEvent) {
         if (event.action != org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK) return
         if (event.hand != EquipmentSlot.HAND) return
@@ -267,6 +473,38 @@ object WorldBlockService {
         val id = identify(plugin, block) ?: return
         val definition = definition(id) ?: return
         val player = event.player
+        if (definition.kind == Kind.SACCHARINE_LOG) {
+            val stack = event.item?.takeIf { !it.type.isAir }
+                ?: player.inventory.itemInMainHand
+            if (interactSaccharineLog(
+                    plugin,
+                    player,
+                    block,
+                    stack,
+                    event.hand ?: EquipmentSlot.HAND,
+                    event.blockFace,
+                )
+            ) {
+                event.isCancelled = true
+            }
+            return
+        }
+        if (definition.kind == Kind.SACCHARINE_LOG_SLATHERED) {
+            val stack = event.item?.takeIf { !it.type.isAir }
+                ?: player.inventory.itemInMainHand
+            if (interactSaccharineLogSlathered(
+                    plugin,
+                    player,
+                    block,
+                    stack,
+                    event.hand ?: EquipmentSlot.HAND,
+                    event.blockFace,
+                )
+            ) {
+                event.isCancelled = true
+            }
+            return
+        }
         event.isCancelled = true
         when (definition.kind) {
             Kind.PC -> {
@@ -304,6 +542,79 @@ object WorldBlockService {
                     event.hand ?: EquipmentSlot.HAND,
                 )
             }
+            Kind.SACCHARINE_LOG, Kind.SACCHARINE_LOG_SLATHERED -> {
+                // Handled above without cancelling unrelated item use.
+            }
+        }
+    }
+
+    private fun interactSaccharineLog(
+        plugin: CobblemonPaperPlugin,
+        player: Player,
+        block: Block,
+        stack: ItemStack,
+        hand: EquipmentSlot,
+        face: BlockFace,
+    ): Boolean {
+        if (stack.type != Material.HONEY_BOTTLE) return false
+        if (saccharineAxis(plugin, block) != "y") return false
+        if (face == BlockFace.UP || face == BlockFace.DOWN || face == BlockFace.SELF) return false
+        val adjacent = block.getRelative(face)
+        if (adjacent.type == Material.WATER || adjacent.type == Material.LAVA) return false
+        val state = block.state as? TileState ?: return false
+        writeData(plugin, state, BLOCK_KEY, "saccharine_log_slathered")
+        writeData(plugin, state, SACCHARINE_AXIS_KEY, "y")
+        writeData(plugin, state, SACCHARINE_FACING_KEY, face.name)
+        writeData(plugin, state, SACCHARINE_HONEY_TYPE_KEY, kotlin.random.Random.nextInt(0, 6).toString())
+        attachDisplay(plugin, block, "saccharine_log_slathered")
+        SaccharineLogService.register(plugin, block)
+        consumeBottle(player, stack, hand, Material.GLASS_BOTTLE)
+        playBlockSound(block, "minecraft:block.honey_block.place")
+        return true
+    }
+
+    private fun interactSaccharineLogSlathered(
+        plugin: CobblemonPaperPlugin,
+        player: Player,
+        block: Block,
+        stack: ItemStack,
+        hand: EquipmentSlot,
+        face: BlockFace,
+    ): Boolean {
+        if (!isWaterBottle(stack)) return false
+        if (face != saccharineFacing(plugin, block)) return false
+        if (!convertSlatheredToLog(plugin, block)) return false
+        SaccharineLogService.unregister(block)
+        consumeBottle(player, stack, hand, Material.GLASS_BOTTLE)
+        playBlockSound(block, "minecraft:entity.generic.splash")
+        try {
+            val center = block.location.clone().add(0.5, 0.5, 0.5)
+            center.add(face.modX * 0.55, face.modY * 0.55, face.modZ * 0.55)
+            block.world.spawnParticle(org.bukkit.Particle.SPLASH, center, 40, 0.35, 0.35, 0.35, 0.02)
+        } catch (_: RuntimeException) {
+            // The world may be shutting down.
+        }
+        return true
+    }
+
+    private fun isWaterBottle(stack: ItemStack): Boolean {
+        if (stack.type != Material.POTION) return false
+        val meta = stack.itemMeta as? org.bukkit.inventory.meta.PotionMeta ?: return false
+        return meta.basePotionType == org.bukkit.potion.PotionType.WATER
+    }
+
+    private fun consumeBottle(
+        player: Player,
+        stack: ItemStack,
+        hand: EquipmentSlot,
+        replacement: Material,
+    ) {
+        if (player.gameMode == org.bukkit.GameMode.CREATIVE) return
+        if (stack.amount <= 1) {
+            replaceHand(player, hand, ItemStack(replacement))
+        } else {
+            stack.amount = stack.amount - 1
+            giveOrDrop(player, ItemStack(replacement))
         }
     }
 

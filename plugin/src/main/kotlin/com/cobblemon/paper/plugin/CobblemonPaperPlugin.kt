@@ -6,6 +6,8 @@ import com.cobblemon.paper.engine.storage.FilePokemonStoreRepository
 import com.cobblemon.paper.engine.storage.PokemonStoreRepository
 import com.cobblemon.paper.engine.storage.StorageUnavailableException
 import com.cobblemon.paper.duel.protocol.DuelProtocol
+import com.cobblemon.paper.plugin.blocks.PastureService
+import com.cobblemon.paper.plugin.blocks.SaccharineLogService
 import com.cobblemon.paper.plugin.blocks.WorldBlockService
 import com.cobblemon.paper.plugin.command.DuelCommands
 import com.cobblemon.paper.plugin.command.GameCommands
@@ -280,6 +282,16 @@ class CobblemonPaperPlugin : JavaPlugin() {
             logger.log(Level.WARNING, "Failed to stop Pokémon followers", e)
         }
         followerService = null
+        try {
+            PastureService.shutdown()
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to stop pasture Pokémon behaviour", e)
+        }
+        try {
+            SaccharineLogService.shutdown()
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to stop saccharine log behaviour", e)
+        }
 
         try {
             wildBehaviourService?.shutdown()
@@ -498,6 +510,16 @@ class CobblemonPaperPlugin : JavaPlugin() {
             followerService?.start()
         } catch (e: RuntimeException) {
             logger.log(Level.WARNING, "Failed to start Pokémon followers", e)
+        }
+        try {
+            PastureService.start(this)
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to start pasture Pokémon behaviour", e)
+        }
+        try {
+            SaccharineLogService.start(this)
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to start saccharine log behaviour", e)
         }
         displayAnimationTask?.cancel()
         displayAnimationTask = server.scheduler.runTaskTimer(

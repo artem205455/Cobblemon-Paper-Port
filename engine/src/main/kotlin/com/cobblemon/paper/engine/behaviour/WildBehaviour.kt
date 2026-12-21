@@ -313,6 +313,8 @@ data class WildBehaviour(
     val combat: CombatBehaviour = CombatBehaviour(),
     val herd: HerdBehaviour = HerdBehaviour(),
     val resting: RestBehaviour = RestBehaviour(),
+    /** Original `behaviour.itemInteract.desiredItems` items a Pokémon eats or picks up. */
+    val pickupItems: List<ObtainableItem> = emptyList(),
 ) {
     fun temperament(isAlpha: Boolean): WildTemperament = combat.temperament(isAlpha)
 
@@ -325,6 +327,7 @@ data class WildBehaviour(
                 combat = CombatBehaviour.parse(json.obj("combat")) ?: CombatBehaviour(),
                 herd = HerdBehaviour.parse(json.obj("herd")) ?: HerdBehaviour(),
                 resting = RestBehaviour.parse(json.obj("resting")) ?: RestBehaviour(),
+                pickupItems = parseItemInteract(json.obj("itemInteract")),
             )
         }
 
@@ -351,7 +354,27 @@ data class WildBehaviour(
                 } else {
                     parent.resting
                 },
+                pickupItems = if (json.has("itemInteract")) {
+                    parseItemInteract(json.obj("itemInteract"))
+                } else {
+                    parent.pickupItems
+                },
             )
+        }
+
+        private fun parseItemInteract(json: JsonObject?): List<ObtainableItem> {
+            if (json == null) return emptyList()
+            val array = json.get("desiredItems")?.takeIf { it.isJsonArray }?.asJsonArray
+                ?: json.get("pickup_items")?.takeIf { it.isJsonArray }?.asJsonArray
+                ?: return emptyList()
+            return array.mapNotNull { element ->
+                if (!element.isJsonObject) return@mapNotNull null
+                try {
+                    ObtainableItem.parse(element.asJsonObject)
+                } catch (_: RuntimeException) {
+                    null
+                }
+            }
         }
     }
 }

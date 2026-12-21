@@ -123,6 +123,15 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 }
             })
         }
+        if (pokemon.forcedAspects.isNotEmpty()) {
+            add("forcedAspects", JsonArray().apply {
+                pokemon.forcedAspects.map { it.trim().lowercase(Locale.ROOT) }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .sorted()
+                    .forEach { add(it) }
+            })
+        }
         if (pokemon.rideBoosts.isNotEmpty()) {
             add("rideBoosts", JsonObject().apply {
                 pokemon.rideBoosts.toSortedMap().forEach { (stat, value) ->
@@ -182,6 +191,7 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             val features = decodeFeatures(json.obj("features"))
             val stringProperties = decodeStringProperties(json.obj("properties"))
             val flagFeatures = decodeFlagFeatures(json.obj("flags"))
+            val forcedAspects = decodeForcedAspects(json.get("forcedAspects"))
             val rideBoosts = decodeRideBoosts(json.obj("rideBoosts"))
 
             val pokemon = Pokemon(
@@ -219,6 +229,7 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 stringProperties = stringProperties,
                 rideBoosts = rideBoosts,
                 flagFeatures = flagFeatures,
+                forcedAspects = forcedAspects,
             )
             if (storedHealth == null) {
                 // Legacy payloads predate the health field: restore them at full health.
@@ -435,6 +446,21 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 "flags '$key' must be a boolean"
             }
             result[key.trim().lowercase(Locale.ROOT)] = element.asBoolean
+        }
+        return result
+    }
+
+    private fun decodeForcedAspects(element: JsonElement?): MutableSet<String> {
+        val result = linkedSetOf<String>()
+        if (element == null || element.isJsonNull) return result
+        require(element.isJsonArray) { "forcedAspects must be an array" }
+        for (item in element.asJsonArray) {
+            require(item.isJsonPrimitive && item.asJsonPrimitive.isString) {
+                "forcedAspects entries must be strings"
+            }
+            val aspect = item.asString.trim().lowercase(Locale.ROOT)
+            require(aspect.isNotEmpty()) { "forcedAspects entries must not be blank" }
+            result.add(aspect)
         }
         return result
     }

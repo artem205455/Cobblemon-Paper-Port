@@ -50,6 +50,15 @@ object GeneratedResourcePack {
         "tm_machine" to "minecraft:block/furnace",
         "campfire_pot" to "minecraft:block/campfire_off",
         "saccharine_leaves" to "minecraft:block/cherry_leaves",
+        "saccharine_log" to "minecraft:block/oak_log",
+        "saccharine_log_horizontal" to "minecraft:block/oak_log",
+        "saccharine_log_slathered" to "minecraft:block/oak_log",
+        "saccharine_log_slathered_0" to "minecraft:block/oak_log",
+        "saccharine_log_slathered_1" to "minecraft:block/oak_log",
+        "saccharine_log_slathered_2" to "minecraft:block/oak_log",
+        "saccharine_log_slathered_3" to "minecraft:block/oak_log",
+        "saccharine_log_slathered_4" to "minecraft:block/oak_log",
+        "saccharine_log_slathered_5" to "minecraft:block/oak_log",
     )
 
     private val originalEntries: List<String> by lazy {
@@ -375,6 +384,16 @@ object GeneratedResourcePack {
             "pasture" -> listOf("block/pasture", "block/pasture_bottom", "block/pasture_top_off")
             "tm_machine" -> listOf("block/tm_machine", "block/tm_machine_empty")
             "campfire_pot" -> listOf("block/campfire_pot")
+            "saccharine_log" -> listOf("block/saccharine_log", "block/saccharine_log_horizontal")
+            "saccharine_log_horizontal" -> listOf("block/saccharine_log_horizontal", "block/saccharine_log")
+            "saccharine_log_slathered" -> listOf(
+                "block/saccharine_log_slathered_0",
+                "block/saccharine_log_slathered_1",
+                "block/saccharine_log_slathered_2",
+                "block/saccharine_log_slathered_3",
+                "block/saccharine_log_slathered_4",
+                "block/saccharine_log_slathered_5",
+            )
             else -> listOf("block/${safeId(blockId)}")
         }
         return candidates.firstOrNull { "cobblemon:$it" in originalBlockModels }?.let { "cobblemon:$it" }

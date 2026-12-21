@@ -77,6 +77,12 @@ class Pokemon(
      * features may be enabled.
      */
     val flagFeatures: MutableMap<String, Boolean> = mutableMapOf(),
+    /**
+     * Aspect names forced by spawn influences (for example the original
+     * `honey_drenched` aspect added by [com.cobblemon.paper.engine.behaviour.SaccharineLogRules]).
+     * Forced aspects stay active independently of the form aspect list.
+     */
+    val forcedAspects: MutableSet<String> = mutableSetOf(),
 ) {
     var level: Int = level.coerceIn(1, maxLevel)
         private set
@@ -166,6 +172,10 @@ class Pokemon(
             addAll(form.aspects)
             for ((key, enabled) in flagFeatures) {
                 if (enabled && key in form.features) add(key)
+            }
+            for (aspect in forcedAspects) {
+                val normalized = aspect.trim().lowercase(Locale.ROOT)
+                if (normalized.isNotEmpty()) add(normalized)
             }
             if (isAlpha) add("alpha")
             if (shiny) add("shiny")

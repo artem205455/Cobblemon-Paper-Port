@@ -75,6 +75,16 @@ class WorldMechanicsListener(private val plugin: CobblemonPaperPlugin) : Listene
                 }
             }
         }
+        if (plugin.isAcceptingTasks && plugin.isEngineReady) {
+            for (entity in event.entities) {
+                val stand = entity as? ArmorStand ?: continue
+                try {
+                    com.cobblemon.paper.plugin.blocks.PastureService.restoreIfPastureMarker(plugin, stand)
+                } catch (e: RuntimeException) {
+                    plugin.logger.log(java.util.logging.Level.WARNING, "Could not restore pasture marker", e)
+                }
+            }
+        }
         val game = plugin.games ?: return
         if (!plugin.isEngineReady) return
         for (entity in event.entities) {
@@ -82,6 +92,16 @@ class WorldMechanicsListener(private val plugin: CobblemonPaperPlugin) : Listene
             val wild = game.readWildPokemon(stand) ?: continue
             com.cobblemon.paper.plugin.game.PokemonDisplay.attach(plugin, stand, wild)
             plugin.wildBehaviour?.restoreIfWild(stand)
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onPlayerDamaged(event: EntityDamageByEntityEvent) {
+        val player = event.entity as? org.bukkit.entity.Player ?: return
+        val attacker = event.damager
+        if (attacker is org.bukkit.entity.Player) return
+        if (attacker is org.bukkit.entity.LivingEntity) {
+            plugin.followers?.onOwnerDamaged(player, attacker)
         }
     }
 
