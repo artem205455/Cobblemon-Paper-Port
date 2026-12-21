@@ -323,7 +323,7 @@ object SnowstormEffects {
             playParticle(plugin, "cobblemon:$ball/$mode/ballsparks", location)
             playParticle(plugin, "cobblemon:$ball/$mode/ballsendsparkle", location)
         }
-        schedule(plugin, ticks(0.4)) {
+        schedule(plugin, ticks(0.4).toLong()) {
             playParticle(plugin, "cobblemon:$ball/ballsparkle", location)
         }
     }
@@ -345,11 +345,11 @@ object SnowstormEffects {
         if (hisui) {
             schedule(plugin, 1L) { playParticle(plugin, "cobblemon:hisuispark", location) }
             schedule(plugin, 1L) { playParticle(plugin, "cobblemon:hisuicapturestar", location) }
-            schedule(plugin, ticks(0.125)) { playParticle(plugin, "cobblemon:hisuiafterspark", location) }
+            schedule(plugin, ticks(0.125).toLong()) { playParticle(plugin, "cobblemon:hisuiafterspark", location) }
         } else {
             schedule(plugin, 1L) { playParticle(plugin, "cobblemon:capturesparks", location) }
             schedule(plugin, 1L) { playParticle(plugin, "cobblemon:capturestar", location) }
-            schedule(plugin, ticks(0.125)) { playParticle(plugin, "cobblemon:afterspark", location) }
+            schedule(plugin, ticks(0.125).toLong()) { playParticle(plugin, "cobblemon:afterspark", location) }
         }
     }
 
@@ -422,8 +422,9 @@ object SnowstormEffects {
         if (actions.isEmpty()) return
         for (runner in actions.toList()) {
             if (runner.done) continue
-            if (runner.timeline.condition != null &&
-                !Molang.boolean(runner.timeline.condition, runner.variables, runner.random)
+            val timelineCondition = runner.timeline.condition
+            if (timelineCondition != null &&
+                !Molang.boolean(timelineCondition, runner.variables, runner.random)
             ) {
                 runner.done = true
                 continue
@@ -510,8 +511,9 @@ object SnowstormEffects {
                 }
                 is BedrockActionEffects.Step.Fork -> {
                     if (cursor.depth < MAX_ACTION_DEPTH) {
-                        val chooseTrue = step.condition.isNullOrBlank() ||
-                            Molang.boolean(step.condition, runner.variables, runner.random)
+                        val forkCondition = step.condition
+                        val chooseTrue = forkCondition == null || forkCondition.isBlank() ||
+                            Molang.boolean(forkCondition, runner.variables, runner.random)
                         val branch = if (chooseTrue) step.ifTrue else step.ifFalse
                         if (branch.isNotEmpty()) {
                             cursor.child = Cursor(branch, cursor.depth + 1)
@@ -1766,15 +1768,31 @@ object SnowstormEffects {
                     append(uv.value.uSize).append(' ').append(uv.value.vSize)
                 }
                 is SnowstormParticles.UV.Animated -> {
-                    append(uv.value.startU).append(' ').append(uv.value.startV)
+                    append(uv.value.startU).append(' ').append(uv.value.startV).append(' ')
+                    append(uv.value.uSize).append(' ').append(uv.value.vSize).append(' ')
+                    append(uv.value.stepU).append(' ').append(uv.value.stepV).append(' ')
+                    append(uv.value.maxFrame)
                 }
             }
-            append(' ')
-            for (curve in effect.curves) append(curve.input).append(' ')
-            append(effect.particle.renderExpressions)
         }
-        return text.contains("particle_age") || text.contains("particle_lifetime") ||
+        if (text.contains("particle_age") || text.contains("particle_lifetime") ||
             text.contains("emitter_age")
+        ) {
+            return true
+        }
+        for (curve in effect.curves) {
+            val input = curve.input
+            if (!input.contains("particle_age") && !input.contains("particle_lifetime") &&
+                !input.contains("emitter_age")
+            ) {
+                continue
+            }
+            val name = curve.name.removePrefix("variable.").removePrefix("v.")
+            if (name.isNotBlank() && (text.contains(curve.name) || text.contains(name))) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun addEntityVariables(
