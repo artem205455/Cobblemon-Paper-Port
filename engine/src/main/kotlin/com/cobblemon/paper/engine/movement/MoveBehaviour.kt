@@ -27,7 +27,7 @@ data class WalkBehaviour(
     val walkSpeed: String = "0.35",
 ) {
     fun speed(variables: Map<String, Double> = emptyMap()): Double =
-        resolveSpeed(walkSpeed, 0.35, variables)
+        resolveMoveSpeed(walkSpeed, 0.35, variables)
 }
 
 data class SwimBehaviour(
@@ -41,7 +41,7 @@ data class SwimBehaviour(
     val canWalkOnLava: Boolean = false,
 ) {
     fun speed(variables: Map<String, Double> = emptyMap()): Double =
-        resolveSpeed(swimSpeed, 0.3, variables)
+        resolveMoveSpeed(swimSpeed, 0.3, variables)
 
     fun canSwimInFluid(water: Boolean): Boolean =
         if (water) canSwimInWater else canSwimInLava
@@ -58,7 +58,7 @@ data class FlyBehaviour(
     val flySpeedHorizontal: String = "0.3",
 ) {
     fun speed(variables: Map<String, Double> = emptyMap()): Double =
-        resolveSpeed(flySpeedHorizontal, 0.3, variables)
+        resolveMoveSpeed(flySpeedHorizontal, 0.3, variables)
 }
 
 /**
@@ -130,24 +130,24 @@ data class MoveBehaviour(
     companion object {
         /** Original `FollowWalkTargetTask` / `MoveToOwnerTask` speed modifier. */
         const val FOLLOW_SPEED_MULTIPLIER = 0.4
-
-        private fun resolveSpeed(
-            expression: String,
-            default: Double,
-            variables: Map<String, Double>,
-        ): Double {
-            val text = expression.trim()
-            if (text.isEmpty()) return default
-            text.toDoubleOrNull()?.let { return it.coerceIn(0.01, 5.0) }
-            val value = try {
-                Molang.eval(text, variables)
-            } catch (_: RuntimeException) {
-                return default
-            }
-            if (!value.isFinite() || value <= 0.0) return default
-            return value.coerceIn(0.01, 5.0)
-        }
     }
+}
+
+private fun resolveMoveSpeed(
+    expression: String,
+    default: Double,
+    variables: Map<String, Double>,
+): Double {
+    val text = expression.trim()
+    if (text.isEmpty()) return default
+    text.toDoubleOrNull()?.let { return it.coerceIn(0.01, 5.0) }
+    val value = try {
+        Molang.eval(text, variables)
+    } catch (_: RuntimeException) {
+        return default
+    }
+    if (!value.isFinite() || value <= 0.0) return default
+    return value.coerceIn(0.01, 5.0)
 }
 
 /**

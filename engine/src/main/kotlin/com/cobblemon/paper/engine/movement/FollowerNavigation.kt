@@ -300,7 +300,7 @@ class FollowerPathfinder(
         ) ?: return null
         val goalMedium = FollowerPlacement.supportMedium(profile, terrain, goal.x, goal.y, goal.z) ?: return null
         val startPos = startNode.position
-        val goalPos = goal.position
+        val goalPos = goal
         if (startPos == goalPos) return emptyList()
 
         val open = PriorityQueue(compareBy<Record> { it.f })

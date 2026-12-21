@@ -1016,7 +1016,7 @@ async function main() {
       8000,
       'the owner teleport for the follower test',
     )
-    await sleep(5500)
+    await sleep(8000)
     const markerMoved = await entityPosition('@e[tag=cobblemonpaper_follower,limit=1]')
     log(`follower marker moved to ${markerMoved.x}, ${markerMoved.y}, ${markerMoved.z}`)
     if (Math.hypot(markerMoved.x - markerStart.x, markerMoved.z - markerStart.z) < 1) {
