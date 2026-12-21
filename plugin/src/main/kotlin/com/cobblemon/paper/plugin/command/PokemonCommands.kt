@@ -45,6 +45,39 @@ object PokemonCommands {
                     .executes { context -> listAll(plugin, context.source.sender) }
             )
             .then(
+                Commands.literal("send")
+                    .requires { source -> source.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, StorageSizes.PARTY_SLOTS))
+                            .executes { context ->
+                                sendFollower(
+                                    plugin,
+                                    context.source.sender,
+                                    IntegerArgumentType.getInteger(context, "slot"),
+                                )
+                            }
+                    )
+            )
+            .then(
+                Commands.literal("follow")
+                    .requires { source -> source.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, StorageSizes.PARTY_SLOTS))
+                            .executes { context ->
+                                sendFollower(
+                                    plugin,
+                                    context.source.sender,
+                                    IntegerArgumentType.getInteger(context, "slot"),
+                                )
+                            }
+                    )
+            )
+            .then(
+                Commands.literal("recall")
+                    .requires { source -> source.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+                    .executes { context -> recallFollower(plugin, context.source.sender) }
+            )
+            .then(
                 Commands.literal("info")
                     .requires { source -> source.sender.hasPermission(Permissions.COMMAND_POKEMON) }
                     .then(
@@ -457,6 +490,24 @@ object PokemonCommands {
         pokemon.status?.let {
             sender.sendMessage(Component.text("  Status: $it", NamedTextColor.GRAY))
         }
+    }
+
+    private fun sendFollower(plugin: CobblemonPaperPlugin, sender: CommandSender, slotNumber: Int): Int {
+        val player = sender as? Player ?: run {
+            sender.sendMessage(Component.text("Only players can send out a Pokémon.", NamedTextColor.RED))
+            return 0
+        }
+        val service = plugin.followers ?: return unavailable(sender)
+        return if (service.release(player, slotNumber)) Command.SINGLE_SUCCESS else 0
+    }
+
+    private fun recallFollower(plugin: CobblemonPaperPlugin, sender: CommandSender): Int {
+        val player = sender as? Player ?: run {
+            sender.sendMessage(Component.text("Only players can recall a Pokémon.", NamedTextColor.RED))
+            return 0
+        }
+        val service = plugin.followers ?: return unavailable(sender)
+        return if (service.recall(player)) Command.SINGLE_SUCCESS else 0
     }
 
     private fun healAll(plugin: CobblemonPaperPlugin, sender: CommandSender): Int {

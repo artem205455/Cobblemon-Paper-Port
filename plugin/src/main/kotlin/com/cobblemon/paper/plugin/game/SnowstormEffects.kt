@@ -75,6 +75,7 @@ object SnowstormEffects {
         val width: Double = 1.0,
         val height: Double = 1.5,
         val scale: Double = 1.0,
+        val standId: UUID? = null,
     )
 
     private class Cursor(
@@ -391,7 +392,7 @@ object SnowstormEffects {
         if (actions.size >= MAX_ACTION_EFFECTS) {
             actions.removeAt(0).done = true
         }
-        val userAnchor = Anchor(user.clone(), true)
+        val userAnchor = Anchor(user.clone(), true, standId = standId)
         val targetAnchor = if (target != null && target.world === world) {
             Anchor(target.clone(), false)
         } else {
@@ -598,11 +599,11 @@ object SnowstormEffects {
             val effect = effect(effectId) ?: continue
             val origin = anchor.location.clone()
             val locator = step.locators.firstOrNull() ?: "target"
-            origin.add(locatorOffset(locator, anchor))
+            origin.add(locatorOffset(runner.plugin, locator, anchor))
             val targetAnchor = runner.target
             val targetLocation = targetAnchor?.let {
                 val target = it.location.clone()
-                target.add(locatorOffset(step.targetLocators.firstOrNull() ?: "target", it))
+                target.add(locatorOffset(runner.plugin, step.targetLocators.firstOrNull() ?: "target", it))
                 target
             }
             spawnEmitter(
@@ -650,7 +651,7 @@ object SnowstormEffects {
                     val locator = match.groupValues[2]
                     val effect = effect(effectId) ?: continue
                     val origin = anchor.location.clone()
-                    origin.add(locatorOffset(locator, anchor))
+                    origin.add(locatorOffset(runner.plugin, locator, anchor))
                     if (emitters.size >= MAX_EMITTERS) break
                     spawnEmitter(
                         runner.plugin,
@@ -1819,7 +1820,13 @@ object SnowstormEffects {
         variables["q.target_distance"] = sqrt(dx * dx + dy * dy + dz * dz)
     }
 
-    private fun locatorOffset(locator: String, anchor: Anchor): org.bukkit.util.Vector {
+    private fun locatorOffset(
+        plugin: CobblemonPaperPlugin,
+        locator: String,
+        anchor: Anchor,
+    ): org.bukkit.util.Vector {
+        val exact = PokemonDisplay.locatorOffset(plugin, anchor.standId, locator, anchor.height)
+        if (exact != null) return exact
         val name = locator.lowercase(Locale.ROOT)
         val y = when {
             name.contains("hat") || name.contains("top") -> anchor.height * 0.95

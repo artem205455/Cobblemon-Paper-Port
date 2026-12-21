@@ -15,6 +15,10 @@ import com.cobblemon.paper.engine.evolution.EvolutionJsonParser
 import com.cobblemon.paper.engine.experience.ExperienceGroup
 import com.cobblemon.paper.engine.loot.DropEntry
 import com.cobblemon.paper.engine.loot.DropTable
+import com.cobblemon.paper.engine.movement.FlyBehaviour
+import com.cobblemon.paper.engine.movement.MoveBehaviour
+import com.cobblemon.paper.engine.movement.SwimBehaviour
+import com.cobblemon.paper.engine.movement.WalkBehaviour
 import com.cobblemon.paper.engine.pokemon.FormData
 import com.cobblemon.paper.engine.pokemon.Hitbox
 import com.cobblemon.paper.engine.pokemon.Learnset
@@ -62,6 +66,7 @@ object SpeciesJsonParser {
             preEvolution = json.string("preEvolution")?.let(EvolutionJsonParser::parsePreEvolution),
             drops = parseDrops(json.obj("drops")) ?: DropTable.EMPTY,
             riding = parseRidingProperties(json.obj("riding")),
+            moving = parseMoveBehaviour(json.obj("behaviour")?.obj("moving")) ?: MoveBehaviour(),
         )
 
         val formsJson = json.array("forms")
@@ -99,6 +104,7 @@ object SpeciesJsonParser {
             battleOnly = json.bool("battleOnly"),
             drops = parseDrops(json.obj("drops")),
             riding = json.obj("riding")?.let(::parseRidingProperties),
+            moving = json.obj("behaviour")?.obj("moving")?.let { parseMoveBehaviour(it) },
         )
         return FormData(json.string("name") ?: "Normal", species, override)
     }
@@ -134,6 +140,41 @@ object SpeciesJsonParser {
             width = json.float("width") ?: 1F,
             height = json.float("height") ?: 1F,
             fixed = json.bool("fixed") ?: false,
+        )
+    }
+
+    private fun parseMoveBehaviour(json: JsonObject?): MoveBehaviour? {
+        if (json == null) return null
+        val walkJson = json.obj("walk")
+        val walk = WalkBehaviour(
+            canWalk = walkJson?.bool("canWalk") ?: true,
+            avoidsLand = walkJson?.bool("avoidsLand") ?: false,
+            walkSpeed = walkJson?.expression("walkSpeed") ?: "0.35",
+        )
+        val swimJson = json.obj("swim")
+        val swim = SwimBehaviour(
+            avoidsWater = swimJson?.bool("avoidsWater") ?: false,
+            canSwimInWater = swimJson?.bool("canSwimInWater") ?: true,
+            swimSpeed = swimJson?.expression("swimSpeed") ?: "0.3",
+            canBreatheUnderwater = swimJson?.bool("canBreatheUnderwater") ?: false,
+            canWalkOnWater = swimJson?.bool("canWalkOnWater") ?: false,
+            canSwimInLava = swimJson?.bool("canSwimInLava") ?: false,
+            canBreatheUnderlava = swimJson?.bool("canBreatheUnderlava") ?: false,
+            canWalkOnLava = swimJson?.bool("canWalkOnLava") ?: false,
+        )
+        val flyJson = json.obj("fly")
+        val fly = FlyBehaviour(
+            canFly = flyJson?.bool("canFly") ?: false,
+            flySpeedHorizontal = flyJson?.expression("flySpeedHorizontal") ?: "0.3",
+        )
+        return MoveBehaviour(
+            walk = walk,
+            swim = swim,
+            fly = fly,
+            stepHeight = json.float("stepHeight") ?: 0.6F,
+            wanderChance = json.int("wanderChance") ?: 120,
+            wanderSpeed = json.float("wanderSpeed") ?: 1.0F,
+            canLook = json.bool("canLook") ?: true,
         )
     }
 
@@ -179,8 +220,24 @@ object SpeciesJsonParser {
     private fun JsonObject.double(name: String): Double? =
         get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asDouble
 
-    private fun JsonObject.bool(name: String): Boolean? =
-        get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
+    private fun JsonObject.bool(name: String): Boolean? {
+        val element = get(name) ?: return null
+        if (!element.isJsonPrimitive) return null
+        val primitive = element.asJsonPrimitive
+        return when {
+            primitive.isBoolean -> primitive.asBoolean
+            primitive.isString -> primitive.asString.trim().lowercase() == "true"
+            primitive.isNumber -> primitive.asInt > 0
+            else -> null
+        }
+    }
+
+    private fun JsonObject.expression(name: String): String? {
+        val element = get(name) ?: return null
+        if (!element.isJsonPrimitive) return null
+        val primitive = element.asJsonPrimitive
+        return if (primitive.isString || primitive.isNumber) primitive.asString else null
+    }
 
     private fun JsonObject.stringArray(name: String): List<String> {
         val element = get(name) ?: return emptyList()

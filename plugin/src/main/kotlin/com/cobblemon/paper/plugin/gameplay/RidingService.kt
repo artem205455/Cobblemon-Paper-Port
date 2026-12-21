@@ -122,6 +122,7 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
         val stamina = RideService.compute(pokemon, registry, style, "staminaExpr") ?: 0.0
         val jump = RideService.compute(pokemon, registry, style, "jumpExpr") ?: 0.0
         val infinite = RideService.boolean(pokemon, registry, style, "infiniteStamina", false)
+        plugin.followers?.recallForRiding(player)
         val mount = spawnMount(player, player.location.clone(), pokemon, style, speed, jump) ?: run {
             player.sendMessage(Component.text(
                 "Could not spawn the mount entity for ${pokemon.species.name}.",
@@ -217,6 +218,8 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
         }
         return dismount(player.uniqueId, styleChange = false)
     }
+
+    fun isRiding(playerId: UUID): Boolean = rides.containsKey(playerId)
 
     fun activeRide(player: Player): Ride? = rides[player.uniqueId]
 

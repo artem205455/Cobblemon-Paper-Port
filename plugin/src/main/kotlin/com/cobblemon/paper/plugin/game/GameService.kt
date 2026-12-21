@@ -365,6 +365,7 @@ class GameService private constructor(
                         wild.shiny,
                         battle = true,
                     )
+                    PokemonDisplay.setStandBattle(plugin, stand.uniqueId, true)
                 }
             }
             message.contains(" used ") && message.endsWith("!") -> {
@@ -562,6 +563,7 @@ class GameService private constructor(
             )
         }
 
+        wildStandFor(battle)?.let { PokemonDisplay.setStandBattle(plugin, it.uniqueId, false) }
         val capture = result.capture
         if (result.outcome == BattleOutcome.CAPTURE && capture != null) {
             val winner = result.winners.firstOrNull { it.type == com.cobblemon.paper.engine.battles.ActorType.PLAYER }

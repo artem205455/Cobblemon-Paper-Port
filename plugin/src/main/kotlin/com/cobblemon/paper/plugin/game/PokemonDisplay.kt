@@ -178,6 +178,32 @@ object PokemonDisplay {
         return PokemonRigRuntime.playNamedAnimation(plugin, standId, names, seconds)
     }
 
+    /** Sets the follower movement pose on a marker stand's rig. */
+    fun setStandMovement(
+        plugin: CobblemonPaperPlugin,
+        standId: UUID,
+        pose: com.cobblemon.paper.engine.visual.PoseState?,
+        seconds: Double = 0.3,
+    ) {
+        PokemonRigRuntime.setStandMovement(plugin, standId, pose, seconds)
+    }
+
+    /** Marks a wild marker stand's rig as battling so `isBattle` poses apply. */
+    fun setStandBattle(plugin: CobblemonPaperPlugin, standId: UUID, battle: Boolean) {
+        PokemonRigRuntime.setStandBattle(plugin, standId, battle)
+    }
+
+    /** Returns the world-space offset to an original geometry locator, if present. */
+    fun locatorOffset(
+        plugin: CobblemonPaperPlugin,
+        standId: UUID?,
+        locator: String,
+        fallbackHeight: Double,
+    ): org.bukkit.util.Vector? {
+        if (standId == null) return null
+        return PokemonRigRuntime.locatorOffset(plugin, standId, locator, fallbackHeight)
+    }
+
     /** Creates or updates the original trainer model attached to an NPC stand. */
     fun attachNpc(plugin: CobblemonPaperPlugin, stand: ArmorStand, npcId: String) {
         if (!stand.isValid) return

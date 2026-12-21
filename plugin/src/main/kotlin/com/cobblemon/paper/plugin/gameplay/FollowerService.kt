@@ -1,0 +1,649 @@
+package com.cobblemon.paper.plugin.gameplay
+
+import com.cobblemon.paper.engine.battles.BattleManager
+import com.cobblemon.paper.engine.movement.FollowerController
+import com.cobblemon.paper.engine.movement.FollowerPlacement
+import com.cobblemon.paper.engine.movement.FollowerTerrain
+import com.cobblemon.paper.engine.movement.MoveMedium
+import com.cobblemon.paper.engine.pokemon.Pokemon
+import com.cobblemon.paper.engine.visual.PoseState
+import com.cobblemon.paper.plugin.CobblemonPaperPlugin
+import com.cobblemon.paper.plugin.game.PokemonDisplay
+import com.cobblemon.paper.plugin.game.VisualEffects
+import com.cobblemon.paper.plugin.session.PlayerSession
+import com.google.gson.JsonParser
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
+import org.bukkit.Location
+import org.bukkit.Material
+import org.bukkit.NamespacedKey
+import org.bukkit.World
+import org.bukkit.entity.ArmorStand
+import org.bukkit.entity.Player
+import org.bukkit.persistence.PersistentDataType
+import org.bukkit.scheduler.BukkitTask
+import java.util.UUID
+import java.util.logging.Level
+import kotlin.math.abs
+import kotlin.math.floor
+
+/**
+ * Caught Pokémon followers in the world.
+ *
+ * A released party Pokémon is represented by one invisible persistent marker
+ * ArmorStand (its server-side carrier) and the original animated rig attached
+ * by [PokemonDisplay]. The [FollowerController] owns all navigation and
+ * movement; ItemDisplay rig parts only render the result and never navigate.
+ * State is stored on the carrier's PersistentDataContainer, so a released
+ * follower survives a server restart and is restored when its chunk loads.
+ * Recall removes the carrier and its visual rig and frees their resources.
+ */
+class FollowerService(private val plugin: CobblemonPaperPlugin) {
+    private class ActiveFollower(
+        val ownerId: UUID,
+        var pokemon: Pokemon,
+        var partySlot: Int,
+        var standId: UUID,
+        val controller: FollowerController,
+        val terrain: BukkitTerrain,
+        var worldName: String,
+        var lastLocation: Location,
+    )
+
+    private class BukkitTerrain(var world: World?) : FollowerTerrain {
+        override fun isSolid(x: Int, y: Int, z: Int): Boolean {
+            val world = world ?: return true
+            if (!isChunkLoaded(x, z)) return true
+            if (y < world.minHeight || y >= world.maxHeight) return false
+            return world.getBlockAt(x, y, z).type.isSolid
+        }
+
+        override fun isWater(x: Int, y: Int, z: Int): Boolean = typeAt(x, y, z) == Material.WATER
+
+        override fun isLava(x: Int, y: Int, z: Int): Boolean = typeAt(x, y, z) == Material.LAVA
+
+        override fun isHazard(x: Int, y: Int, z: Int): Boolean = typeAt(x, y, z) in HAZARDS
+
+        override fun isChunkLoaded(x: Int, z: Int): Boolean {
+            val world = world ?: return false
+            return world.isChunkLoaded(x shr 4, z shr 4)
+        }
+
+        override fun minY(): Int = world?.minHeight ?: -64
+
+        override fun maxY(): Int = world?.maxHeight ?: 320
+
+        private fun typeAt(x: Int, y: Int, z: Int): Material {
+            val world = world ?: return Material.AIR
+            if (!isChunkLoaded(x, z)) return Material.AIR
+            if (y < world.minHeight || y >= world.maxHeight) return Material.AIR
+            return world.getBlockAt(x, y, z).type
+        }
+    }
+
+    private val followers = HashMap<UUID, ActiveFollower>()
+    private var task: BukkitTask? = null
+    private var tickCounter = 0L
+
+    private fun ownerKey(): NamespacedKey = NamespacedKey(plugin, FOLLOWER_OWNER_KEY)
+    private fun pokemonKey(): NamespacedKey = NamespacedKey(plugin, FOLLOWER_POKEMON_KEY)
+    private fun slotKey(): NamespacedKey = NamespacedKey(plugin, FOLLOWER_SLOT_KEY)
+
+    fun start() {
+        if (task != null) return
+        task = plugin.server.scheduler.runTaskTimer(plugin, Runnable { tick() }, 1L, 1L)
+        restoreLoaded()
+    }
+
+    fun shutdown() {
+        task?.cancel()
+        task = null
+        for (follower in followers.values.toList()) {
+            val stand = findStand(follower)
+            if (stand != null && stand.isValid) {
+                writePayload(stand, follower)
+            }
+        }
+        followers.clear()
+    }
+
+    fun onPlayerQuit(player: Player) {
+        val follower = followers[player.uniqueId] ?: return
+        val stand = findStand(follower)
+        if (stand != null && stand.isValid) {
+            writePayload(stand, follower)
+            PokemonDisplay.setStandMovement(plugin, stand.uniqueId, null, 0.0)
+        }
+        follower.controller.clearPath()
+    }
+
+    fun onSessionLoaded(player: Player, session: PlayerSession) {
+        val follower = followers[player.uniqueId] ?: return
+        val stores = session.stores ?: return
+        val slot = session.partySlotOf(follower.pokemon.uuid)
+        if (slot == null) {
+            recallInternal(player, follower, notify = false)
+            return
+        }
+        val current = stores.party.get(slot)
+        if (current == null || current.uuid != follower.pokemon.uuid) {
+            recallInternal(player, follower, notify = false)
+            return
+        }
+        follower.partySlot = slot
+        follower.pokemon = current
+        writePayloadIfValid(follower)
+    }
+
+    /** Restores a follower carrier loaded from a chunk/world entity load event. */
+    fun restoreIfFollower(stand: ArmorStand) {
+        if (!plugin.isAcceptingTasks) return
+        if (!stand.isValid) return
+        val ownerRaw = stand.persistentDataContainer.get(ownerKey(), PersistentDataType.STRING) ?: return
+        val pokemonRaw = stand.persistentDataContainer.get(pokemonKey(), PersistentDataType.STRING) ?: return
+        val codec = plugin.codec ?: return
+        val ownerId = try {
+            UUID.fromString(ownerRaw)
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        val decoded = try {
+            codec.decode(JsonParser.parseString(pokemonRaw).asJsonObject)
+        } catch (e: RuntimeException) {
+            plugin.logger.log(Level.WARNING, "Invalid follower Pokémon payload on ${stand.uniqueId}", e)
+            return
+        }
+        var pokemon = decoded
+        var slot = stand.persistentDataContainer.get(slotKey(), PersistentDataType.INTEGER) ?: 0
+        val existing = followers[ownerId]
+        if (existing != null && existing.standId != stand.uniqueId) {
+            val oldStand = findStand(existing)
+            if (oldStand != null && oldStand.isValid) {
+                PokemonDisplay.remove(plugin, oldStand)
+                oldStand.remove()
+            }
+        }
+        val previousOwner = followers.entries.firstOrNull {
+            it.value.standId == stand.uniqueId && it.key != ownerId
+        }
+        if (previousOwner != null) {
+            followers.remove(previousOwner.key)
+        }
+        val session = plugin.sessions?.session(ownerId)
+        if (session != null) {
+            val stores = session.stores
+            if (stores != null) {
+                val liveSlot = session.partySlotOf(pokemon.uuid)
+                if (liveSlot == null) {
+                    PokemonDisplay.remove(plugin, stand)
+                    if (stand.isValid) stand.remove()
+                    followers.remove(ownerId)
+                    return
+                }
+                val live = stores.party.get(liveSlot)
+                if (live != null && live.uuid == pokemon.uuid) {
+                    pokemon = live
+                    slot = liveSlot
+                }
+            }
+        }
+        configureStand(stand)
+        val terrain = BukkitTerrain(stand.world)
+        val profile = pokemon.form.moving.profile(pokemon)
+        val controller = FollowerController(
+            profile,
+            terrain,
+            stand.location.x,
+            stand.location.y,
+            stand.location.z,
+            stand.location.yaw,
+        )
+        val follower = ActiveFollower(
+            ownerId = ownerId,
+            pokemon = pokemon,
+            partySlot = slot,
+            standId = stand.uniqueId,
+            controller = controller,
+            terrain = terrain,
+            worldName = stand.world.name,
+            lastLocation = stand.location.clone(),
+        )
+        followers[follower.ownerId] = follower
+        PokemonDisplay.attach(plugin, stand, pokemon)
+        writePayload(stand, follower)
+    }
+
+    fun release(player: Player, slotNumber: Int): Boolean {
+        if (!plugin.isEngineReady) {
+            player.sendMessage(Component.text("Cobblemon engine is not ready yet.", NamedTextColor.RED))
+            return false
+        }
+        val session = plugin.sessions?.session(player.uniqueId) ?: run {
+            player.sendMessage(Component.text("Your Pokémon data is not loaded yet.", NamedTextColor.YELLOW))
+            return false
+        }
+        val stores = session.stores ?: run {
+            player.sendMessage(Component.text("Your Pokémon data is not loaded yet.", NamedTextColor.YELLOW))
+            return false
+        }
+        val slot = slotNumber - 1
+        val pokemon = stores.party.get(slot) ?: run {
+            player.sendMessage(Component.text("Party slot $slotNumber is empty.", NamedTextColor.RED))
+            return false
+        }
+        if (pokemon.isFainted) {
+            player.sendMessage(Component.text("${pokemon.describe()} is fainted and cannot be sent out.", NamedTextColor.RED))
+            return false
+        }
+        if (BattleManager.battleByPlayer(player.uniqueId) != null) {
+            player.sendMessage(Component.text("You cannot send out a follower during a battle.", NamedTextColor.YELLOW))
+            return false
+        }
+        if (plugin.riding?.isRiding(player.uniqueId) == true) {
+            player.sendMessage(Component.text("Dismount before sending out a follower.", NamedTextColor.YELLOW))
+            return false
+        }
+        followers[player.uniqueId]?.let { existing ->
+            recallInternal(player, existing, notify = false)
+        }
+        val terrain = BukkitTerrain(player.world)
+        val profile = pokemon.form.moving.profile(pokemon)
+        val spot = FollowerPlacement.findReleaseSpot(
+            profile = profile,
+            terrain = terrain,
+            centerX = player.location.x,
+            centerY = player.location.y,
+            centerZ = player.location.z,
+            yawDegrees = player.location.yaw,
+            distance = 3.0,
+            ownerOnGround = player.isOnGround,
+        ) ?: run {
+            player.sendMessage(Component.text("There is no suitable place to send out ${pokemon.describe()}.", NamedTextColor.RED))
+            return false
+        }
+        val location = Location(
+            player.world,
+            spot.x + 0.5,
+            spot.y.toDouble(),
+            spot.z + 0.5,
+            player.location.yaw + 180F,
+            0F,
+        )
+        val stand = spawnCarrier(location, pokemon, player.uniqueId, slot) ?: run {
+            player.sendMessage(Component.text("Could not create the follower entity.", NamedTextColor.RED))
+            return false
+        }
+        val controller = FollowerController(
+            profile,
+            terrain,
+            location.x,
+            location.y,
+            location.z,
+            location.yaw,
+        )
+        val follower = ActiveFollower(
+            ownerId = player.uniqueId,
+            pokemon = pokemon,
+            partySlot = slot,
+            standId = stand.uniqueId,
+            controller = controller,
+            terrain = terrain,
+            worldName = player.world.name,
+            lastLocation = location.clone(),
+        )
+        followers[player.uniqueId] = follower
+        PokemonDisplay.attach(plugin, stand, pokemon)
+        VisualEffects.sendOut(
+            plugin,
+            location,
+            pokemon.caughtBall?.path ?: "poke_ball",
+            pokemon.species.id.path,
+            pokemon.form.name,
+            pokemon.shiny,
+            battle = false,
+        )
+        player.sendMessage(Component.text(
+            "${pokemon.describe()} was sent out and will follow you. " +
+                "Use /pokemon recall to return it.",
+            NamedTextColor.GREEN,
+        ))
+        return true
+    }
+
+    fun recall(player: Player): Boolean {
+        val follower = followers[player.uniqueId] ?: run {
+            player.sendMessage(Component.text("You do not have a follower out.", NamedTextColor.YELLOW))
+            return false
+        }
+        return recallInternal(player, follower, notify = true)
+    }
+
+    /** Recalls the follower before a riding mount replaces it in the world. */
+    fun recallForRiding(player: Player) {
+        val follower = followers[player.uniqueId] ?: return
+        recallInternal(player, follower, notify = false)
+    }
+
+    private fun recallInternal(player: Player, follower: ActiveFollower, notify: Boolean): Boolean {
+        if (followers[follower.ownerId] === follower) {
+            followers.remove(follower.ownerId)
+        }
+        var stand = findStand(follower)
+        if (stand == null) {
+            val world = plugin.server.getWorld(follower.worldName)
+            if (world != null) {
+                try {
+                    // A recall of a dormant follower may need its chunk loaded
+                    // so the persistent carrier can be removed.
+                    world.getChunkAt(follower.lastLocation.blockX shr 4, follower.lastLocation.blockZ shr 4)
+                } catch (_: RuntimeException) {
+                    // The world may be shutting down.
+                }
+                stand = findStand(follower)
+            }
+        }
+        if (stand != null && stand.isValid) {
+            VisualEffects.recall(stand.location)
+            PokemonDisplay.setStandMovement(plugin, stand.uniqueId, null, 0.0)
+            PokemonDisplay.remove(plugin, stand)
+            stand.remove()
+        }
+        if (notify && player.isOnline) {
+            player.sendMessage(Component.text(
+                "${follower.pokemon.describe()} was returned to its Poké Ball.",
+                NamedTextColor.GREEN,
+            ))
+        }
+        return true
+    }
+
+    private fun tick() {
+        if (!plugin.isEngineReady || !plugin.isAcceptingTasks) return
+        if (followers.isEmpty()) return
+        tickCounter++
+        for (follower in followers.values.toList()) {
+            if (followers[follower.ownerId] !== follower) continue
+            tickFollower(follower)
+        }
+    }
+
+    private fun tickFollower(follower: ActiveFollower) {
+        val stand = findStand(follower)
+        val player = plugin.server.getPlayer(follower.ownerId)
+        if (player != null && player.isOnline && player.world.name != follower.worldName) {
+            relocate(follower, stand, player)
+            return
+        }
+        if (stand == null || !stand.isValid) {
+            val world = plugin.server.getWorld(follower.worldName)
+            if (world == null || world.isChunkLoaded(
+                    follower.lastLocation.blockX shr 4,
+                    follower.lastLocation.blockZ shr 4,
+                )
+            ) {
+                if (followers[follower.ownerId] === follower) {
+                    followers.remove(follower.ownerId)
+                }
+            }
+            return
+        }
+        if (player == null || !player.isOnline) return
+        if (stand.world !== player.world) {
+            relocate(follower, stand, player)
+            return
+        }
+        if (BattleManager.battleByPlayer(player.uniqueId) != null ||
+            plugin.riding?.isRiding(player.uniqueId) == true
+        ) {
+            PokemonDisplay.setStandMovement(plugin, stand.uniqueId, null, 0.0)
+            return
+        }
+        val session = plugin.sessions?.session(player.uniqueId) ?: return
+        val stores = session.stores ?: return
+        val slot = session.partySlotOf(follower.pokemon.uuid)
+        if (slot == null) {
+            recallInternal(player, follower, notify = false)
+            return
+        }
+        val current = stores.party.get(slot)
+        if (current == null || current.uuid != follower.pokemon.uuid) {
+            recallInternal(player, follower, notify = false)
+            return
+        }
+        follower.partySlot = slot
+        follower.pokemon = current
+        if (current.isFainted) {
+            recallInternal(player, follower, notify = false)
+            return
+        }
+        follower.terrain.world = player.world
+        val variables = speedVariables(current, stand.location, follower.terrain)
+        val profile = current.form.moving.profile(current, variables)
+        follower.controller.profile = profile
+
+        if (stand.location.y < player.world.minHeight - 2.0) {
+            val spot = FollowerPlacement.findSafeSpot(
+                profile,
+                follower.terrain,
+                player.location.x,
+                player.location.y,
+                player.location.z,
+                radius = 3,
+                verticalRange = 12,
+                includeCenter = true,
+                preferAir = profile.canFly && !player.isOnGround,
+            )
+            if (spot != null) {
+                val location = Location(
+                    player.world,
+                    spot.x + 0.5,
+                    spot.y.toDouble(),
+                    spot.z + 0.5,
+                    stand.location.yaw,
+                    0F,
+                )
+                stand.teleport(location)
+                follower.controller.teleportTo(location.x, location.y, location.z, location.yaw, tickCounter)
+                follower.lastLocation = location.clone()
+            }
+        }
+
+        val state = follower.controller.tick(
+            ownerX = player.location.x,
+            ownerY = player.location.y,
+            ownerZ = player.location.z,
+            ownerOnGround = player.isOnGround,
+            nowTick = tickCounter,
+        )
+        val location = Location(player.world, state.x, state.y, state.z, state.yaw, 0F)
+        val currentLocation = stand.location
+        if (currentLocation.world !== location.world ||
+            currentLocation.x != location.x ||
+            currentLocation.y != location.y ||
+            currentLocation.z != location.z ||
+            abs(currentLocation.yaw - location.yaw) > 0.05F
+        ) {
+            try {
+                stand.teleport(location)
+            } catch (e: RuntimeException) {
+                plugin.logger.log(Level.WARNING, "Could not move follower stand for ${player.name}", e)
+            }
+        }
+        follower.lastLocation = location.clone()
+        follower.worldName = player.world.name
+        val pose = when {
+            state.moving && (state.medium == MoveMedium.WATER || state.medium == MoveMedium.LAVA) ->
+                PoseState.SWIM
+            state.moving && state.medium == MoveMedium.AIR -> PoseState.FLY
+            state.moving && state.running -> PoseState.RUN
+            state.moving -> PoseState.WALK
+            state.medium == MoveMedium.AIR -> PoseState.HOVER
+            else -> null
+        }
+        PokemonDisplay.setStandMovement(plugin, stand.uniqueId, pose, 0.35)
+    }
+
+    private fun relocate(follower: ActiveFollower, stand: ArmorStand?, player: Player) {
+        follower.terrain.world = player.world
+        val profile = follower.pokemon.form.moving.profile(follower.pokemon)
+        val spot = FollowerPlacement.findSafeSpot(
+            profile,
+            follower.terrain,
+            player.location.x,
+            player.location.y,
+            player.location.z,
+            radius = 3,
+            verticalRange = 12,
+            includeCenter = true,
+            preferAir = profile.canFly && !player.isOnGround,
+        ) ?: return
+        val location = Location(
+            player.world,
+            spot.x + 0.5,
+            spot.y.toDouble(),
+            spot.z + 0.5,
+            player.location.yaw + 180F,
+            0F,
+        )
+        if (stand != null && stand.isValid) {
+            VisualEffects.recall(stand.location)
+            PokemonDisplay.remove(plugin, stand)
+            stand.remove()
+        }
+        val newStand = spawnCarrier(
+            location,
+            follower.pokemon,
+            follower.ownerId,
+            follower.partySlot,
+        ) ?: return
+        follower.standId = newStand.uniqueId
+        follower.worldName = player.world.name
+        follower.lastLocation = location.clone()
+        follower.controller.teleportTo(location.x, location.y, location.z, location.yaw, tickCounter)
+        PokemonDisplay.attach(plugin, newStand, follower.pokemon)
+        VisualEffects.sendOut(
+            plugin,
+            location,
+            follower.pokemon.caughtBall?.path ?: "poke_ball",
+            follower.pokemon.species.id.path,
+            follower.pokemon.form.name,
+            follower.pokemon.shiny,
+            battle = false,
+        )
+    }
+
+    private fun speedVariables(
+        pokemon: Pokemon,
+        location: Location,
+        terrain: BukkitTerrain,
+    ): Map<String, Double> {
+        val world = location.world ?: return emptyMap()
+        val x = floor(location.x).toInt()
+        val y = floor(location.y - 0.1).toInt()
+        val z = floor(location.z).toInt()
+        val below = if (terrain.isChunkLoaded(x, z)) {
+            world.getBlockAt(x, y, z).type
+        } else {
+            Material.AIR
+        }
+        val standingOnSand = below == Material.SAND || below == Material.RED_SAND
+        val sheared = pokemon.form.aspects.any {
+            it.equals("sheared", ignoreCase = true) || it.contains("sheared", ignoreCase = true)
+        }
+        val values = linkedMapOf<String, Double>()
+        values["q.is_standing_on_blocks"] = if (standingOnSand) 1.0 else 0.0
+        values["query.is_standing_on_blocks"] = values["q.is_standing_on_blocks"] ?: 0.0
+        values["q.has_aspect"] = if (sheared) 1.0 else 0.0
+        values["query.has_aspect"] = values["q.has_aspect"] ?: 0.0
+        return values
+    }
+
+    private fun spawnCarrier(
+        location: Location,
+        pokemon: Pokemon,
+        ownerId: UUID,
+        slot: Int,
+    ): ArmorStand? {
+        val world = location.world ?: return null
+        val stand = try {
+            world.spawn(location, ArmorStand::class.java)
+        } catch (e: RuntimeException) {
+            plugin.logger.log(Level.WARNING, "Could not spawn follower carrier", e)
+            return null
+        }
+        configureStand(stand)
+        writePayload(stand, pokemon, ownerId, slot)
+        return stand
+    }
+
+    private fun configureStand(stand: ArmorStand) {
+        stand.setMarker(false)
+        stand.setBasePlate(false)
+        stand.setVisible(false)
+        stand.setGravity(false)
+        stand.setInvulnerable(true)
+        stand.setPersistent(true)
+        stand.setCustomNameVisible(false)
+        stand.setSilent(true)
+        stand.addScoreboardTag(FOLLOWER_TAG)
+    }
+
+    private fun findStand(follower: ActiveFollower): ArmorStand? {
+        return try {
+            plugin.server.getEntity(follower.standId) as? ArmorStand
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    private fun writePayloadIfValid(follower: ActiveFollower) {
+        val stand = findStand(follower)
+        if (stand != null && stand.isValid) writePayload(stand, follower)
+    }
+
+    private fun writePayload(stand: ArmorStand, follower: ActiveFollower) {
+        writePayload(stand, follower.pokemon, follower.ownerId, follower.partySlot)
+    }
+
+    private fun writePayload(stand: ArmorStand, pokemon: Pokemon, ownerId: UUID, slot: Int) {
+        val codec = plugin.codec ?: return
+        if (!stand.isValid) return
+        val encoded = try {
+            codec.encode(pokemon).toString()
+        } catch (e: RuntimeException) {
+            plugin.logger.log(Level.WARNING, "Could not encode follower Pokémon", e)
+            return
+        }
+        stand.persistentDataContainer.set(pokemonKey(), PersistentDataType.STRING, encoded)
+        stand.persistentDataContainer.set(ownerKey(), PersistentDataType.STRING, ownerId.toString())
+        stand.persistentDataContainer.set(slotKey(), PersistentDataType.INTEGER, slot)
+    }
+
+    private fun restoreLoaded() {
+        if (plugin.codec == null) return
+        for (world in plugin.server.worlds.toList()) {
+            for (entity in world.entities.toList()) {
+                if (entity is ArmorStand) restoreIfFollower(entity)
+            }
+        }
+    }
+
+    companion object {
+        const val FOLLOWER_OWNER_KEY = "follower_owner"
+        const val FOLLOWER_POKEMON_KEY = "follower_pokemon"
+        const val FOLLOWER_SLOT_KEY = "follower_party_slot"
+        const val FOLLOWER_TAG = "cobblemonpaper_follower"
+        private val HAZARDS = setOf(
+            Material.FIRE,
+            Material.SOUL_FIRE,
+            Material.MAGMA_BLOCK,
+            Material.CACTUS,
+            Material.SWEET_BERRY_BUSH,
+            Material.WITHER_ROSE,
+            Material.POWDER_SNOW,
+            Material.CAMPFIRE,
+            Material.SOUL_CAMPFIRE,
+            Material.POINTED_DRIPSTONE,
+        )
+    }
+}

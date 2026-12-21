@@ -930,6 +930,31 @@ object GameCommands {
                     }
             )
             .then(
+                Commands.literal("send")
+                    .requires { it.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+                    .then(
+                        Commands.argument("slot", IntegerArgumentType.integer(1, 6))
+                            .executes { context ->
+                                val player = context.source.sender as? Player ?: return@executes 0
+                                val service = plugin.followers ?: return@executes unavailable(player)
+                                if (service.release(player, IntegerArgumentType.getInteger(context, "slot"))) {
+                                    Command.SINGLE_SUCCESS
+                                } else {
+                                    0
+                                }
+                            }
+                    )
+            )
+            .then(
+                Commands.literal("recall")
+                    .requires { it.sender.hasPermission(Permissions.COMMAND_POKEMON) }
+                    .executes { context ->
+                        val player = context.source.sender as? Player ?: return@executes 0
+                        val service = plugin.followers ?: return@executes unavailable(player)
+                        if (service.recall(player)) Command.SINGLE_SUCCESS else 0
+                    }
+            )
+            .then(
                 Commands.literal("npc")
                     .requires { it.sender.hasPermission(Permissions.COMMAND_POKEMON) }
                     .then(

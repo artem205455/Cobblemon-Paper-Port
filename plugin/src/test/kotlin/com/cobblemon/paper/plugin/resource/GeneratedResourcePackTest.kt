@@ -166,6 +166,23 @@ class GeneratedResourcePackTest {
                 }
             }
 
+            // Original geometry locators are parsed and kept relative to their
+            // owning animated bone for particle/attachment effects.
+            val smoochumRig = PokemonModels.rigFor(
+                "smoochum", "Normal", emptySet(), Gender.FEMALE, shiny = false,
+            )
+            assertTrue(smoochumRig != null, "Smoochum rig must load for locator checks")
+            val locatorNames = smoochumRig!!.locators.map { it.name }.toSet()
+            assertTrue("target" in locatorNames, "missing original target locator: $locatorNames")
+            assertTrue("top" in locatorNames, "missing original top locator: $locatorNames")
+            assertTrue("middle" in locatorNames, "missing original middle locator: $locatorNames")
+            val targetLocator = smoochumRig.locators.first { it.name == "target" }
+            assertEquals(3, targetLocator.position.size)
+            assertTrue(
+                smoochumRig.bones.any { it.name == targetLocator.bone },
+                "locator must reference an animated rig bone",
+            )
+
             val pcDefinition = zip.getInputStream(
                 zip.getEntry("assets/cobblemonpaper/items/block_pc.json"),
             ).readBytes().toString(Charsets.UTF_8)

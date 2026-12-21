@@ -5,6 +5,7 @@ import com.cobblemon.paper.engine.pokemon.Pokemon
 import com.cobblemon.paper.engine.visual.AnimationClip
 import com.cobblemon.paper.engine.visual.BedrockAnimation
 import com.cobblemon.paper.engine.visual.BonePose
+import com.cobblemon.paper.engine.visual.PoseSelection
 import com.cobblemon.paper.engine.visual.PoseState
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
 import com.cobblemon.paper.plugin.resource.PokemonAnimations
@@ -76,6 +77,12 @@ object PokemonRigRuntime {
         var namedClip: String? = null,
         var namedStartNanos: Long = 0L,
         var namedUntilNanos: Long = 0L,
+        var movementPose: PoseState? = null,
+        var movementUntilNanos: Long = 0L,
+        var inBattle: Boolean = false,
+        var lastSelection: PoseSelection? = null,
+        var lastWorld: Map<String, WorldBone>? = null,
+        var lastBlockScale: Float = 0F,
         var lastRenderNanos: Long = 0L,
     )
 
@@ -278,6 +285,79 @@ object PokemonRigRuntime {
     }
 
     /**
+     * Sets the movement pose (walk/run/swim/fly/hover) for a marker stand's
+     * rig. The pose is refreshed every tick by the follower controller so it
+     * expires automatically when the Pokémon stops moving.
+     */
+    fun setStandMovement(
+        plugin: CobblemonPaperPlugin,
+        standId: UUID,
+        pose: PoseState?,
+        seconds: Double = 0.3,
+    ) {
+        val rig = rigs.values.firstOrNull { it.standId == standId } ?: return
+        val now = System.nanoTime()
+        rig.movementPose = pose
+        rig.movementUntilNanos = if (pose == null || pose == PoseState.IDLE) {
+            0L
+        } else {
+            now + (seconds.coerceIn(0.05, 5.0) * 1_000_000_000.0).toLong()
+        }
+    }
+
+    /** Marks a wild marker stand's rig as battling so original `isBattle` poses apply. */
+    fun setStandBattle(plugin: CobblemonPaperPlugin, standId: UUID, battle: Boolean) {
+        val rig = rigs.values.firstOrNull { it.standId == standId } ?: return
+        if (rig.inBattle == battle) return
+        rig.inBattle = battle
+        rig.lastRenderNanos = 0L
+    }
+
+    /**
+     * Returns the world-space offset from the stand position to an original
+     * geometry locator, using the last rendered bone matrices. Returns null
+     * when the rig has no such locator so callers can keep the height-based
+     * fallback.
+     */
+    fun locatorOffset(
+        plugin: CobblemonPaperPlugin,
+        standId: UUID,
+        locator: String,
+        fallbackHeight: Double,
+    ): org.bukkit.util.Vector? {
+        val state = rigs.values.firstOrNull { it.standId == standId } ?: return null
+        val world = state.lastWorld ?: return null
+        val scale = state.lastBlockScale
+        if (scale <= 0F) return null
+        val wanted = locator.trim().lowercase(java.util.Locale.ROOT)
+        if (wanted.isEmpty()) return null
+        val rigLocator = state.rig.locators.firstOrNull { it.name.equals(wanted, ignoreCase = true) }
+            ?: state.rig.locators.firstOrNull {
+                it.name.lowercase(java.util.Locale.ROOT).startsWith(wanted)
+            }
+            ?: return null
+        val bone = world[rigLocator.bone] ?: return null
+        val rotated = org.joml.Vector3f(
+            rigLocator.position[0].toFloat() * scale,
+            rigLocator.position[1].toFloat() * scale,
+            rigLocator.position[2].toFloat() * scale,
+        )
+        bone.rotation.transform(rotated)
+        val modelX = bone.position.x * scale + rotated.x
+        val modelY = bone.position.y * scale + rotated.y
+        val modelZ = bone.position.z * scale + rotated.z
+        val displayYaw = Math.toRadians((state.location.yaw + 180F).toDouble())
+        val cos = kotlin.math.cos(displayYaw)
+        val sin = kotlin.math.sin(displayYaw)
+        val worldX = modelX * cos - modelZ * sin
+        val worldZ = modelX * sin + modelZ * cos
+        // Keep the parameter in the signature for callers that use it for
+        // logging/fallbacks; exact locator positions do not need it.
+        if (fallbackHeight.isNaN()) return null
+        return org.bukkit.util.Vector(worldX.toDouble(), modelY.toDouble(), worldZ.toDouble())
+    }
+
+    /**
      * Plays the first resolvable original named animation (for example the move
      * animation `ember`, then the fallback `physical`/`special` clip) on a
      * marker stand's rig for [seconds]. This mirrors the original
@@ -290,17 +370,41 @@ object PokemonRigRuntime {
         seconds: Double,
     ): Boolean {
         val rig = rigs.values.firstOrNull { it.standId == standId } ?: return false
-        val clip = resolveNamedClip(rig.loaded.clips, names) ?: return false
+        val namedMaps = listOfNotNull(
+            rig.lastSelection?.namedAnimations,
+            rig.loaded.poser.topAnimations,
+        )
+        val clip = resolveNamedClip(rig.loaded.clips, names, namedMaps) ?: return false
+        val clipData = rig.loaded.clips[clip]
         val now = System.nanoTime()
         rig.namedClip = clip
         rig.namedStartNanos = now
-        rig.namedUntilNanos = now + (seconds.coerceIn(0.2, 10.0) * 1_000_000_000.0).toLong()
+        val duration = if (clipData != null && !clipData.loop && clipData.length > 0.0) {
+            clipData.length
+        } else {
+            maxOf(seconds, clipData?.length ?: 0.0, 1.0)
+        }
+        rig.namedUntilNanos = now + (duration.coerceIn(0.2, 30.0) * 1_000_000_000.0).toLong()
         rig.lastRenderNanos = 0L
         render(plugin, rig, now)
         return true
     }
 
-    private fun resolveNamedClip(clips: Map<String, AnimationClip>, names: List<String>): String? {
+    private fun resolveNamedClip(
+        clips: Map<String, AnimationClip>,
+        names: List<String>,
+        namedMaps: List<Map<String, List<String>>> = emptyList(),
+    ): String? {
+        for (map in namedMaps) {
+            for (raw in names) {
+                val key = raw.trim()
+                if (key.isEmpty()) continue
+                val entry = map.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }
+                    ?: continue
+                val mapped = entry.value.firstOrNull { it in clips } ?: continue
+                return mapped
+            }
+        }
         for (raw in names) {
             val name = raw.trim().lowercase()
             if (name.isEmpty()) continue
@@ -467,11 +571,13 @@ object PokemonRigRuntime {
             state.stateStartNanos = now
             poseState = currentPoseState(state, now)
         }
-        var selection = loaded.poser.selectionFor(poseState)
+        val variables = environmentVariables(state, poseState)
+        var selection = loaded.poser.selectionFor(poseState, variables)
         if (selection.clips.isEmpty() && poseState != PoseState.IDLE) {
-            selection = loaded.poser.selectionFor(PoseState.IDLE)
+            selection = loaded.poser.selectionFor(PoseState.IDLE, variables)
             poseState = PoseState.IDLE
         }
+        state.lastSelection = selection
         val namedActive = state.namedClip != null && now < state.namedUntilNanos
         if (state.namedClip != null && !namedActive) {
             state.namedClip = null
@@ -490,8 +596,10 @@ object PokemonRigRuntime {
                 timeline.add(clip to namedSeconds)
             }
         }
-        updateQuirk(state, selection.quirkClips, now)?.let { (clip, quirkSeconds) ->
-            timeline.add(clip to quirkSeconds)
+        if (!namedActive) {
+            updateQuirk(state, selection.quirkClips, now)?.let { (clip, quirkSeconds) ->
+                timeline.add(clip to quirkSeconds)
+            }
         }
         if (timeline.isEmpty()) return
         val sampled = BedrockAnimation.sampleEach(timeline)
@@ -552,18 +660,24 @@ object PokemonRigRuntime {
         }
         val targetHeight = (state.pokemon.form.height.coerceAtLeast(0.1F) / 10.0).toDouble()
         val height = rig.height.coerceAtLeast(1e-6)
-        val scale = (targetHeight / height).toFloat()
+        // Item models use 1 model unit = 1/16 block, while display matrix
+        // translations are in blocks. Bone positions therefore use blockScale,
+        // and the mesh scale uses the 16x larger modelScale.
+        val blockScale = (targetHeight / height).toFloat()
+        val modelScale = blockScale * 16.0F
+        state.lastWorld = world
+        state.lastBlockScale = blockScale
         val boneMatrices = linkedMapOf<String, Matrix4f>()
         for (bone in rig.bones) {
             val transformed = world[bone.name] ?: continue
             val matrix = Matrix4f()
                 .translate(
-                    transformed.position.x * scale,
-                    transformed.position.y * scale,
-                    transformed.position.z * scale,
+                    transformed.position.x * blockScale,
+                    transformed.position.y * blockScale,
+                    transformed.position.z * blockScale,
                 )
                 .rotate(transformed.rotation)
-                .scale((scale * transformed.scale).coerceAtLeast(0.0001F))
+                .scale((modelScale * transformed.scale).coerceAtLeast(0.0001F))
             boneMatrices[bone.name] = matrix
             if (bone.itemKey == null) continue
             val display = state.displays[bone.name] ?: continue
@@ -648,10 +762,61 @@ object PokemonRigRuntime {
         if (pokemon.isFainted) return PoseState.FAINT
         val status = pokemon.status?.lowercase() ?: ""
         if (status.contains("slp") || status.contains("sleep")) return PoseState.SLEEP
+        if (state.movementPose != null && now < state.movementUntilNanos) {
+            return state.movementPose!!
+        }
         if (state.standId == null && now < state.movingUntilNanos) {
             return PoseState.WALK
         }
         return PoseState.IDLE
+    }
+
+    /**
+     * Computes the original poser query variables from the world around a
+     * rig: water/rain state, sand floor, dusk and battle flag. These feed the
+     * `isTouchingWater`, `isBattle`, sand and Molang pose conditions.
+     */
+    private fun environmentVariables(state: ActiveRig, poseState: PoseState): Map<String, Double> {
+        val values = linkedMapOf<String, Double>()
+        fun put(name: String, value: Double) {
+            values["q.$name"] = value
+            values["query.$name"] = value
+        }
+        val location = state.location
+        val world = location.world
+        var touchingWater = poseState == PoseState.SWIM || poseState == PoseState.FLOAT
+        var underWater = false
+        var sand = false
+        var redSand = false
+        if (world != null) {
+            try {
+                val feet = world.getBlockAt(location.blockX, location.blockY, location.blockZ).type
+                val eye = world.getBlockAt(location.blockX, location.blockY + 1, location.blockZ).type
+                val below = world.getBlockAt(location.blockX, location.blockY - 1, location.blockZ).type
+                touchingWater = touchingWater || feet == Material.WATER || eye == Material.WATER
+                underWater = feet == Material.WATER && eye == Material.WATER
+                sand = below == Material.SAND
+                redSand = below == Material.RED_SAND
+                val time = world.time % 24000
+                put("is_dusk", if (time in 12000..13000) 1.0 else 0.0)
+                put("is_in_rain", if (world.hasStorm()) 1.0 else 0.0)
+                put(
+                    "is_in_water_or_rain",
+                    if (touchingWater || world.hasStorm()) 1.0 else 0.0,
+                )
+            } catch (_: RuntimeException) {
+                // The world may be shutting down.
+            }
+        }
+        put("is_touching_water", if (touchingWater) 1.0 else 0.0)
+        put("is_in_water", if (touchingWater) 1.0 else 0.0)
+        put("is_underwater", if (underWater) 1.0 else 0.0)
+        put("is_standing_on_sand", if (sand) 1.0 else 0.0)
+        put("is_standing_on_red_sand", if (redSand) 1.0 else 0.0)
+        put("is_standing_on_sand_or_red_sand", if (sand || redSand) 1.0 else 0.0)
+        put("is_battle", if (state.inBattle) 1.0 else 0.0)
+        put("is_ridden", if (state.standId == null) 1.0 else 0.0)
+        return values
     }
 
     /**
@@ -664,7 +829,9 @@ object PokemonRigRuntime {
         lookBones: List<String>,
     ): DoubleArray? {
         if (lookBones.isEmpty()) return null
-        if (poseState != PoseState.IDLE && poseState != PoseState.WALK) return null
+        if (poseState == PoseState.ATTACK || poseState == PoseState.FAINT || poseState == PoseState.SLEEP) {
+            return null
+        }
         val world = state.location.world ?: return null
         val nearest = try {
             world.getNearbyEntities(state.location, 24.0, 16.0, 24.0)

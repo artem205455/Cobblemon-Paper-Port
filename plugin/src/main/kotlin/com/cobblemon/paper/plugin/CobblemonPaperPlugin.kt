@@ -21,6 +21,7 @@ import com.cobblemon.paper.plugin.duel.DuelMessageListener
 import com.cobblemon.paper.plugin.duel.DuelService
 import com.cobblemon.paper.plugin.game.GameService
 import com.cobblemon.paper.plugin.game.StarterService
+import com.cobblemon.paper.plugin.gameplay.FollowerService
 import com.cobblemon.paper.plugin.gameplay.GameplayService
 import com.cobblemon.paper.plugin.gameplay.RidingService
 import com.cobblemon.paper.plugin.gameplay.RuntimeData
@@ -60,6 +61,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
     @Volatile private var gameplayService: GameplayService? = null
     @Volatile private var worldNpcService: WorldNpcService? = null
     @Volatile private var ridingService: RidingService? = null
+    @Volatile private var followerService: FollowerService? = null
     @Volatile private var packHost: ResourcePackHost? = null
     @Volatile private var duelService: DuelService? = null
     @Volatile private var legacyMigration: LegacyMigrationService? = null
@@ -100,6 +102,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
     val codec: PokemonJsonCodec? get() = loadedCodec
     val worldNpcs: WorldNpcService? get() = worldNpcService
     val riding: RidingService? get() = ridingService
+    val followers: FollowerService? get() = followerService
     val blocks: WorldBlockService get() = WorldBlockService
     val resourcePackHost: ResourcePackHost? get() = packHost
     val resourcePackHostUrl: String get() = packHost?.takeIf { it.isRunning }?.url.orEmpty()
@@ -122,6 +125,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
         worldNpcService = npcService
         val rideService = RidingService(this)
         ridingService = rideService
+        followerService = FollowerService(this)
         packHost = ResourcePackHost(this)
         server.pluginManager.registerEvents(PlayerConnectionListener(this), this)
         server.pluginManager.registerEvents(PokemonGuiListener(this), this)
@@ -265,6 +269,13 @@ class CobblemonPaperPlugin : JavaPlugin() {
         periodicSaveTask = null
         displayAnimationTask?.cancel()
         displayAnimationTask = null
+
+        try {
+            followerService?.shutdown()
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to stop Pokémon followers", e)
+        }
+        followerService = null
 
         try {
             ridingService?.shutdown()
@@ -455,6 +466,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
         val service = PlayerSessionService(this, boot.repo, boot.codec)
         service.onSessionLoaded = { player, session ->
             StarterService.maybeGiveStarter(this, player, session)
+            followerService?.onSessionLoaded(player, session)
         }
         val runtime = RuntimeData(
             species = boot.game.species,
@@ -471,6 +483,11 @@ class CobblemonPaperPlugin : JavaPlugin() {
         gameService = boot.game
         isEngineReady = true
         schedulePeriodicSave()
+        try {
+            followerService?.start()
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to start Pokémon followers", e)
+        }
         displayAnimationTask?.cancel()
         displayAnimationTask = server.scheduler.runTaskTimer(
             this,

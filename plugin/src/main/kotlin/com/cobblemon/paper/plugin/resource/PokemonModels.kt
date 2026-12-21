@@ -88,6 +88,14 @@ object PokemonModels {
         val extraCubes: List<RigExtraCube> = emptyList(),
     )
 
+    data class RigLocator(
+        val name: String,
+        /** Local position relative to the owning bone pivot in normalized model units. */
+        val position: DoubleArray,
+        /** Name of the animated bone this locator is attached to. */
+        val bone: String,
+    )
+
     data class Rig(
         val keyBase: String,
         /** Full static item model definition for inventory/GUI/fallback use. */
@@ -98,6 +106,8 @@ object PokemonModels {
         val fit: Double,
         val bones: List<RigBone>,
         val species: String,
+        /** Original geometry locators (for example `target`, `top`, `middle`). */
+        val locators: List<RigLocator> = emptyList(),
     )
 
     private class RawCube(
@@ -119,12 +129,18 @@ object PokemonModels {
         val mirror: Boolean = false,
     )
 
+    private class RawLocator(
+        val name: String,
+        val position: DoubleArray,
+    )
+
     private class Bone(
         val name: String,
         val parent: String?,
         val pivot: DoubleArray,
         val rotation: DoubleArray,
         val cubes: List<RawCube>,
+        val locators: List<RawLocator> = emptyList(),
     )
 
     private class Geometry(
@@ -574,6 +590,33 @@ object PokemonModels {
             )
         }
         if (bones.none { it.itemKey != null || it.extraCubes.isNotEmpty() }) return null
+        val locators = mutableListOf<RigLocator>()
+        for (bone in selected.geometry.bones) {
+            if (bone.locators.isEmpty()) continue
+            val bonePivot = doubleArrayOf(
+                (bone.pivot[0] - centerX) * fit,
+                (bone.pivot[1] - minY) * fit,
+                (bone.pivot[2] - centerZ) * fit,
+            )
+            for (locator in bone.locators) {
+                val absolute = doubleArrayOf(
+                    (locator.position[0] - centerX) * fit,
+                    (locator.position[1] - minY) * fit,
+                    (locator.position[2] - centerZ) * fit,
+                )
+                locators.add(
+                    RigLocator(
+                        name = locator.name,
+                        position = doubleArrayOf(
+                            absolute[0] - bonePivot[0],
+                            absolute[1] - bonePivot[1],
+                            absolute[2] - bonePivot[2],
+                        ),
+                        bone = bone.name,
+                    ),
+                )
+            }
+        }
         return Rig(
             keyBase = selected.bareModelPath,
             staticItemKey = selected.definitionKey,
@@ -581,6 +624,7 @@ object PokemonModels {
             fit = fit,
             bones = bones,
             species = selected.species,
+            locators = locators,
         )
     }
 
@@ -835,7 +879,31 @@ object PokemonModels {
                     rawCubes.add(raw)
                 }
             }
-            bones.add(Bone(boneName, parent, pivot, rotation, boneCubes))
+            val boneLocators = mutableListOf<RawLocator>()
+            val locatorsJson = boneObj.get("locators")?.takeIf { it.isJsonObject }?.asJsonObject
+            if (locatorsJson != null) {
+                for ((locatorName, value) in locatorsJson.entrySet()) {
+                    val position = when {
+                        value.isJsonArray -> value.asJsonArray.takeIf { it.size() >= 3 }?.let { array ->
+                            try {
+                                doubleArrayOf(
+                                    array[0].asDouble,
+                                    array[1].asDouble,
+                                    array[2].asDouble,
+                                )
+                            } catch (_: RuntimeException) {
+                                null
+                            }
+                        }
+                        value.isJsonObject -> value.asJsonObject.doubleArray("offset")
+                        else -> null
+                    } ?: continue
+                    if (position.size >= 3) {
+                        boneLocators.add(RawLocator(locatorName, position.copyOf(3)))
+                    }
+                }
+            }
+            bones.add(Bone(boneName, parent, pivot, rotation, boneCubes, boneLocators))
         }
         if (rawCubes.isEmpty()) return null
 

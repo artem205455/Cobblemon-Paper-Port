@@ -15,6 +15,7 @@ import com.cobblemon.paper.engine.evolution.Evolution
 import com.cobblemon.paper.engine.evolution.PreEvolution
 import com.cobblemon.paper.engine.experience.ExperienceGroup
 import com.cobblemon.paper.engine.loot.DropTable
+import com.cobblemon.paper.engine.movement.MoveBehaviour
 import com.cobblemon.paper.engine.riding.RideProperties
 import com.cobblemon.paper.engine.stats.Stat
 import kotlin.random.Random
@@ -50,6 +51,7 @@ class FormData(
         val battleOnly: Boolean? = null,
         val drops: DropTable? = null,
         val riding: RideProperties? = null,
+        val moving: MoveBehaviour? = null,
     )
 
     val baseStats: Map<Stat, Int> get() = overrides.baseStats ?: species.baseStats
@@ -87,6 +89,7 @@ class FormData(
     val height: Float get() = overrides.height ?: species.height
     val weight: Float get() = overrides.weight ?: species.weight
     val riding: RideProperties get() = overrides.riding ?: species.riding
+    val moving: MoveBehaviour get() = overrides.moving ?: species.moving
     val drops: DropTable get() = overrides.drops ?: species.drops
     val aspects: Set<String> get() = overrides.aspects
 

@@ -61,9 +61,20 @@ class WorldMechanicsListener(private val plugin: CobblemonPaperPlugin) : Listene
         plugin.blocks?.onChunkLoad(plugin, event.chunk)
     }
 
-    /** Restores visible Pokémon models when wild marker stands are loaded from the world. */
+    /** Restores follower and wild Pokémon models when marker stands are loaded from the world. */
     @EventHandler
     fun onEntitiesLoad(event: org.bukkit.event.world.EntitiesLoadEvent) {
+        val followers = plugin.followers
+        if (followers != null && plugin.isAcceptingTasks) {
+            for (entity in event.entities) {
+                val stand = entity as? ArmorStand ?: continue
+                try {
+                    followers.restoreIfFollower(stand)
+                } catch (e: RuntimeException) {
+                    plugin.logger.log(java.util.logging.Level.WARNING, "Could not restore follower stand", e)
+                }
+            }
+        }
         val game = plugin.games ?: return
         if (!plugin.isEngineReady) return
         for (entity in event.entities) {

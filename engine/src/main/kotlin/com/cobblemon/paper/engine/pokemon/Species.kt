@@ -15,6 +15,7 @@ import com.cobblemon.paper.engine.evolution.Evolution
 import com.cobblemon.paper.engine.evolution.PreEvolution
 import com.cobblemon.paper.engine.experience.ExperienceGroup
 import com.cobblemon.paper.engine.loot.DropTable
+import com.cobblemon.paper.engine.movement.MoveBehaviour
 import com.cobblemon.paper.engine.riding.RideProperties
 import com.cobblemon.paper.engine.stats.Stat
 
@@ -50,6 +51,8 @@ class Species(
     val drops: DropTable = DropTable.EMPTY,
     /** Original `riding` block inherited by forms that do not override it. */
     val riding: RideProperties = RideProperties.EMPTY,
+    /** Original `behaviour.moving` block inherited by forms that do not override it. */
+    val moving: MoveBehaviour = MoveBehaviour(),
 ) {
     /**
      * Mirrors the original Species.initialize: when a species declares forms,

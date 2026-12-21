@@ -89,6 +89,25 @@ class VisualAnimationTest {
         assertTrue(bulbasaurText != null)
         val bulbasaur = BedrockPoser.parse(JsonParser.parseString(bulbasaurText!!).asJsonObject)
         assertTrue("animation.bulbasaur.faint" in bulbasaur.clipsFor(PoseState.FAINT))
+
+        val pikachuText = resource(
+            animationRoot + "assets/cobblemon/bedrock/pokemon/posers/0025_pikachu/pikachu.json",
+        )
+        assertTrue(pikachuText != null)
+        val pikachu = BedrockPoser.parse(JsonParser.parseString(pikachuText!!).asJsonObject)
+        assertTrue("animation.pikachu.ground_idle" in pikachu.clipsFor(PoseState.IDLE))
+        assertTrue("animation.pikachu.surfacewater_idle" in pikachu.clipsFor(PoseState.FLOAT))
+        assertTrue("animation.pikachu.surfacewater_swim" in pikachu.clipsFor(PoseState.SWIM))
+        assertTrue("animation.pikachu.surfacewater_swim" in pikachu.clipsFor(
+            PoseState.WALK,
+            mapOf("q.is_touching_water" to 1.0),
+        ))
+        val battleIdle = pikachu.selectionFor(PoseState.IDLE, mapOf("q.is_battle" to 1.0))
+        assertTrue("animation.pikachu.battle_idle" in battleIdle.clips)
+        assertTrue(
+            battleIdle.namedAnimations["cry"]?.contains("animation.pikachu.battle_cry") == true,
+            "battle pose named cry override must be parsed: ${battleIdle.namedAnimations}",
+        )
     }
 
     @Test

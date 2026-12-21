@@ -989,6 +989,53 @@ async function main() {
     await waitForChat('IVs:')
   })
 
+  await step('caught Pikachu follower release, follow and recall', async () => {
+    await command('/pokemon send 1', 'was sent out and will follow you')
+    await waitForChat('Use /pokemon recall to return it.')
+    const markerStart = await entityPosition('@e[tag=cobblemonpaper_follower,limit=1]')
+    log(`follower marker spawned at ${markerStart.x}, ${markerStart.y}, ${markerStart.z}`)
+    const ownerStart = bot.entity.position
+    if (Math.hypot(markerStart.x - ownerStart.x, markerStart.z - ownerStart.z) > 8) {
+      throw new Error(`Follower spawn is too far from its owner: ${JSON.stringify(markerStart)}`)
+    }
+    const followerDisplay = await waitForItemDisplay(
+      new bot.entity.position.constructor(markerStart.x, markerStart.y, markerStart.z),
+      2,
+      5000,
+    )
+    if (!followerDisplay) throw new Error('Follower has no visible Pokémon ItemDisplay model')
+
+    // Flat smoke world: move the owner 10 blocks and verify the server-side
+    // carrier (not the ItemDisplay) navigates toward the owner.
+    const targetX = ownerStart.x + 10
+    const targetZ = ownerStart.z
+    clearChat()
+    bot.chat(`/tp CobbleBot ${targetX.toFixed(2)} ${ownerStart.y.toFixed(2)} ${targetZ.toFixed(2)}`)
+    await waitUntil(
+      () => Math.hypot(bot.entity.position.x - targetX, bot.entity.position.z - targetZ) < 2,
+      8000,
+      'the owner teleport for the follower test',
+    )
+    await sleep(5500)
+    const markerMoved = await entityPosition('@e[tag=cobblemonpaper_follower,limit=1]')
+    log(`follower marker moved to ${markerMoved.x}, ${markerMoved.y}, ${markerMoved.z}`)
+    if (Math.hypot(markerMoved.x - markerStart.x, markerMoved.z - markerStart.z) < 1) {
+      throw new Error(`Follower did not move toward the owner: ${JSON.stringify(markerMoved)}`)
+    }
+    if (Math.hypot(markerMoved.x - targetX, markerMoved.z - targetZ) > 5) {
+      throw new Error(`Follower did not approach the teleported owner: ${JSON.stringify(markerMoved)}`)
+    }
+
+    await command('/pokemon recall', 'was returned to its Poké Ball')
+    await sleep(900)
+    clearChat()
+    bot.chat('/execute if entity @e[tag=cobblemonpaper_follower] run say FOLLOWER_STILL_OUT')
+    await sleep(1200)
+    if (messages.some((message) => message.includes('FOLLOWER_STILL_OUT'))) {
+      throw new Error('Follower carrier remained in the world after recall')
+    }
+  })
+
   await step('pokedex GUI list, detail click and sound', async () => {
     const mark = sounds.length
     let window = await openWindow('/pokedex')

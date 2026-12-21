@@ -28,6 +28,7 @@ class PlayerConnectionListener(private val plugin: CobblemonPaperPlugin) : Liste
     fun onPlayerQuit(event: PlayerQuitEvent) {
         plugin.duels?.onQuit(event.player.uniqueId)
         PokemonGui.clearState(event.player.uniqueId)
+        plugin.followers?.onPlayerQuit(event.player)
         plugin.games?.onPlayerQuit(event.player)
         plugin.sessions?.onQuit(event.player)
     }

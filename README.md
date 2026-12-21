@@ -75,6 +75,29 @@ features.
   `move_vehicle` is accepted by Paper within its per-tick movement limits;
   the client bot sends real `vehicle_move` packets and verifies the horse
   entity moved server-side.
+- **Caught Pokémon followers** — the original species/form `behaviour.moving`
+  data (`walkSpeed`, `swimSpeed`, `flySpeedHorizontal`, `canWalk`,
+  `avoidsLand`, `avoidsWater`, `canSwimInWater`, `canWalkOnWater`,
+  `canSwimInLava`, `canWalkOnLava`, `canBreatheUnderwater`, `canFly`, etc.)
+  is parsed with the original defaults and speed formula
+  (`0.7 * 0.4 * mediumSpeed * 2.5 * sqrt(effectiveScale)`). `/pokemon send
+  <slot>` (alias `/pokemon follow <slot>`, `/cobblemon send <slot>`) sends a
+  non-fainted party Pokémon out of its Poké Ball at a safe spot in front of
+  the owner, with the original send-out particles/sound and its original rig;
+  `/pokemon recall` (also `/cobblemon recall`) returns it to the ball and
+  removes its carrier and displays. The follower is a server-side follower,
+  not an ItemDisplay-driven entity: one invisible persistent marker ArmorStand
+  is the carrier/hitbox, while the rig's ItemDisplays only render it. An
+  engine A* controller (`FollowerController`/`FollowerPathfinder`) follows the
+  original `pokemon_follows_owner` behaviour: starts beyond 5 blocks, stops
+  within 3, avoids walls/hazards, steps/jumps one-block ledges, takes bounded
+  drops, walks/runs at species speed, swims or floats in water/lava when the
+  species can, flies/hovers for flying species, faces its movement direction,
+  and only teleports near the owner beyond 32 blocks (or after a long stuck
+  period). A released follower is persisted on its carrier's PDC, restored
+  when the chunk loads/server restarts, relocated on owner world changes,
+  paused during battles/riding, and recalled automatically if its Pokémon is
+  fainted or leaves the party; state is removed on recall/shutdown.
 - **Cooking** — original seasonings (84 files + the 70 berries sideloaded as
   seasonings), shape/shapeless campfire pot recipes (116) and
   `aprijuices.json` (`statPointFlavourThresholds`,
@@ -360,9 +383,12 @@ features.
      definitions), converted NPC model, original wallpaper texture and
      wallpaper preview model, generated item model definitions, and checks
      that raw bedrock Pokémon/NPC geometry is not shipped;
-  2. `/pokemon info`, Pokédex GUI (list, detail click, `gui.click` sound),
-     `/cobblemon ability/move/item/feature/rename/box`, cooking
-     (`red_aprijuice`) + `usecooked` with the campfire pot take-item sound;
+  2. `/pokemon info`, follower `send`/follow/recall smoke (carrier and visible
+     ItemDisplay spawned, owner teleported 10 blocks, marker moved toward the
+     owner, recall removed the carrier), Pokédex GUI (list, detail click,
+     `gui.click` sound), `/cobblemon ability/move/item/feature/rename/box`,
+     cooking (`red_aprijuice`) + `usecooked` with the campfire pot take-item
+     sound;
   3. `/pokemon give garchomp 50` + `/cobblemon ride 2` → real horse mount
      (`Horse Garchomp Lv.50 (LAND)`) with a visible Pokémon `ItemDisplay`
      model, 24 `vehicle_move` packets moving the horse 3 blocks server-side,
@@ -424,6 +450,8 @@ features.
   `/pokemon flee` and `/pokemon forfeit` end it.
 - `/pokemon give <player> <species> [level]` — admin Pokémon creation with a
   level-appropriate moveset.
+- `/pokemon send <slot>` (`/pokemon follow <slot>`) — send a party Pokémon
+  out as a world follower; `/pokemon recall` returns it to its Poké Ball.
 - `/pokemon reload` — reload configuration (database settings require a
   restart).
 - `/duel <player>` — send a duel invitation; the challenged player accepts
@@ -444,7 +472,8 @@ features.
   game items (`usegameitem <slot> <item> [move]`), berries (`useberry <slot>
   <berry>`), fossils (`fossil` with main/off hand), fishing (`fish [lure]`
   holding a Poké Rod), NPC trainer battles (`trainer <npc>` or `trainer <npc>
-  doubles`), riding (`ride <slot>`, `dismount`), cooking (`cook <recipe>
+  doubles`), riding (`ride <slot>`, `dismount`), followers (`send <slot>`,
+  `recall`), cooking (`cook <recipe>
   [seasonings]`, `usecooked <slot>`), world NPCs (`npc spawn <npc>`, `npc
   list`, `npc remove <trainer>`), machine block items (`giveblock <block>
   [count]`, `tmmachine`), generated resource pack (`resourcepack`), legacy
@@ -589,7 +618,7 @@ the pinned Cobblemon data (including `ride_settings`, `seasonings` and
 scripts`), builds all modules with the Gradle Wrapper, runs engine tests
 (including real Showdown battles in GraalJS), MySQL Testcontainers tests,
 plugin tests, duel protocol tests and Velocity router tests, verifies that
-the mandatory suites actually executed (**161 tests**: engine 102,
+the mandatory suites actually executed (**169 tests**: engine 110,
 storage-mysql 16, plugin 21, duel-protocol 14, velocity 8), and verifies the
 resulting Shadow JAR (relocations, original data resources and indexes,
 converted Pokémon/NPC geometry index, Showdown archive, no
@@ -637,23 +666,31 @@ generated pack `169234350` bytes, SHA-256
   converted from the pinned data at build time. The original Snowstorm
   particle JSON, action effect JSON and particle textures are copied into the
   JAR and played by `SnowstormEffects` through generated `ItemDisplay` region
-  models. Wild/pasture/riding Pokémon render with a server-side skeletal rig:
-  one vanilla `ItemDisplay` per cube-bearing bone plus separate displays for
-  cubes whose rotation cannot be represented by one Java element, per-bone
-  converted item models, and transformation matrices computed each tick from
-  the original poser controllers (`IDLE`/`WALK`/`RUN`/`SLEEP`/`ATTACK`/`FAINT`,
-  `q.look`), original Bedrock Molang animation clips and resolve-first named
-  animations. No client mod is required for this, and unit tests parse/sample
-  the real Slowpoke/Slaking/Bulbasaur/Chikorita/Garchomp posers/clips,
-  verify the generated per-bone/extra-cube pack entries and verify the
-  generated Snowstorm particle region models and mirror adaptation.
+  models. Wild/pasture/riding/follower Pokémon render with a server-side
+  skeletal rig: one vanilla `ItemDisplay` per cube-bearing bone plus separate
+  displays for cubes whose rotation cannot be represented by one Java element,
+  per-bone converted item models, and transformation matrices computed each
+  tick from the original poser controllers
+  (`IDLE`/`WALK`/`RUN`/`SWIM`/`FLOAT`/`FLY`/`HOVER`/`SLEEP`/`ATTACK`/`FAINT`,
+  `q.look`, original `isTouchingWater`/`isBattle`/sand/dusk and `conditions`
+  pose requirements), original Bedrock Molang animation clips and resolve-first
+  named animations (pose-specific named animations and top-level `cry`/faint/
+  physical animations are preferred, with clip-length playback). Display matrix
+  translations use block units while mesh scale uses the 16× larger item-model
+  scale, and original geometry locators are parsed and evaluated from the
+  current animated bone matrices for particle origins (height-based fallback
+  remains only when a model has no such locator). No client mod is required
+  for this, and unit tests parse/sample the real Slowpoke/Slaking/Bulbasaur/
+  Chikorita/Garchomp/Pikachu posers/clips, check locator parsing, verify the
+  generated per-bone/extra-cube pack entries and verify the generated
+  Snowstorm particle region models and mirror adaptation.
   Remaining limitations: the original Snowstorm renderer is client-side, so
   the standalone server runtime approximates what vanilla `ItemDisplay` and
   item models cannot express — material `ADD`/`BLEND` alpha blending and
   per-pixel shaders, alpha in tints (vanilla item model tints are RGB only),
-  exact model-locator orientations (locators are mapped to entity-height
-  offsets by name), full voxel/AABB collision (a point collision check with
-  bounce/friction/expire is used), source velocity transfer for
+  locator positions are exact origins but locator orientations are not
+  exposed to vanilla commands, full voxel/AABB collision (a point collision
+  check with bounce/friction/expire is used), source velocity transfer for
   `particle_with_velocity` events, moving-emitter travel-distance event
   triggers (stationary anchor emitters are used), and the stale original
   action-effect references that have no particle JSON (`cobblemon:anger`,
@@ -663,19 +700,33 @@ generated pack `169234350` bytes, SHA-256
   (`textures/particle/flash`, `cobblemon:textures/particle/charge_orb`) are
   missing in the pinned data and use the original generic fallback texture.
   Animation quirks (`q.bedrock_quirk` such as blink) are scheduled on their
-  own timeline (3 s first delay, ~7 s interval). Static GUI/fallback item
-  models can only express one Java element rotation (one axis within ±45°):
-  exact quarter turns are baked into geometry and other non-representable
-  cube rotations are approximated there, while rigged Pokémon render the full
-  three-axis rotation exactly on separate displays. Static fallback models do
-  not bake the hierarchical bone bind pose (rigs do); form/shiny selection is
-  a token-based resolver over the original geometry/texture names, so a form
+  own timeline (3 s first delay, ~7 s interval) and are paused while a named
+  animation or one-shot state plays. Static GUI/fallback item models can only
+  express one Java element rotation (one axis within ±45°): exact quarter
+  turns are baked into geometry and other non-representable cube rotations
+  are approximated there, while rigged Pokémon render the full three-axis
+  rotation exactly on separate displays. Static fallback models do not bake
+  the hierarchical bone bind pose (rigs do); form/shiny selection is a
+  token-based resolver over the original geometry/texture names, so a form
   without matching tokens can fall back to the closest original model. Box
   wallpapers are visually previewed in the box-info slot of the PC GUI, not
   rendered as the full box background. Final visual positioning/scale, bone
   rotations, particle timing and textures still need a check in a graphical
   Minecraft client (CI's client bot verifies the pack and that the display
   entities exist, not the rendered pixels).
+- Followers use a server-side A* grid controller over a custom terrain
+  sampler, not the original Minecraft/Paper `OmniPathNavigation` mob physics.
+  They follow the owner (5-block start, 3-block stop, 32-block teleport,
+  obstacle/steps/drops/water/lava/flying rules and species speeds) but do not
+  reproduce every original Mob collision, knockback, swimming buoyancy,
+  navigation jump arc, slab/partial-block height or autonomous wild AI
+  behaviour; flying followers use controlled path movement rather than the
+  original flight controller. Each active follower uses one persistent
+  invisible ArmorStand plus its rig displays; recall removes both.
+  Follower/riding/battle interactions automatically recall the follower to
+  avoid duplicate entities, and a follower is recalled when its Pokémon is
+  fainted or moves out of the party. The graphical appearance and smoothness
+  of follower motion still need a graphical Minecraft client check.
 - Riding mounts are real controlled entities (`Horse`, `OakBoat`,
   `HappyGhast`) that are invisible themselves and show a separate Pokémon
   `ItemDisplay` model; world NPC trainers show a converted original NPC
