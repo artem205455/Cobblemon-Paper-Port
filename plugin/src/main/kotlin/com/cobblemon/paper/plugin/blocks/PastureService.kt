@@ -4,6 +4,9 @@ import com.cobblemon.paper.engine.behaviour.HostileMob
 import com.cobblemon.paper.engine.behaviour.ObtainableItem
 import com.cobblemon.paper.engine.behaviour.OwnedBehaviour
 import com.cobblemon.paper.engine.behaviour.PickupRules
+import com.cobblemon.paper.engine.behaviour.PokemonBehaviourBundle
+import com.cobblemon.paper.engine.behaviour.PokemonBehaviourFactory
+import com.cobblemon.paper.engine.behaviour.PokemonQueryState
 import com.cobblemon.paper.engine.behaviour.RoamBox
 import com.cobblemon.paper.engine.behaviour.WoolVisibility
 import com.cobblemon.paper.engine.core.Identifier
@@ -93,6 +96,8 @@ object PastureService {
         var eatingItem: String? = null,
         var lastPose: PoseState? = null,
         var lastSyncTick: Long = 0L,
+        var pickupItems: List<ObtainableItem> = emptyList(),
+        var behaviour: PokemonBehaviourBundle? = null,
     )
 
     private class PastureTerrain(
@@ -179,6 +184,13 @@ object PastureService {
     fun shutdown() {
         task?.cancel()
         task = null
+        for (creature in creatures.values) {
+            try {
+                creature.behaviour?.brain?.shutdown()
+            } catch (_: RuntimeException) {
+                // Best-effort cleanup on shutdown.
+            }
+        }
         creatures.clear()
     }
 
@@ -420,6 +432,7 @@ object PastureService {
             existing.blockKey = key
             existing.terrain.world = world
             existing.controller.profile = pokemon.form.moving.profile(pokemon)
+            refreshBehaviour(plugin, existing)
             return
         }
         val terrain = PastureTerrain(plugin, world)
@@ -432,7 +445,7 @@ object PastureService {
             stand.location.z,
             stand.location.yaw,
         )
-        creatures[stand.uniqueId] = ActiveCreature(
+        val created = ActiveCreature(
             markerId = stand.uniqueId,
             pokemon = pokemon,
             blockKey = key,
@@ -441,6 +454,62 @@ object PastureService {
             worldName = world.name,
             lastLocation = stand.location.clone(),
         )
+        creatures[stand.uniqueId] = created
+        refreshBehaviour(plugin, created)
+    }
+
+    /**
+     * Builds the original behaviour brain for a pastured Pokémon, runs the
+     * original auto/species configuration scripts (`apply_species_properties`,
+     * `apply_fox_properties`, `apply_bee_properties`, onAdd scripts) and reads
+     * the script-produced pickup item config. Falls back to the parsed rules
+     * if a script cannot execute.
+     */
+    private fun refreshBehaviour(plugin: CobblemonPaperPlugin, creature: ActiveCreature) {
+        val registry = plugin.games?.behaviours ?: return
+        val pokemon = creature.pokemon
+        val block = blockFromKey(plugin, creature.blockKey)
+        val conflict = block?.let { WorldBlockService.pastureConflictEnabled(plugin, it) } ?: false
+        val previous = creature.behaviour
+        if (previous != null && previous.pokemon === pokemon) {
+            val state = previous.state
+            state.isWild = false
+            state.isInParty = false
+            state.isPastured = true
+            state.pastureConflictEnabled = conflict
+            state.forcedAspects = pokemon.forcedAspects
+            try {
+                previous.brain.reapply()
+            } catch (e: RuntimeException) {
+                plugin.logger.log(java.util.logging.Level.FINE, "Could not refresh Pokémon behaviour brain", e)
+            }
+            val scripted = previous.pickupItems()
+            creature.pickupItems = if (scripted.isNotEmpty()) scripted else PickupRules.effectiveItems(pokemon)
+            return
+        }
+        val state = PokemonQueryState().apply {
+            isWild = false
+            isInParty = false
+            isPastured = true
+            pastureConflictEnabled = conflict
+            forcedAspects = pokemon.forcedAspects
+        }
+        val bundle = try {
+            PokemonBehaviourFactory.create(registry, pokemon, state)
+        } catch (e: RuntimeException) {
+            plugin.logger.log(java.util.logging.Level.FINE, "Could not initialize Pokémon behaviour brain", e)
+            return
+        }
+        if (previous != null) {
+            try {
+                previous.brain.shutdown()
+            } catch (_: RuntimeException) {
+                // Best-effort cleanup of the replaced brain.
+            }
+        }
+        creature.behaviour = bundle
+        val scripted = bundle.pickupItems()
+        creature.pickupItems = if (scripted.isNotEmpty()) scripted else PickupRules.effectiveItems(pokemon)
     }
 
     private fun tick(plugin: CobblemonPaperPlugin) {
@@ -492,6 +561,7 @@ object PastureService {
             if (stored !== creature.pokemon) {
                 creature.pokemon = stored
                 creature.controller.profile = stored.form.moving.profile(stored)
+                refreshBehaviour(plugin, creature)
             }
         }
         val nearbyPlayer = world.players.any {
@@ -545,10 +615,29 @@ object PastureService {
             return
         }
 
-        val items = PickupRules.effectiveItems(pokemon)
+        val items = creature.pickupItems.ifEmpty { PickupRules.effectiveItems(pokemon) }
         val mobGriefing = world.getGameRuleValue(GameRules.MOB_GRIEFING) ?: true
 
         val conflict = WorldBlockService.pastureConflictEnabled(plugin, block)
+        creature.behaviour?.let { bundle ->
+            if (bundle.state.pastureConflictEnabled != conflict) {
+                bundle.state.pastureConflictEnabled = conflict
+                try {
+                    bundle.brain.reapply()
+                } catch (e: RuntimeException) {
+                    plugin.logger.log(java.util.logging.Level.FINE, "Could not reapply pasture behaviour", e)
+                }
+            }
+            val aspectsBefore = pokemon.forcedAspects.toSet()
+            try {
+                bundle.brain.tick(tickCounter)
+                if (pokemon.forcedAspects != aspectsBefore) {
+                    updateStoredPokemon(plugin, block, creature, marker, pokemon)
+                }
+            } catch (e: RuntimeException) {
+                plugin.logger.log(java.util.logging.Level.FINE, "Pasture Pokémon brain tick failed", e)
+            }
+        }
         if (conflict) {
             val target = findHostileTarget(world, marker.location, box)
             if (target != null) {
@@ -653,6 +742,11 @@ object PastureService {
         marker: ArmorStand,
     ) {
         creatures.remove(creature.markerId)
+        try {
+            creature.behaviour?.brain?.shutdown()
+        } catch (_: RuntimeException) {
+            // The marker or world may already be shutting down.
+        }
         PokemonDisplay.remove(plugin, marker)
         if (marker.isValid) marker.remove()
     }
@@ -891,7 +985,7 @@ object PastureService {
     ) {
         val pokemon = creature.pokemon
         val original = creature.eatingItem ?: pokemon.heldItem?.toString()
-        val items = PickupRules.effectiveItems(pokemon)
+        val items = creature.pickupItems.ifEmpty { PickupRules.effectiveItems(pokemon) }
         val config = matchItem(items, original?.let(::normalizeItemId), pokemon)
         val finishResult = when (normalizeItemId(original ?: "")) {
             "potion" -> "minecraft:glass_bottle"
@@ -914,10 +1008,11 @@ object PastureService {
         creature.eatingItem = null
         creature.eatUntilTick = 0L
         updateStoredPokemon(plugin, block, creature, marker, pokemon)
-        if (result.dropItem && result.itemId != null) {
+        val resultItemId = result.itemId
+        if (result.dropItem && resultItemId != null) {
             val dropped = pokemon.swapHeldItem(null, aiCanDrop = true)
             updateStoredPokemon(plugin, block, creature, marker, pokemon)
-            val droppedId = dropped?.toString() ?: result.itemId
+            val droppedId = dropped?.toString() ?: resultItemId
             dropHeldItem(marker, droppedId)
         }
     }

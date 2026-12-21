@@ -109,10 +109,10 @@ class PokemonLifecycleTest {
 
         val rate = pokemon.getMetabolismRate()
         pokemon.currentFullness = 2
-        pokemon.metabolismCycle = rate - 1
+        pokemon.metabolismCycle = rate - 2
         pokemon.tickMetabolism(1)
         assertEquals(2, pokemon.currentFullness)
-        assertEquals(rate, pokemon.metabolismCycle)
+        assertEquals(rate - 1, pokemon.metabolismCycle)
         pokemon.tickMetabolism(1)
         assertEquals(1, pokemon.currentFullness, "reaching the rate loses exactly one fullness")
         assertEquals(0, pokemon.metabolismCycle)
@@ -180,6 +180,8 @@ class PokemonLifecycleTest {
         pokemon.status = "BURN"
         pokemon.faintedTimer = 12
         pokemon.healTimer = 34
+        pokemon.moves[0].pp = 0
+        pokemon.moves[1].pp = 20
         pokemon.didSleep()
         assertEquals(minOf(max, 1 + max / 2), pokemon.currentHealth)
         assertNull(pokemon.status)

@@ -308,6 +308,27 @@ data class RestBehaviour(
     }
 }
 
+/** Original `behaviour.blockInteract` (`BlockBehavior`) values. */
+data class BlockInteractBehaviour(
+    val immuneToSweetBerryBushBlock: Boolean = false,
+    val immuneToCobwebBlock: Boolean = false,
+    val canStandOnPowderSnow: Boolean = false,
+    val canPathThroughSaccLeaves: Boolean = false,
+) {
+    companion object {
+        fun parse(json: JsonObject?): BlockInteractBehaviour? {
+            if (json == null) return null
+            return BlockInteractBehaviour(
+                immuneToSweetBerryBushBlock = json.bool("immuneToSweetBerryBushBlock") ?: false,
+                immuneToCobwebBlock = json.bool("immuneToCobwebBlock") ?: false,
+                canStandOnPowderSnow = json.bool("canStandOnPowderSnow") ?: false,
+                canPathThroughSaccLeaves = json.bool("canPathThroughSaccLeaves")
+                    ?: json.bool("canPathThroughSaccharineLeaves") ?: false,
+            )
+        }
+    }
+}
+
 /** Aggregate original `behaviour` block for a species/form. */
 data class WildBehaviour(
     val combat: CombatBehaviour = CombatBehaviour(),
@@ -315,6 +336,8 @@ data class WildBehaviour(
     val resting: RestBehaviour = RestBehaviour(),
     /** Original `behaviour.itemInteract.desiredItems` items a Pokémon eats or picks up. */
     val pickupItems: List<ObtainableItem> = emptyList(),
+    /** Original `behaviour.blockInteract` block interaction flags. */
+    val blockInteract: BlockInteractBehaviour = BlockInteractBehaviour(),
 ) {
     fun temperament(isAlpha: Boolean): WildTemperament = combat.temperament(isAlpha)
 
@@ -328,6 +351,7 @@ data class WildBehaviour(
                 herd = HerdBehaviour.parse(json.obj("herd")) ?: HerdBehaviour(),
                 resting = RestBehaviour.parse(json.obj("resting")) ?: RestBehaviour(),
                 pickupItems = parseItemInteract(json.obj("itemInteract")),
+                blockInteract = BlockInteractBehaviour.parse(json.obj("blockInteract")) ?: BlockInteractBehaviour(),
             )
         }
 
@@ -358,6 +382,11 @@ data class WildBehaviour(
                     parseItemInteract(json.obj("itemInteract"))
                 } else {
                     parent.pickupItems
+                },
+                blockInteract = if (json.has("blockInteract")) {
+                    BlockInteractBehaviour.parse(json.obj("blockInteract")) ?: BlockInteractBehaviour()
+                } else {
+                    parent.blockInteract
                 },
             )
         }

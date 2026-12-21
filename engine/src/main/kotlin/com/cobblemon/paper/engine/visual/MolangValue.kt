@@ -177,6 +177,34 @@ class MolangScope(
         recursion = 0
     }
 
+    /**
+     * Creates a child scope with extra local variables while sharing the same
+     * query, context, functions, random source and legacy compatibility map.
+     */
+    fun derive(extra: Map<String, MoValue> = emptyMap()): MolangScope {
+        val legacy = legacyVariables?.let { current ->
+            LinkedHashMap(current).apply {
+                extra.forEach { (key, value) -> put(key, value.asNumber()) }
+            }
+        }
+        return MolangScope(
+            query = query,
+            context = context,
+            variables = LinkedHashMap(variables).apply { putAll(extra) },
+            temp = LinkedHashMap(temp),
+            random = random,
+            functions = functions,
+            scriptRunner = scriptRunner,
+            expressionRunner = expressionRunner,
+            soundPlayer = soundPlayer,
+            logger = logger,
+            legacyVariables = legacy,
+            maxOperations = maxOperations,
+            maxLoopIterations = maxLoopIterations,
+            maxRecursion = maxRecursion,
+        )
+    }
+
     companion object {
         fun legacy(variables: Map<String, Double>, random: Random? = null): MolangScope =
             MolangScope(random = random, legacyVariables = LinkedHashMap(variables))

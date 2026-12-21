@@ -13,6 +13,7 @@
 package com.cobblemon.paper.engine.behaviour
 
 import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.visual.MoNumber
 import com.cobblemon.paper.engine.visual.MoObject
 import com.cobblemon.paper.engine.visual.MoValue
 import com.cobblemon.paper.engine.visual.Molang
@@ -50,6 +51,7 @@ data class BehaviourConfiguration(
     val memories: List<String> = emptyList(),
     val sensors: List<String> = emptyList(),
     val script: List<String> = emptyList(),
+    val executeEarly: Boolean = false,
     val variableDefinitions: List<Map<String, String>> = emptyList(),
     val raw: JsonObject = JsonObject(),
 )
@@ -73,6 +75,8 @@ data class ResolvedBehaviour(
     val memories: Set<String> = emptySet(),
     val sensors: Set<String> = emptySet(),
     val scripts: Set<String> = emptySet(),
+    val earlyScripts: List<String> = emptyList(),
+    val lateScripts: List<String> = emptyList(),
     val variables: Map<String, Double> = emptyMap(),
     val appliedBehaviours: Set<String> = emptySet(),
 )
@@ -127,6 +131,7 @@ object BehaviourData {
             memories = json.stringList("memories"),
             sensors = json.stringList("sensors"),
             script = json.stringOrList("script"),
+            executeEarly = json.boolValue("executeEarly") ?: false,
             variableDefinitions = variables,
             raw = json,
         )
@@ -217,8 +222,18 @@ class BehaviourRegistry(
         behaviourIds: List<String>,
         variables: Map<String, Double>,
         maxDepth: Int = 32,
+    ): ResolvedBehaviour = resolve(behaviourIds, MolangScope.legacy(variables), maxDepth)
+
+    /**
+     * Resolves the original condition/task graph using the full MoLang scope
+     * (`q`/`query` objects, strings, arrays, methods and host functions).
+     */
+    fun resolve(
+        behaviourIds: List<String>,
+        scope: MolangScope,
+        maxDepth: Int = 32,
     ): ResolvedBehaviour {
-        val resolver = Resolver(this, variables, maxDepth)
+        val resolver = Resolver(this, scope, maxDepth)
         for (id in behaviourIds) resolver.applyBehaviour(id, 0)
         return resolver.result()
     }
@@ -241,20 +256,27 @@ class BehaviourRegistry(
     fun resolveAuto(
         entityType: String,
         variables: Map<String, Double>,
+    ): ResolvedBehaviour = resolveAuto(entityType, MolangScope.legacy(variables))
+
+    fun resolveAuto(
+        entityType: String,
+        scope: MolangScope,
     ): ResolvedBehaviour = resolve(
         autoBehaviours(entityType).map { it.id.path },
-        variables,
+        scope,
     )
 
     private class Resolver(
         private val registry: BehaviourRegistry,
-        private val variables: Map<String, Double>,
+        private val scope: MolangScope,
         private val maxDepth: Int,
     ) {
         private val tasks = linkedMapOf<String, MutableList<PrioritizedBehaviourTask>>()
         private val memories = linkedSetOf<String>()
         private val sensors = linkedSetOf<String>()
         private val scripts = linkedSetOf<String>()
+        private val earlyScripts = mutableListOf<String>()
+        private val lateScripts = mutableListOf<String>()
         private val applied = linkedSetOf<String>()
         private val localVariables = linkedMapOf<String, Double>()
 
@@ -265,6 +287,8 @@ class BehaviourRegistry(
             memories = memories,
             sensors = sensors,
             scripts = scripts,
+            earlyScripts = earlyScripts,
+            lateScripts = lateScripts,
             variables = LinkedHashMap(localVariables),
             appliedBehaviours = applied,
         )
@@ -310,7 +334,14 @@ class BehaviourRegistry(
                     configuration.sensors.forEach { sensors.add(BehaviourData.normalizeId(it)) }
                 }
                 "script", "run_script" -> {
-                    configuration.script.forEach { scripts.add(it) }
+                    configuration.script.forEach { script ->
+                        scripts.add(script)
+                        if (configuration.executeEarly) {
+                            earlyScripts.add(script)
+                        } else {
+                            lateScripts.add(script)
+                        }
+                    }
                 }
                 "add_variables" -> {
                     for (variable in configuration.variableDefinitions) {
@@ -334,9 +365,9 @@ class BehaviourRegistry(
 
         private fun conditionPasses(condition: String?): Boolean {
             if (condition.isNullOrBlank()) return true
-            val values = LinkedHashMap(variables)
-            values.putAll(localVariables)
-            return Molang.tryEval(condition, values) > 0.5
+            if (localVariables.isEmpty()) return Molang.tryEval(condition, scope) > 0.5
+            val child = scope.derive(localVariables.mapValues { (_, value) -> MoNumber(value) })
+            return Molang.tryEval(condition, child) > 0.5
         }
 
         private fun normalizeActivity(raw: String): String =

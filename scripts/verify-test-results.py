@@ -41,6 +41,7 @@ EXPECTED = {
         "com.cobblemon.paper.engine.behaviour.AlphaLevelMatchingTest": 3,
         "com.cobblemon.paper.engine.behaviour.OwnedBehaviourTest": 12,
         "com.cobblemon.paper.engine.behaviour.BehaviourDataTest": 7,
+        "com.cobblemon.paper.engine.behaviour.BehaviourBrainTest": 5,
         "com.cobblemon.paper.engine.pokemon.PokemonLifecycleTest": 8,
         "com.cobblemon.paper.engine.behaviour.SaccharineLeafRulesTest": 3,
     },

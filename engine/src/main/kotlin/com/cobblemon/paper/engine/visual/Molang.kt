@@ -938,7 +938,7 @@ object Molang {
                 lineStart = false
                 continue
             }
-            if (ch in "+-*/%()<>,?:!{}[]=.&|") {
+            if (ch in "+-*/%()<>,?:!{}[]=.&|;") {
                 result.add(Token(Kind.OP, ch.toString()))
                 index++
                 lineStart = false
