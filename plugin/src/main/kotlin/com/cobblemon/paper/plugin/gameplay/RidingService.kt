@@ -223,6 +223,15 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
 
     fun activeRide(player: Player): Ride? = rides[player.uniqueId]
 
+    private fun equipSaddle(horse: Horse) {
+        horse.inventory.setSaddle(ItemStack(Material.SADDLE))
+        try {
+            horse.equipment.setItem(EquipmentSlot.SADDLE, ItemStack(Material.SADDLE))
+        } catch (e: RuntimeException) {
+            plugin.logger.log(Level.FINE, "Could not equip the horse saddle slot directly", e)
+        }
+    }
+
     private fun spawnMount(
         player: Player,
         location: Location,
@@ -253,7 +262,7 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
                 horse.persistentDataContainer.set(
                     key(RIDE_MOUNT_KEY), PersistentDataType.STRING, player.uniqueId.toString(),
                 )
-                horse.inventory.setSaddle(ItemStack(Material.SADDLE))
+                equipSaddle(horse)
                 applyMountStats(horse, speed, jump)
                 horse
             }
@@ -389,6 +398,17 @@ class RidingService(private val plugin: CobblemonPaperPlugin) : Listener {
             // The player was ejected or the vehicle was removed by the server.
             dismount(player.uniqueId, styleChange = true)
             return
+        }
+        if (mount is Horse) {
+            val saddleEquipped = try {
+                mount.equipment.getItem(EquipmentSlot.SADDLE).type == Material.SADDLE
+            } catch (_: RuntimeException) {
+                false
+            }
+            val saddleInInventory = mount.inventory.saddle?.type == Material.SADDLE
+            if (!saddleEquipped || !saddleInInventory) {
+                equipSaddle(mount)
+            }
         }
         val mountLocation = mount.location
         ride.displayId = PokemonDisplay.syncVisual(plugin, ride.displayId, mountLocation, ride.pokemon)
