@@ -120,7 +120,16 @@ class GeneratedResourcePackTest {
                 "slowpoke", "Normal", emptySet(), Gender.GENDERLESS, shiny = false,
             )
             assertTrue(slowpokeRig != null, "Slowpoke must have an original bone rig")
-            val rigBones = slowpokeRig!!.bones.filter { it.itemKey != null }
+            val slowpokeBoneNames = slowpokeRig!!.bones.map { it.name }.toSet()
+            assertTrue(
+                slowpokeRig.bones.any { it.parent != null && it.parent in slowpokeBoneNames },
+                "rig must preserve the original bone parent hierarchy",
+            )
+            assertTrue(
+                slowpokeRig.bones.all { it.pivot.size == 3 && it.rotation.size == 3 },
+                "rig bones must keep 3-axis bind pivots and rotations",
+            )
+            val rigBones = slowpokeRig.bones.filter { it.itemKey != null }
             assertTrue(rigBones.size >= 3, "Slowpoke rig must expose original cube bones: $rigBones")
             for (bone in rigBones) {
                 val key = bone.itemKey!!
@@ -198,6 +207,10 @@ class GeneratedResourcePackTest {
             assertTrue(extraRig != null, "Sealeo must have cubes with non-Java Bedrock rotations")
             val extras = extraRig!!.bones.flatMap { it.extraCubes }
             assertTrue(extras.isNotEmpty(), "non-representable cube rotations must produce extra cube models")
+            assertTrue(
+                extras.all { it.pivot.size == 3 && it.rotation.size == 3 && it.from.size == 3 && it.to.size == 3 },
+                "extra cubes must keep pivot, rotation and local bounds",
+            )
             val extra = extras.first()
             val extraItemPath = "assets/cobblemonpaper/items/${extra.itemKey}.json"
             val extraModelPath = "assets/cobblemonpaper/models/poke/${extra.itemKey.removePrefix("poke_")}.json"

@@ -1115,7 +1115,7 @@ object PokemonModels {
 
     /** Rotates a vector around an axis by a multiple of 90 degrees (X then Y then Z). */
     private fun rotateQuarterTurn(vector: DoubleArray, axis: Int, degrees: Double): DoubleArray {
-        val quarter = ((Math.round(degrees / 90.0) % 4) + 4) % 4
+        val quarter = (((Math.round(degrees / 90.0) % 4L) + 4L) % 4L).toInt()
         if (quarter == 0) return vector
         val x = vector[0]
         val y = vector[1]

@@ -92,6 +92,56 @@ class VisualAnimationTest {
     }
 
     @Test
+    fun `sampleEach composes simultaneous rotation position and scale channels`() {
+        val first = JsonParser.parseString(
+            """
+            {
+              "animations": {
+                "animation.test.base": {
+                  "animation_length": 1.0,
+                  "bones": {
+                    "head": {
+                      "rotation": [10, 0, 0],
+                      "position": [1, 0, 0],
+                      "scale": [2, 1, 1]
+                    }
+                  }
+                }
+              }
+            }
+            """.trimIndent(),
+        ).asJsonObject
+        val second = JsonParser.parseString(
+            """
+            {
+              "animations": {
+                "animation.test.layered": {
+                  "animation_length": 1.0,
+                  "bones": {
+                    "head": {
+                      "rotation": [0, 20, 0],
+                      "position": [0, 2, 0],
+                      "scale": [1, 3, 1]
+                    }
+                  }
+                }
+              }
+            }
+            """.trimIndent(),
+        ).asJsonObject
+        val base = BedrockAnimation.parse(first).getValue("animation.test.base")
+        val layered = BedrockAnimation.parse(second).getValue("animation.test.layered")
+        val combined = BedrockAnimation.sampleEach(listOf(base to 0.5, layered to 0.25))
+            .getValue("head")
+        assertEquals(10.0, combined.rotation[0], 1e-9)
+        assertEquals(20.0, combined.rotation[1], 1e-9)
+        assertEquals(1.0, combined.position[0], 1e-9)
+        assertEquals(2.0, combined.position[1], 1e-9)
+        assertEquals(2.0, combined.scale[0], 1e-9)
+        assertEquals(3.0, combined.scale[1], 1e-9)
+    }
+
+    @Test
     fun `keyframe channels interpolate pre and post values`() {
         val json = JsonParser.parseString(
             """
