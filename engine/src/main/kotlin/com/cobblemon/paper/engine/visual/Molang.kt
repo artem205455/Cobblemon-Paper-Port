@@ -1037,11 +1037,11 @@ object Molang {
                 }
                 "break" -> {
                     advance()
-                    return BreakExpr()
+                    return Molang.BreakExpr
                 }
                 "continue" -> {
                     advance()
-                    return ContinueExpr()
+                    return Molang.ContinueExpr
                 }
             }
             return null

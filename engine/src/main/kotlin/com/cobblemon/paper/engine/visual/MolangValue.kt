@@ -70,7 +70,10 @@ class MoArray(initial: Map<Int, MoValue> = emptyMap()) : MoValue {
 
     fun get(index: Int): MoValue = items[index] ?: MoNumber(0.0)
 
-    fun getByKey(key: String): MoValue = get(key.trim().toIntOrNull() ?: return MoNumber(0.0))
+    fun getByKey(key: String): MoValue {
+        val index = key.trim().toIntOrNull() ?: return MoNumber(0.0)
+        return get(index)
+    }
 
     fun set(index: Int, value: MoValue) {
         items[index] = value
