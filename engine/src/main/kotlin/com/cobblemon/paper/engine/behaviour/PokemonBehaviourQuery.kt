@@ -65,7 +65,8 @@ class PokemonBehaviourBundle(
     val query: MoObject,
     val brain: BehaviourBrain,
 ) {
-    fun pickupItems(): List<ObtainableItem> = obtainableItemsFromConfig(entity)
+    fun pickupItems(): List<ObtainableItem> =
+        PokemonBehaviourFactory.obtainableItemsFromConfig(entity)
 }
 
 object PokemonBehaviourFactory {
