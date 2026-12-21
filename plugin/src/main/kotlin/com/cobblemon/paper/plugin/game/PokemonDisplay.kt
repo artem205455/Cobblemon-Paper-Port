@@ -16,8 +16,8 @@ import org.bukkit.util.Transformation
 import org.joml.AxisAngle4f
 import org.joml.Vector3f
 import java.util.UUID
-import kotlin.math.atan2
-import kotlin.math.sin
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
 /**
  * Visual models rendered by vanilla clients from the converted original
@@ -48,6 +48,13 @@ object PokemonDisplay {
     private fun scaleKey(plugin: CobblemonPaperPlugin): NamespacedKey =
         NamespacedKey(plugin, DISPLAY_SCALE_KEY)
 
+    /**
+     * Static fallback displays (species without an original poser/animation rig)
+     * owned by a moving marker stand. They are synchronized to their stand each
+     * tick so wild, pasture and follower markers do not leave their model behind.
+     */
+    private val staticDisplays = ConcurrentHashMap<UUID, UUID>()
+
     private fun modelFor(pokemon: Pokemon): PokemonModels.Model? = PokemonModels.modelFor(
         speciesId = pokemon.species.id.path,
         formName = pokemon.form.name,
@@ -59,11 +66,15 @@ object PokemonDisplay {
     /** Creates or updates the visual model attached to a Pokémon marker stand. */
     fun attach(plugin: CobblemonPaperPlugin, stand: ArmorStand, pokemon: Pokemon) {
         if (!stand.isValid) return
-        if (PokemonRigRuntime.attach(plugin, stand, pokemon)) return
+        if (PokemonRigRuntime.attach(plugin, stand, pokemon)) {
+            staticDisplays.remove(stand.uniqueId)
+            return
+        }
         PokemonRigRuntime.removeStand(plugin, stand)
         val model = modelFor(pokemon)
         val existing = existingDisplay(plugin, stand, standDisplayKey(plugin))
         if (model == null) {
+            staticDisplays.remove(stand.uniqueId)
             existing?.takeIf { it.isValid }?.remove()
             stand.persistentDataContainer.remove(standDisplayKey(plugin))
             return
@@ -91,6 +102,7 @@ object PokemonDisplay {
             .coerceIn(0.02F, 4.0F)
         visual.transformation = transformation(scale)
         visual.persistentDataContainer.set(scaleKey(plugin), PersistentDataType.DOUBLE, scale.toDouble())
+        staticDisplays[stand.uniqueId] = visual.uniqueId
     }
 
     /** Spawns a standalone visual model (e.g. for a riding mount) and returns its UUID. */
@@ -131,6 +143,46 @@ object PokemonDisplay {
      */
     fun animate(plugin: CobblemonPaperPlugin) {
         PokemonRigRuntime.animate(plugin)
+        syncStaticDisplays()
+    }
+
+    /**
+     * Keeps static fallback displays attached to their moving marker stand each
+     * server tick (wild, pasture and follower markers without an original rig).
+     */
+    private fun syncStaticDisplays() {
+        if (staticDisplays.isEmpty()) return
+        for ((standId, displayId) in staticDisplays.entries.toList()) {
+            val stand = try {
+                Bukkit.getEntity(standId) as? ArmorStand
+            } catch (_: RuntimeException) {
+                null
+            }
+            val display = try {
+                Bukkit.getEntity(displayId) as? ItemDisplay
+            } catch (_: RuntimeException) {
+                null
+            }
+            if (stand == null || !stand.isValid) {
+                staticDisplays.remove(standId, displayId)
+                if (display != null && display.isValid) display.remove()
+                continue
+            }
+            if (display == null || !display.isValid) {
+                staticDisplays.remove(standId, displayId)
+                continue
+            }
+            val location = stand.location
+            val yaw = location.yaw + 180F
+            if (display.world !== location.world ||
+                display.location.distanceSquared(location) > 1e-6
+            ) {
+                display.teleport(location)
+            }
+            if (abs(display.location.yaw - yaw) > 0.01F) {
+                display.setRotation(yaw, 0F)
+            }
+        }
     }
 
     /** Keeps a riding mount's visual model at the mount position, respawning it if needed. */
@@ -282,6 +334,7 @@ object PokemonDisplay {
 
     /** Removes the visual model owned by a marker stand before it is removed. */
     fun remove(plugin: CobblemonPaperPlugin, stand: ArmorStand) {
+        staticDisplays.remove(stand.uniqueId)
         PokemonRigRuntime.removeStand(plugin, stand)
         PokemonRigRuntime.removeById(stand.persistentDataContainer
             .get(standDisplayKey(plugin), PersistentDataType.STRING)

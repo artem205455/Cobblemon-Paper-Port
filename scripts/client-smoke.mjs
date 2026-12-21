@@ -669,7 +669,8 @@ function itemDisplaysNear(position = bot.entity.position, radius = 16) {
 async function waitForItemDisplay(position, radius = 2, timeoutMs = 5000) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    const display = itemDisplaysNear(position, radius)[0]
+    const center = typeof position === 'function' ? position() : position
+    const display = itemDisplaysNear(center, radius)[0]
     if (display) return display
     await sleep(200)
   }
@@ -1562,7 +1563,7 @@ async function main() {
     clearChat()
     bot.chat('/execute if entity @e[tag=cobblemonpaper_wild,distance=..32] run say WILD_BEHAVIOUR_TRACKED')
     await waitForChat('WILD_BEHAVIOUR_TRACKED', 4000)
-    const wildDisplay = await waitForItemDisplay(wild.position, 2)
+    const wildDisplay = await waitForItemDisplay(() => wild.position, 2)
     if (!wildDisplay) throw new Error('Wild Pokémon marker has no visible ItemDisplay model')
     await tpNear(wild, 2.0)
     clearChat()
