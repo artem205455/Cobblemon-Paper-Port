@@ -226,7 +226,16 @@ class FollowerNavigationTest {
                 .speedFor(MoveMedium.WATER, 1F),
             0.002,
         )
-        assertFalse(MoveBehaviour(walk = WalkBehaviour(canWalk = false)).canMove)
+        // Default SwimBehaviour has canSwimInWater = true, so the original
+        // can_move expression is still true for a non-walking species.
+        assertTrue(MoveBehaviour(walk = WalkBehaviour(canWalk = false)).canMove)
+        assertFalse(
+            MoveBehaviour(
+                walk = WalkBehaviour(canWalk = false),
+                swim = SwimBehaviour(canSwimInWater = false, canSwimInLava = false),
+                fly = FlyBehaviour(canFly = false),
+            ).canMove,
+        )
         assertTrue(
             MoveBehaviour(
                 walk = WalkBehaviour(canWalk = false),

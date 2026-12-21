@@ -24,7 +24,7 @@ Cobblemon в resource pack (геометрия покемонов, форм, shi
 конвертируется в Java-модели и отображается ItemDisplay) и встроенным
 HTTP-хостингом этого пака с переиспользованием по fingerprint.
 
-Всё это подтверждено зелёным CI (сборка, **161 тест**, Shadow JAR,
+Всё это подтверждено зелёным CI (сборка, **169 тестов**, Shadow JAR,
 проверка целостности ресурсов и SHA-256, smoke-запуск на реальном Paper
 1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, встроенный
 pack host и подключённым клиентским ботом, который прошёл загрузку пака,
@@ -102,7 +102,7 @@ PC GUI, а не полным фоном; часть условий спавна/
   (`Resource pack integrity verified: files=248807 item_definitions=118179
   models=117637`; проверены `testzip`, уникальность имён, обязательные записи
   и ссылки моделей/родителей/текстур).
-- Обязательные проверки CI: **161 тест** (engine 102, storage-mysql 16,
+- Обязательные проверки CI: **169 тестов** (engine 110, storage-mysql 16,
   plugin 21, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/
   NPC/NPC preset/mechanics/ride settings/seasonings/cooking recipe

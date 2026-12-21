@@ -427,7 +427,7 @@ class FollowerPathfinder(
             ) || FollowerPlacement.isColumnClear(
                 terrain, profile, current.x, ny, current.z + dz,
             )
-            if (!sideA && !sideB) return
+            if (!sideA || !sideB) return
         }
         val medium = FollowerPlacement.supportMedium(profile, terrain, nx, ny, nz) ?: return
         var cost = baseCost

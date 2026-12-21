@@ -2,7 +2,7 @@
 
 ## Статус
 
-**РЕАЛЬНАЯ СБОРКА, 161 ТЕСТ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
+**РЕАЛЬНАЯ СБОРКА, 169 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
 MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ (ВКЛЮЧАЯ ПРИГЛАШЕНИЕ, ДВА КЛИКА, ЭКРАН ОЖИДАНИЯ И ОТСЧЁТ /duel)
 И ПЕРЕЗАПУСК СЕРВЕРА ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
 
@@ -233,12 +233,12 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
-| `engine` | 102 | Все прошли |
+| `engine` | 110 | Все прошли |
 | `storage-mysql` | 16 | Все прошли, MySQL 8.4 Testcontainers |
 | `plugin` | 21 | Все прошли |
 | `duel-protocol` | 14 | Все прошли |
 | `velocity` | 8 | Все прошли |
-| **Итого** | **161** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **169** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
@@ -257,7 +257,14 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   doubles-запрос с двумя активными и посадкой активных до switch-строк +
   forfeit, побег с лечением wild-покемона, загрузка данных/типов),
   `BreedingTest` (5), `GameItemsTest` (7), `NpcTest` (2), `RidingTest`
-  (2), `CookingTest` (3), `LegacyPokemonImportTest` (4),
+  (2), `FollowerNavigationTest` (7: обход стены и остановка рядом с
+  владельцем, подъём на 1 блок и отказ от стены 2 блока, обход воды
+  `avoidsWater` против пересечения воды пловцом и отказа от воды
+  не-пловцом, полёт к владельцу в воздухе, гистерезис 5/3 блока и
+  телепорт дальше 32 блоков с cooldown, оригинальная формула скорости
+  и условные Molang-выражения `walkSpeed`), `FollowerDataTest` (1:
+  реальные `behaviour.moving` Pikachu/Yanma/Noctowl/Haxorus и профиль
+  скорости), `CookingTest` (3), `LegacyPokemonImportTest` (4),
   `LegacyStoreImporterTest` (5: старый party JSON, старый PC store,
   SNBT + NDJSON Mongo, Mongo-документ с party+pc массивами, бинарный
   gzip-NBT Pokémon-файл).
