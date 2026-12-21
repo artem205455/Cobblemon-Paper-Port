@@ -2,22 +2,25 @@
 
 ## Статус
 
-**РЕАЛЬНАЯ СБОРКА, 192 ТЕСТА, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
+**РЕАЛЬНАЯ СБОРКА, 214 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
 MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ (ВКЛЮЧАЯ ПРИГЛАШЕНИЕ, ДВА КЛИКА, ЭКРАН ОЖИДАНИЯ И ОТСЧЁТ /duel, WILD-ПОВЕДЕНИЕ)
 И ПЕРЕЗАПУСК СЕРВЕРА ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50824294309
-- Коммит проверки: `7e31b02`
-- Job: `Build, test and verify JAR` (`156854640318`)
-- Результат: **success** за 6m 53s (сборка/192 теста, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50846594848
+- Коммит проверки: `9edf57f`
+- Job: `Build, test and verify JAR` (`156932397001`)
+- Результат: **success** за 7m 17s (сборка/214 тестов, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
-  Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0, shearing/
+  Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0, Stage 5
+  owned/pasture/follower AI, slathered saccharine logs, environment-тики
+  saccharine leaves и wool visibility, shearing/
   eats-grass/fox berry harvest/bee pollination/Alpha level matching,
   follower send/follow/recall с маркером и ItemDisplay, wild-маркер
-  `cobblemonpaper_wild`, сгенерированный pack с моделью блока
-  `saccharine_leaves` и проверкой перезапуска)
+  `cobblemonpaper_wild`, сгенерированный pack с моделями блоков
+  `saccharine_leaves`/`saccharine_log`/`saccharine_log_slathered` и
+  проверкой перезапуска)
 
 Локально на телефоне нет shell/JDK/Docker, поэтому проверка выполнялась
 в CI на Ubuntu runner с JDK 21, Node.js 22 и Docker. Артефакты CI
@@ -228,9 +231,9 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
 
 Результат smoke test: **PASSED** (job `156854640318`, run `50824294309` — 6m 53s).
 Артефакты при этом не загружались и не публиковались. Размер и SHA-256
-сгенерированного пака: `169234642` байт,
-`4e152660822a0f2b3d3ef2397ebe5ec97c60cddc5d9c2bd0fbf43c6d811d9f80`;
-`Resource pack integrity verified: files=248808 item_definitions=118180
+сгенерированного пака: `169237450` байт,
+`18d24e70ba9c025048cabb14df25061a4f4af24403fdcd71e3cce5d3f3fdc563`;
+`Resource pack integrity verified: files=248817 item_definitions=118189
 models=117637`.
 
 ## Результаты тестов
@@ -240,12 +243,12 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
-| `engine` | 133 | Все прошли |
+| `engine` | 155 | Все прошли |
 | `storage-mysql` | 16 | Все прошли, MySQL 8.4 Testcontainers |
 | `plugin` | 21 | Все прошли |
 | `duel-protocol` | 14 | Все прошли |
 | `velocity` | 8 | Все прошли |
-| **Итого** | **192** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **214** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
@@ -289,7 +292,15 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   Sandile и 600-тиковая `angry_at` память после Poké Ball),
   `AlphaLevelMatchingTest` (3: диапазоны силы партии, минимальный
   уровень эволюции Butterfree из Metapod и сохранение доли здоровья),
-  `CookingTest` (3), `LegacyPokemonImportTest` (4),
+  `OwnedBehaviourTest` (12: 32-блочный tether box, фильтр owner-attacker
+  без игроков, условия will_defend_owner/willSleepOnBed/pasture conflict,
+  peaceful switch, hostile-фильтр Creeper/Slime/Piglin, pickup/eat/return/
+  drop, лисы и `itemInteract`, safe move/rolls slathered-лога, wool-
+  видимость), `BehaviourDataTest` (7: загрузка оригинальных behaviours/
+  MoLang, парсинг конфигураций/условных задач, resolved owned/wild/fox/bee
+  графы, auto-детект, Molang ternary/сравнения/`q.length`),
+  `SaccharineLeafRulesTest` (3: drip/destroy вероятности, waterlogging
+  reset, перенос мёда вниз), `CookingTest` (3), `LegacyPokemonImportTest` (4),
   `LegacyStoreImporterTest` (5: старый party JSON, старый PC store,
   SNBT + NDJSON Mongo, Mongo-документ с party+pc массивами, бинарный
   gzip-NBT Pokémon-файл).

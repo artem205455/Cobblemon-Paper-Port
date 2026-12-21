@@ -153,6 +153,34 @@ features.
   anger memory. The saccharine leaves block item uses its original model and
   persists age in TileState PDC, with glass-bottle honey collection,
   honey-bottle application and bone-meal growth.
+- **Stage 5 owned/pasture/follower AI and environment** — the original
+  `behaviours/**` and `molang/**` data are copied into the JAR and indexed.
+  `BehaviourData`/`BehaviourRegistry` parse every original behavior JSON
+  (`apply_behaviours`, `add_tasks_to_activity`, `add_memories_and_sensors`,
+  scripts, variables and inline conditional tasks) and resolve the
+  auto/owned task graph with Molang conditions; `MolangScripts` loads the
+  original MoLang scripts. Pastured Pokémon run the original owned/pasture AI
+  on their marker entities with the shared pathfinder: the original 32-block
+  tether box, rescue behind the pasture block when outside it, conflict
+  targeting and melee attacks on hostile mobs (excluding creepers, slimes and
+  piglins), item pickup/eating (including foxes' original fox-food,
+  regular-food and generic-item list), `mobGriefing`, eat cooldowns,
+  pose/animation updates and persistence through block/marker payloads.
+  Party followers defend their owner from the mob that hurt them (original
+  nearest-visible-attacker filter and melee cooldown), walk to the owner's
+  bed and sleep when the owner sleeps within 12 blocks and the species has
+  `willSleepOnBed`. Slathered saccharine logs (`saccharine_log` and
+  `saccharine_log_slathered` block items with original models, axis, facing
+  and honey type) apply the original 32-block detector: `honey_drenched`
+  aspect, 5% hidden-ability roll, 1-in-4000 shiny and 1-in-100 alpha rolls,
+  safe-move teleport with original block/honey particles and player burp
+  sound, and restore a normal log with the same axis; water or lava touching
+  the facing side reverts it. Saccharine leaves simulate the original
+  random-tick honey movement down to lower leaf blocks, waterlogging that
+  resets honey with destroy particles, and age-dependent ambient
+  `DRIPPING_HONEY` particles. Mareep/Wooloo/Dubwool rigs hide and restore the
+  original wool bones while `sheared`, Wooloo/Dubwool play `eat`, and
+  Dubwool `sleep`/`faint` fall back to the original named clips.
 - **Cooking** — original seasonings (84 files + the 70 berries sideloaded as
   seasonings), shape/shapeless campfire pot recipes (116) and
   `aprijuices.json` (`statPointFlavourThresholds`,
@@ -673,7 +701,7 @@ the pinned Cobblemon data (including `ride_settings`, `seasonings` and
 scripts`), builds all modules with the Gradle Wrapper, runs engine tests
 (including real Showdown battles in GraalJS), MySQL Testcontainers tests,
 plugin tests, duel protocol tests and Velocity router tests, verifies that
-the mandatory suites actually executed (**192 tests**: engine 133,
+the mandatory suites actually executed (**214 tests**: engine 155,
 storage-mysql 16, plugin 21, duel-protocol 14, velocity 8), and verifies the
 resulting Shadow JAR (relocations, original data resources and indexes,
 converted Pokémon/NPC geometry index, Showdown archive, no
@@ -699,26 +727,26 @@ checks `RESTART_SMOKE_RESULT PASSED` (reused pack fingerprint, restored
 party, PC, nickname, Pokédex progress, healing and no load errors). CI does
 not upload artifacts or create releases.
 
-Latest green run (192 tests, Stage 4 wild behaviour including shearing/
-eats-grass/fox berry harvest/bee pollination/Alpha level matching, Shadow
-JAR and Velocity plugin JAR, resource integrity/SHA-256 checks, Paper
-1.21.11 runtime smoke test on JDK 25 with GraalJS 25.0.0, real client bot
-including starter ball, spawn egg menu, Poké Ball models, caught Pokémon
-follower send/follow/10-block owner teleport/recall with persistent carrier
-and visible ItemDisplay, original skeletal rig animation with rig-scale
-correction, locator origins, pose conditions and quirk playback/far-rig
-throttling, `cobblemonpaper_wild` wild behaviour marker, `/duel`
-invitation, two-click selection, waiting screen and shared countdown, and
-restart persistence; the generated pack includes the saccharine leaves
-block item model):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50824294309
-(job `156854640318`, commit `7e31b02`, success 6m 53s; Paper JAR SHA-256
-`f5e4c70fe10e0c3fa1ad1befcceac804659f7cb10af6953012ac14b3e831a499`;
+Latest green run (214 tests, Stage 5 owned/pasture/follower AI, slathered
+saccharine logs, saccharine leaves environment ticks and wool visibility,
+plus Stage 4 wild behaviour, Shadow JAR and Velocity plugin JAR, resource
+integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test on JDK 25 with
+GraalJS 25.0.0, real client bot including starter ball, spawn egg menu,
+Poké Ball models, caught Pokémon follower send/follow/10-block owner
+teleport/recall with persistent carrier and visible ItemDisplay, original
+skeletal rig animation with rig-scale correction, locator origins, pose
+conditions and quirk playback/far-rig throttling, `cobblemonpaper_wild`
+wild behaviour marker, `/duel` invitation, two-click selection, waiting
+screen and shared countdown, and restart persistence; the generated pack
+includes the saccharine leaves and log/slathered log block item models):
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50846594848
+(job `156932397001`, commit `9edf57f`, success 7m 17s; Paper JAR SHA-256
+`2e0129792873755e8643382de87762cb5e461225d4d2371fb378efff80ea61da`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
-generated pack `169234642` bytes, SHA-256
-`4e152660822a0f2b3d3ef2397ebe5ec97c60cddc5d9c2bd0fbf43c6d811d9f80`,
-`files=248808 item_definitions=118180 models=117637`).
+generated pack `169237450` bytes, SHA-256
+`18d24e70ba9c025048cabb14df25061a4f4af24403fdcd71e3cce5d3f3fdc563`,
+`files=248817 item_definitions=118189 models=117637`).
 
 ## Known remaining work
 
@@ -799,13 +827,25 @@ generated pack `169234642` bytes, SHA-256
   pollination, Alpha party level matching and thrown-ball anger memory.
   Hive occupants expire after the original 2400/600-tick timers and update
   honey level, but stored wild Pokémon are not re-created as release
-  entities; saccharine leaves use a TileState carrier and do not simulate
-  waterlogging, random-tick honey movement or ambient drip particles, and
-  fox item pickup/owner/pasture AI and full original brain-editor/MoLang
-  event scripts are not executed, and original Java model pose customizations
-  (such as hiding Mareep/Wooloo/Dubwool wool bones when `sheared`) are not
-  applied to the converted JSON rig. Wild AI still needs a graphical client
-  check for animation appearance and smoothness.
+  entities. Stage 5 owned/pasture/follower AI uses the server-side A* grid
+  controller over Paper marker entities, not the original Minecraft Mob
+  brain/task engine or `OmniPathNavigation` physics. The full original
+  `behaviours/**` data and `molang/**` scripts are loaded, parsed and
+  resolved, but only the implemented wild/owned/pasture/follower tasks
+  execute; arbitrary custom tasks/events from future behavior JSONs remain
+  parsed data, and MoLang script execution covers the assignment subset, not
+  the full original object/function event VM. Pasture item fullness is used
+  for cooldown/healing effects but is not persisted as the original fullness
+  meter; pasture wander targets stay within 9 blocks of the current position
+  (inside the original 32-block tether), and pastured non-party Pokémon do
+  not run the rare `move_to_owner` task. Slathered log fluid reversion
+  checks direct water/lava neighbours every second rather than fluid amount
+  >3 flow levels, its vanilla particles approximate the original custom
+  packet, and dispenser slathering/unsathering is not implemented. Original
+  Java model pose customizations beyond the implemented Mareep/Wooloo/Dubwool
+  wool visibility and named clips are not applied to the converted JSON rig.
+  Wild/owned/follower graphical animation appearance and smoothness still
+  need a graphical client check.
 - Riding mounts are real controlled entities (`Horse`, `OakBoat`,
   `HappyGhast`) that are invisible themselves and show a separate Pokémon
   `ItemDisplay` model; world NPC trainers show a converted original NPC

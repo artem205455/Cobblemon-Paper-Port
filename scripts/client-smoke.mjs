@@ -1095,7 +1095,15 @@ async function main() {
     if (mount.name && mount.name !== 'horse') {
       throw new Error(`LAN mount is not a real horse entity: ${mount.name}`)
     }
-    const mountText = entityText(mount)
+    let mountText = ''
+    try {
+      mountText = await waitUntil(() => {
+        const text = entityText(mount)
+        return text.includes('Garchomp Lv.50') && text.includes('(LAND)') ? text : null
+      }, 5000, 'the horse mount Pokémon custom name')
+    } catch (_) {
+      mountText = entityText(mount)
+    }
     if (!mountText.includes('Garchomp Lv.50') || !mountText.includes('(LAND)')) {
       throw new Error(`Horse mount is missing the Pokémon custom name: ${mountText.slice(0, 300)}`)
     }

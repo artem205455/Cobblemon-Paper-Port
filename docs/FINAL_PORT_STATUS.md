@@ -5,7 +5,9 @@
 **СТАТУС: ВСЕ 6 ДОПОЛНИТЕЛЬНЫХ СИСТЕМ (модели/текстуры/звуки и
 отображение покемонов/блоков, реальные маунты, PC GUI
 поиск/drag/detail, doubles GUI, миграция старых миров/БД, встроенный
-хостинг resource pack) РЕАЛИЗОВАНЫ И ПОДТВЕРЖДЕНЫ ЗЕЛЁНЫМ CI С РЕАЛЬНЫМ
+хостинг resource pack) И STAGE 5 (owned/pasture/follower AI, slathered
+saccharine logs, environment-тики saccharine leaves, wool visibility)
+РЕАЛИЗОВАНЫ И ПОДТВЕРЖДЕНЫ ЗЕЛЁНЫМ CI С РЕАЛЬНЫМ
 КЛИЕНТСКИМ БОТОМ, ВКЛЮЧАЯ ПЕРЕЗАПУСК СЕРВЕРА.**
 
 Текущее дерево содержит серверный движок с оригинальными видами (1025),
@@ -15,23 +17,28 @@ Pokédex-данными, спавн-пулами, тегами, настоящи
 кулинарией (84 сезонности + 70 ягод + 116 рецептов campfire pot),
 импортом старых NBT/JSON/Mongo и бинарного NBT (`.dat`/`.nbt`, gzip/raw)
 с командами миграции, мировыми блоками
-(PC, Healing Machine, Pasture, TM Machine, Campfire Pot, Saccharine Leaves) с оригинальными
+(PC, Healing Machine, Pasture, TM Machine, Campfire Pot, Saccharine Leaves,
+Saccharine Log/Slathered Log) с оригинальными
 блочными моделями через ItemDisplay, мировыми NPC-сущностями с видимыми
 моделями, реальными управляемыми маунтами (лошадь/лодка/гаст),
 реальными follower-покемонами (выпуск из шара/возврат в
-шар, следование за владельцем, обход препятствий, шаг/прыжок/спуск,
+шар, следование за владельцем, защита владельца, сон у кровати,
+обход препятствий, шаг/прыжок/спуск,
 плавание/полёт по данным вида, телепорт только на большом расстоянии,
 сохранение в PDC носителя и восстановление после перезапуска), wild-покемонами
 (автономный wander/сон/herd/побег/агрессия, shearing, eats-grass, fox
 berry harvest, bee pollination/hive/saccharine leaves и Alpha level
-matching по оригинальным combat/herd/resting, features и species ai данным), PC GUI с
+matching по оригинальным combat/herd/resting, features и species ai данным),
+pasture/owned AI (tether, rescue, conflict attacks, item pickup/eating,
+fox pickup items, mobGriefing, PDC persistence), slathered saccharine log
+influence и environment-тиками листьев, PC GUI с
 поиском/drag-and-drop/детальным экраном и
 превью обоев, doubles GUI, оригинальными моделями/текстурами/звуками
 Cobblemon в resource pack (геометрия покемонов, форм, shiny, Gmax и NPC
 конвертируется в Java-модели и отображается ItemDisplay) и встроенным
 HTTP-хостингом этого пака с переиспользованием по fingerprint.
 
-Всё это подтверждено зелёным CI (сборка, **192 теста**, Shadow JAR,
+Всё это подтверждено зелёным CI (сборка, **214 тестов**, Shadow JAR,
 проверка целостности ресурсов и SHA-256, smoke-запуск на реальном Paper
 1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, встроенный
 pack host и подключённым клиентским ботом, который прошёл загрузку пака,
@@ -154,16 +161,90 @@ GUI, поиск/drag/detail, doubles, приглашение/принятие/д
   моделью, PDC `AGE` и взаимодействиями: стеклянная бутылка при `AGE=2`
   даёт honey bottle и сбрасывает возраст, honey bottle повышает возраст
   до 2, bone meal растит на 1; поддерживаются сбор/установка блока.
-- Ограничения: wild-движение — серверный A* по сетке, а не полная
+- Ограничения Stage 4: wild-движение — серверный A* по сетке, а не полная
   `OmniPathNavigation`/Mob-физика; hive хранит occupancy с истечением
   таймеров и повышает honey level, но не пересоздаёт сохранённых wild
-  покемонов как release-сущности; `saccharine_leaves` не симулирует
-  waterlogging, random-tick перемещение мёда и ambient drip-частицы;
-  fox item pickup, `pokemon_owned`/pasture AI и полный оригинальный
-  brain-editor/MoLang event scripting не исполняются; Java pose-кастомизации
-  моделей (скрытие wool-костей Mareep/Wooloo/Dubwool при `sheared`) не
-  применяются к сконвертированному JSON rig; графический рендер анимаций
+  покемонов как release-сущности; графический рендер анимаций
   wild-покемонов не проверялся (только протокольный бот/тесты).
+
+### Stage 5 — owned/pasture AI, среда, slathered logs и визуальные детали
+
+- Оригинальные `behaviours/**` и `molang/**` теперь копируются в JAR и
+  индексируются (`behaviour-files.txt`, `molang-files.txt` вместе с
+  `species_features`/`species_feature_assignments`/
+  `global_species_features`). `BehaviourData`/`BehaviourRegistry`
+  разбирают каждое оригинальное поведение: `apply_behaviours`,
+  `add_tasks_to_activity`, `add_memories_and_sensors`, `script`,
+  `add_variables`, inline-задачи с условиями/полями и вычисляют
+  auto/owned граф задач через Molang-условия; `MolangScripts` загружает
+  оригинальные MoLang-скрипты. `GameService` загружает реестр поведений
+  при старте.
+- Реализован owned/pasture AI в `PastureService` поверх общего
+  `FollowerController`/A*: оригинальный tether-box 32 блока, спасение
+  (телепорт за блоком пастбища при выходе из box), поиск и melee-атака
+  hostile-мобов (кроме Creeper/Slime/Piglin/PiglinBrute) с 20-тиковым
+  cooldown и `willDefendOwner`/`pasture_conflict_enabled`, подбор
+  предметов и поедание held-item (включая оригинальный fox
+  `pickup_items`: fox-food priority 5, обычная еда priority 4, generic
+  item priority 1; `onUseEffect` heal, returnItem, drop предметов с
+  `FOX_SPIT` звуком и pickup delay 40), `mobGriefing`, cooldown еды
+  120 тиков, позы/анимации, сохранение через block/marker PDC и
+  восстановление после перезапуска. Pasture marker теперь имеет тег
+  `cobblemonpaper_pasture`.
+- Party follower-поведения добавлены в `FollowerService`: защита
+  владельца от моба, который его ранил (`DefendOwnerSensor`-фильтр
+  non-player living attacker, `willDefendOwner`, 20-тиковый melee
+  cooldown), поход к кровати владельца и сон (`willSleepOnBed`, владелец
+  спит в 12 блоках, поза `SLEEP` у кровати), с сохранением обычного
+  следования/телепорта/возврата.
+- `saccharine_log` и `saccharine_log_slathered` добавлены как block items
+  с оригинальными моделями (vertical/horizontal, 6 honey-типов), PDC
+  axis/facing/honey и `SaccharineLogService`: детектор в 32 блоках даёт
+  `honey_drenched` aspect, 5% hidden-ability roll, 1-в-4000 shiny и
+  1-в-100 alpha, безопасный телепорт с оригинальными block/honey/poof
+  частицами и `PLAYER_BURP` звуком, превращает slathered-лог обратно в
+  обычный с тем же axis; соседняя вода/лава с facing-стороны возвращает
+  обычный лог. Правый клик honey bottle по вертикальному логу делает
+  slathered-лог (facing = кликнутая грань, honey type 0–5), water bottle
+  по facing-грани снимает slathering; используется оригинальная модель
+  предмета/блока.
+- `SaccharineLeavesService` добавил настоящие environment-тики: случайный
+  тик переносит один уровень мёда вниз по цепочке saccharine leaves (до 10
+  блоков), вода водалоггирует листья и сбрасывает мёд с destroy-
+  частицами (10/30), старые медовые листья испускают `DRIPPING_HONEY` с
+  оригинальными вероятностями 0.025/0.05; состояние waterlogged/age
+  хранится в PDC. Частицы/блок-состояния/сохранение — реальные Paper
+  вызовы, не заглушки.
+- Визуальный rig: `PokemonRigRuntime` скрывает/возвращает оригинальные
+  wool-кости Mareep (`wool`), Wooloo (`wool_shearable`) и Dubwool
+  (`wool_shearable`/`neck_wool_shearable`) при `sheared`, проигрывает
+  named `eat` для Wooloo/Dubwool и fallback `sleep`/`faint` named-клипы
+  Dubwool, если poser не дал клип; остальные оригинальные poser-условия
+  и клипы сохранены.
+- Тесты Stage 5: `OwnedBehaviourTest` (12 — tether box, owner attacker
+  filter, bed/peaceful fight switch, hostile filter, pickup/eat/return,
+  fox pickup items, species `itemInteract`, slathered safe move/rolls,
+  wool visibility), `BehaviourDataTest` (7 — загрузка оригинальных
+  behaviours/MoLang, парсинг конфигураций/задач, resolved owned/wild/fox/
+  bee графы, Molang), `SaccharineLeafRulesTest` (3 — drip/destroy,
+  waterlogging, honey transfer), плюс проверки оригинальных моделей
+  `saccharine_log`/`saccharine_log_slathered` в
+  `GeneratedResourcePackTest`.
+
+Ограничения Stage 5: owned/pasture/follower AI использует серверный A* по
+маркерам, а не полный оригинальный Mob brain/`OmniPathNavigation`;
+оригинальные `behaviours/**` и `molang/**` загружаются, разбираются и
+резолвятся, но исполняются только реализованные wild/owned/pasture/
+follower задачи, а MoLang-скрипты — в подмножестве присваиваний, не в
+полном object/function event VM. Fullness не хранится как отдельный
+meter (используется для cooldown/heal), wander-цель пастбища ограничена
+9 блоками от текущей позиции внутри tether 32, редкий `move_to_owner`
+для pastured non-party не исполняется; slathered reversion проверяет
+прямую воду/лаву раз в секунду, а не fluid amount >3, частицы —
+ванильные (не оригинальный пакет), dispenser-поведение не реализовано;
+графический рендер новых анимаций/скрытия шерсти всё ещё требует
+проверки в Minecraft-клиенте (бот проверяет сущности/пак/механику, не
+пиксели).
 
 Это всё ещё **не полный автономный порт Cobblemon**: для покемонов с
 оригинальными poser/клипами реализован серверный скелетный rig (по одному
@@ -212,35 +293,36 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50824294309
-  (job `156854640318`, коммит `7e31b02`, 192 теста, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50846594848
+  (job `156932397001`, коммит `9edf57f`, 214 тестов, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
   test на JDK 25 с GraalJS 25.0.0, реальный клиентский бот включая
   стартовый покебол, меню яиц призыва, модели покеболов, follower
   `send/follow/recall` с носителем и видимым ItemDisplay, движение маркера
   к владельцу после телепорта на 10 блоков, wild-поведение
-  (shearing/eats-grass/fox/bee/Alpha), сгенерированный pack с моделью блока
-  `saccharine_leaves`, wild-маркер `cobblemonpaper_wild`, оригинальные
+  (shearing/eats-grass/fox/bee/Alpha), сгенерированный pack с моделями
+  блоков `saccharine_leaves`/`saccharine_log`/`saccharine_log_slathered`,
+  wild-маркер `cobblemonpaper_wild`, оригинальные
   скелетные rig-анимации с
   исправленным масштабом, locator-позициями, pose-условиями и
   quirk-клипами, throttling дальних rig, Snowstorm-частицы/action effects,
   extra-cube модели и зеркальные кубы, приглашение/два клика/экран
-  ожидания/отсчёт `/duel` и проверка перезапуска — success, 6m 53s).
+  ожидания/отсчёт `/duel` и проверка перезапуска — success, 7m 17s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `f5e4c70fe10e0c3fa1ad1befcceac804659f7cb10af6953012ac14b3e831a499`;
+  `2e0129792873755e8643382de87762cb5e461225d4d2371fb378efff80ea61da`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
 - Итоговый Velocity JAR в CI:
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar` (SHA-256
   `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
   проверен `scripts/verify-velocity-jar.sh`).
-- Сгенерированный resource pack в CI: `169234642` байт, SHA-256
-  `4e152660822a0f2b3d3ef2397ebe5ec97c60cddc5d9c2bd0fbf43c6d811d9f80`
-  (`Resource pack integrity verified: files=248808 item_definitions=118180
+- Сгенерированный resource pack в CI: `169237450` байт, SHA-256
+  `18d24e70ba9c025048cabb14df25061a4f4af24403fdcd71e3cce5d3f3fdc563`
+  (`Resource pack integrity verified: files=248817 item_definitions=118189
   models=117637`; проверены `testzip`, уникальность имён, обязательные записи
   и ссылки моделей/родителей/текстур).
-- Обязательные проверки CI: **192 теста** (engine 133, storage-mysql 16,
+- Обязательные проверки CI: **214 тестов** (engine 155, storage-mysql 16,
   plugin 21, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/
   NPC/NPC preset/mechanics/ride settings/seasonings/cooking recipe
@@ -870,23 +952,25 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50824294309`, коммит
-      `7e31b02`).
-- [x] Обязательные написанные тесты выполняются и проходят (192 теста,
-      engine 133 / storage-mysql 16 / plugin 21 / duel-protocol 14 /
+- [x] Модули компилируются в реальном CI (run `50846594848`, коммит
+      `9edf57f`).
+- [x] Обязательные написанные тесты выполняются и проходят (214 тестов,
+      engine 155 / storage-mysql 16 / plugin 21 / duel-protocol 14 /
       velocity 8), включая `StarterSelectorTest`, `ConfigTextTest`,
       `VisualAnimationTest` (реальные poser/клипы Slowpoke/Slaking/Bulbasaur
       и Molang), `FollowerNavigationTest` (7 тестов движения/препятствий/
       воды/полёта/телепорта/скорости), `FollowerDataTest` (реальные
-      `behaviour.moving` Pikachu/Yanma/Noctowl/Haxorus) и
-      `GeneratedResourcePackTest` для яиц призыва, locator'ов и per-bone
-      моделей rig.
-- [x] CI успешно завершён (run `50824294309`, job `156854640318`, 6m 53s,
-      включая Paper runtime smoke на JDK 25 и wild-поведение).
+      `behaviour.moving` Pikachu/Yanma/Noctowl/Haxorus),
+      `OwnedBehaviourTest` (12), `BehaviourDataTest` (7),
+      `SaccharineLeafRulesTest` (3) и
+      `GeneratedResourcePackTest` для яиц призыва, locator'ов, per-bone
+      моделей rig и моделей saccharine logs.
+- [x] CI успешно завершён (run `50846594848`, job `156932397001`, 7m 17s,
+      включая Paper runtime smoke на JDK 25, Stage 5 и wild-поведение).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`f5e4c70fe10e0c3fa1ad1befcceac804659f7cb10af6953012ac14b3e831a499`)
+      (`2e0129792873755e8643382de87762cb5e461225d4d2371fb378efff80ea61da`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
       `scripts/verify-velocity-jar.sh`. 
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
@@ -969,13 +1053,36 @@ PC GUI, а не полным фоном; часть условий спавна/
       проверено `WildForagingTest` (9), `AlphaLevelMatchingTest` (3),
       `PokemonJsonCodecTest` (11), `WildDataTest` (4) и `WildControllerTest`
       (6).
-- [ ] Остаточные ограничения wild-механик: hive occupancy истекает по
-      таймерам и повышает honey level, но сохранённые wild покемоны не
-      пересоздаются как release-сущности; `saccharine_leaves` не симулирует
-      waterlogging/random-tick/ambient drip; fox item pickup,
-      `pokemon_owned`/pasture AI и полный brain-editor/MoLang event scripting
-      не исполняются; графический рендер анимаций wild-покемонов не
-      проверялся.
+- [x] Stage 5 owned/pasture/follower AI: `PastureService` выполняет
+      tether-box 32, rescue за блоком пастбища, conflict-атаки hostile-мобов,
+      pickup/eating (fox pickup items, `onUseEffect`, return/drop), cooldown
+      еды, `mobGriefing`, PDC-персистентность и восстановление;
+      `FollowerService` защищает владельца от атакующего моба и спит у
+      кровати владельца по `willSleepOnBed`; проверено `OwnedBehaviourTest`
+      (12) и реальным Paper smoke.
+- [x] Stage 5 среда и визуальные детали: `behaviours/**` и `molang/**`
+      копируются/индексируются, `BehaviourData`/`BehaviourRegistry`
+      разбирают и резолвят оригинальный граф задач/условий,
+      `MolangScripts` загружает скрипты; `SaccharineLogService`
+      реализует slathered-лог (32-блочный детектор, `honey_drenched`,
+      hidden ability/shiny/alpha, safe move, particles, burp, возврат
+      обычного лога и revert от воды/лавы), `SaccharineLeavesService` —
+      random-tick перенос мёда, waterlogging и ambient drip;
+      `PokemonRigRuntime` скрывает wool-кости Mareep/Wooloo/Dubwool при
+      `sheared` и добавляет `eat`/`sleep`/`faint` named-клипы; проверено
+      `BehaviourDataTest` (7), `SaccharineLeafRulesTest` (3),
+      `GeneratedResourcePackTest` и Paper smoke.
+- [ ] Остаточные ограничения Stage 5: owned/pasture/follower AI — серверный
+      A*, а не полный Mob brain/`OmniPathNavigation`; оригинальные
+      behaviours/MoLang загружаются/разбираются/резолвятся, но исполняются
+      только реализованные задачи, а скрипты — в подмножестве присваиваний,
+      не в полном event VM; fullness не хранится отдельным meter; wander
+      пастбища ограничен 9 блоками вокруг текущей позиции; редкий
+      `move_to_owner` для pastured non-party не исполняется; slathered
+      revert проверяет прямую воду/лаву раз в секунду (не fluid amount >3),
+      частицы ванильные, dispenser-поведение не реализовано; графический
+      рендер новых анимаций/скрытия шерсти не проверялся в Minecraft-
+      клиенте.
 
 **Вывод:** это рабочий серверный порт с движком, настоящими Showdown-боями
 (singles и doubles), захватом, эволюцией, Pokédex, спавном, MySQL, GUI,
