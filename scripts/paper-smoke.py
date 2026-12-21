@@ -21,6 +21,20 @@ PAPER_URL = (
     "paper-1.21.11-133.jar"
 )
 PLUGIN_JAR = Path("plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar")
+GRAAL_VERSION = "25.0.0"
+GRAAL_ARTIFACTS = (
+    ("org.graalvm.polyglot", "polyglot"),
+    ("org.graalvm.js", "js-language"),
+    ("org.graalvm.truffle", "truffle-runtime"),
+    ("org.graalvm.truffle", "truffle-api"),
+    ("org.graalvm.truffle", "truffle-compiler"),
+    ("org.graalvm.regex", "regex"),
+    ("org.graalvm.shadowed", "icu4j"),
+    ("org.graalvm.sdk", "collections"),
+    ("org.graalvm.sdk", "nativeimage"),
+    ("org.graalvm.sdk", "word"),
+    ("org.graalvm.sdk", "jniutils"),
+)
 WORK_DIR = Path("/tmp/cobblemon-paper-smoke")
 MYSQL_NAME = "cobblemon-smoke-mysql"
 CLIENT_USER = "CobbleBot"
@@ -339,6 +353,32 @@ def verify_generated_pack() -> bool:
         return False
 
 
+def stage_graal_runtime(plugin_config_dir: Path) -> None:
+    """Reuse the GraalJS JARs already fetched by Gradle for smoke runs.
+
+    This keeps the runtime smoke test independent of Maven Central rate limits
+    (HTTP 429) while the production downloader still works when the cache is
+    absent.
+    """
+    graal_dir = plugin_config_dir / "graaljs"
+    graal_dir.mkdir(parents=True, exist_ok=True)
+    gradle_home = Path(os.environ.get("GRADLE_USER_HOME", str(Path.home() / ".gradle")))
+    cache_root = gradle_home / "caches" / "modules-2" / "files-2.1"
+    if not cache_root.is_dir():
+        return
+    staged = 0
+    for group, artifact in GRAAL_ARTIFACTS:
+        target = graal_dir / f"{artifact}-{GRAAL_VERSION}.jar"
+        if target.is_file() and target.stat().st_size > 1024:
+            staged += 1
+            continue
+        candidates = list((cache_root / group / artifact / GRAAL_VERSION).glob("*/*.jar"))
+        if candidates:
+            shutil.copy2(candidates[0], target)
+            staged += 1
+    log(f"Staged {staged}/{len(GRAAL_ARTIFACTS)} GraalJS runtime JARs from the Gradle cache")
+
+
 def run_server() -> int:
     if not PLUGIN_JAR.is_file():
         print(f"ERROR: missing plugin JAR {PLUGIN_JAR}", file=sys.stderr)
@@ -365,6 +405,7 @@ def run_server() -> int:
     shutil.copy2(PLUGIN_JAR, WORK_DIR / "plugins" / PLUGIN_JAR.name)
     plugin_config_dir = WORK_DIR / "plugins" / "Cobblemon"
     plugin_config_dir.mkdir(parents=True, exist_ok=True)
+    stage_graal_runtime(plugin_config_dir)
     (plugin_config_dir / "config.yml").write_text(
         "\n".join(
             [
