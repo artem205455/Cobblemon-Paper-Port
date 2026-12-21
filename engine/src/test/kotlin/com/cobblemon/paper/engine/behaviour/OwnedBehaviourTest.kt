@@ -151,7 +151,7 @@ class OwnedBehaviourTest {
         assertEquals(5, PickupRules.heldPriority(
             items,
             "minecraft:sweet_berries",
-            tagMatches = { it == "minecraft:fox_food" },
+            tagMatches = { it == "fox_food" },
         ))
         assertTrue(PickupRules.canSearch(mobGriefing = true, canDropHeldItem = true, disableWalkMemory = false))
         assertFalse(PickupRules.canSearch(mobGriefing = false, canDropHeldItem = true, disableWalkMemory = false))

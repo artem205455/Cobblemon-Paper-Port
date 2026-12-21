@@ -365,6 +365,19 @@ class GeneratedResourcePackTest {
                 zip.getEntry("assets/cobblemonpaper/items/block_tm_machine.json"),
             ).readBytes().toString(Charsets.UTF_8)
             assertTrue(tmDefinition.contains("cobblemon:block/tm_machine"))
+            val logDefinition = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/items/block_saccharine_log.json"),
+            ).readBytes().toString(Charsets.UTF_8)
+            assertTrue(logDefinition.contains("cobblemon:block/saccharine_log"))
+            val horizontalLogDefinition = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/items/block_saccharine_log_horizontal.json"),
+            ).readBytes().toString(Charsets.UTF_8)
+            assertTrue(horizontalLogDefinition.contains("cobblemon:block/saccharine_log_horizontal"))
+            val slatheredDefinition = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/items/block_saccharine_log_slathered.json"),
+            ).readBytes().toString(Charsets.UTF_8)
+            assertTrue(slatheredDefinition.contains("cobblemon:block/saccharine_log_slathered_0"))
+            assertTrue("assets/cobblemon/models/block/saccharine_log_slathered_5.json" in names)
             assertTrue(original.fileCount > 1000)
         }
     }
