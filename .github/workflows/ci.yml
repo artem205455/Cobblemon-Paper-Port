@@ -268,3 +268,10 @@ jobs:
           sha256sum velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar
           echo "Build, tests and JAR verification succeeded."
           echo "Built plugin JARs are uploaded as workflow artifact cobblemon-paper-jars."
+
+      - name: Deploy built JARs to plugged.host servers
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        working-directory: cobblemon-paper
+        env:
+          PANEL_API_KEY: ${{ secrets.PANEL_API_KEY }}
+        run: python3 scripts/deploy-panel.py
