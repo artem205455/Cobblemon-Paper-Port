@@ -39,7 +39,6 @@ object SaccharineLogService {
 
     private val slathered = ConcurrentHashMap<String, SlatheredLog>()
     @Volatile private var pluginRef: CobblemonPaperPlugin? = null
-    @Volatile private var lastEmptyScanNanos: Long = 0L
     private var task: BukkitTask? = null
 
     private fun key(world: String, x: Int, y: Int, z: Int): String = "$world;$x;$y;$z"
@@ -275,37 +274,6 @@ object SaccharineLogService {
             if (distance <= bestDistance) {
                 bestDistance = distance
                 best = log
-            }
-        }
-        if (best != null) return best
-        if (slathered.isNotEmpty()) return null
-        // If no log is tracked yet (for example a chunk loaded before this
-        // service started), scan a small radius around the spawn. This slow
-        // path is throttled and only used while the tracking map is empty so
-        // wild spawns never pay a full block scan on the main thread.
-        val now = System.nanoTime()
-        if (now - lastEmptyScanNanos < 5_000_000_000L) return null
-        lastEmptyScanNanos = now
-        val scanRadius = 5
-        val baseX = location.blockX
-        val baseY = location.blockY
-        val baseZ = location.blockZ
-        for (x in baseX - scanRadius..baseX + scanRadius) {
-            for (z in baseZ - scanRadius..baseZ + scanRadius) {
-                if (!world.isChunkLoaded(x shr 4, z shr 4)) continue
-                for (y in baseY - 3..baseY + 3) {
-                    val block = world.getBlockAt(x, y, z)
-                    if (WorldBlockService.identify(plugin, block) != "saccharine_log_slathered") continue
-                    register(plugin, block)
-                    val dx = (x + 0.5) - location.x
-                    val dy = (y + 0.5) - location.y
-                    val dz = (z + 0.5) - location.z
-                    val distance = dx * dx + dy * dy + dz * dz
-                    if (distance <= range * range && distance <= bestDistance) {
-                        bestDistance = distance
-                        best = slathered[key(world.name, x, y, z)]
-                    }
-                }
             }
         }
         return best
