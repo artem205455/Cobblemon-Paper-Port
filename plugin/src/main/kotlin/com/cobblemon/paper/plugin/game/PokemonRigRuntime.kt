@@ -59,6 +59,7 @@ object PokemonRigRuntime {
         val standId: UUID?,
         val ownerId: UUID,
         val displays: MutableMap<String, ItemDisplay>,
+        val cubeDisplays: MutableMap<String, ItemDisplay>,
         var pokemon: Pokemon,
         var location: Location,
         var syncedLocation: Location = location.clone(),
@@ -72,6 +73,9 @@ object PokemonRigRuntime {
         var quirkStartNanos: Long = 0L,
         var quirkClip: String? = null,
         var quirkIndex: Int = 0,
+        var namedClip: String? = null,
+        var namedStartNanos: Long = 0L,
+        var namedUntilNanos: Long = 0L,
         var lastRenderNanos: Long = 0L,
     )
 
@@ -106,7 +110,9 @@ object PokemonRigRuntime {
         ) ?: return false
         val existing = rigs.values.firstOrNull { it.standId == stand.uniqueId }
         if (existing != null && existing.rig.keyBase == rig.keyBase &&
-            existing.displays.isNotEmpty() && existing.displays.values.all { it.isValid }
+            (existing.displays.isNotEmpty() || existing.cubeDisplays.isNotEmpty()) &&
+            existing.displays.values.all { it.isValid } &&
+            existing.cubeDisplays.values.all { it.isValid }
         ) {
             existing.pokemon = pokemon
             existing.location = stand.location.clone()
@@ -168,23 +174,41 @@ object PokemonRigRuntime {
     ): ActiveRig? {
         val world = location.world ?: return null
         val displays = linkedMapOf<String, ItemDisplay>()
+        val cubeDisplays = linkedMapOf<String, ItemDisplay>()
         for (bone in rig.bones) {
-            val itemKey = bone.itemKey ?: continue
-            val display = world.spawn(location, ItemDisplay::class.java)
-            display.addScoreboardTag(TAG)
-            display.isPersistent = false
-            display.isInvulnerable = true
-            display.setItemStack(itemFor(itemKey))
-            display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE)
-            display.setRotation(location.yaw + 180F, 0F)
-            display.persistentDataContainer.set(rigKey(plugin), PersistentDataType.STRING, rig.keyBase)
-            display.persistentDataContainer.set(boneKey(plugin), PersistentDataType.STRING, bone.name)
-            displays[bone.name] = display
+            val itemKey = bone.itemKey
+            if (itemKey != null) {
+                val display = world.spawn(location, ItemDisplay::class.java)
+                display.addScoreboardTag(TAG)
+                display.isPersistent = false
+                display.isInvulnerable = true
+                display.setItemStack(itemFor(itemKey))
+                display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE)
+                display.setRotation(location.yaw + 180F, 0F)
+                display.persistentDataContainer.set(rigKey(plugin), PersistentDataType.STRING, rig.keyBase)
+                display.persistentDataContainer.set(boneKey(plugin), PersistentDataType.STRING, bone.name)
+                displays[bone.name] = display
+            }
+            for (extra in bone.extraCubes) {
+                val display = world.spawn(location, ItemDisplay::class.java)
+                display.addScoreboardTag(TAG)
+                display.isPersistent = false
+                display.isInvulnerable = true
+                display.setItemStack(itemFor(extra.itemKey))
+                display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE)
+                display.setRotation(location.yaw + 180F, 0F)
+                display.persistentDataContainer.set(rigKey(plugin), PersistentDataType.STRING, rig.keyBase)
+                display.persistentDataContainer.set(boneKey(plugin), PersistentDataType.STRING, bone.name)
+                cubeDisplays[cubeKey(bone.name, extra.index)] = display
+            }
         }
-        if (displays.isEmpty()) return null
-        val root = displays.values.first()
+        if (displays.isEmpty() && cubeDisplays.isEmpty()) return null
+        val root = displays.values.firstOrNull() ?: cubeDisplays.values.first()
         val owner = fixedOwner ?: root.uniqueId
         for (display in displays.values) {
+            display.persistentDataContainer.set(ownerKey(plugin), PersistentDataType.STRING, owner.toString())
+        }
+        for (display in cubeDisplays.values) {
             display.persistentDataContainer.set(ownerKey(plugin), PersistentDataType.STRING, owner.toString())
         }
         val state = ActiveRig(
@@ -194,6 +218,7 @@ object PokemonRigRuntime {
             standId = standId,
             ownerId = owner,
             displays = displays,
+            cubeDisplays = cubeDisplays,
             pokemon = pokemon,
             location = location.clone(),
         )
@@ -252,6 +277,53 @@ object PokemonRigRuntime {
         render(plugin, rig, rig.stateStartNanos)
     }
 
+    /**
+     * Plays the first resolvable original named animation (for example the move
+     * animation `ember`, then the fallback `physical`/`special` clip) on a
+     * marker stand's rig for [seconds]. This mirrors the original
+     * `PosableState.addFirstAnimation` lookup order.
+     */
+    fun playNamedAnimation(
+        plugin: CobblemonPaperPlugin,
+        standId: UUID,
+        names: List<String>,
+        seconds: Double,
+    ): Boolean {
+        val rig = rigs.values.firstOrNull { it.standId == standId } ?: return false
+        val clip = resolveNamedClip(rig.loaded.clips, names) ?: return false
+        val now = System.nanoTime()
+        rig.namedClip = clip
+        rig.namedStartNanos = now
+        rig.namedUntilNanos = now + (seconds.coerceIn(0.2, 10.0) * 1_000_000_000.0).toLong()
+        rig.lastRenderNanos = 0L
+        render(plugin, rig, now)
+        return true
+    }
+
+    private fun resolveNamedClip(clips: Map<String, AnimationClip>, names: List<String>): String? {
+        for (raw in names) {
+            val name = raw.trim().lowercase()
+            if (name.isEmpty()) continue
+            val direct = clips.keys.firstOrNull { it.lowercase() == name } ?: continue
+            return direct
+        }
+        for (raw in names) {
+            val name = raw.trim().lowercase()
+            if (name.isEmpty()) continue
+            val match = clips.keys.firstOrNull { key ->
+                val id = key.lowercase()
+                val tail = id.substringAfterLast('.')
+                id == "animation.$name" ||
+                    tail == name ||
+                    tail.startsWith("${name}_") ||
+                    id.contains(".$name.") ||
+                    id.endsWith(".$name")
+            }
+            if (match != null) return match
+        }
+        return null
+    }
+
     fun removeById(displayId: UUID?) {
         if (displayId == null) return
         val entity = try {
@@ -289,6 +361,10 @@ object PokemonRigRuntime {
             if (display.isValid) display.remove()
         }
         state.displays.clear()
+        for (display in state.cubeDisplays.values) {
+            if (display.isValid) display.remove()
+        }
+        state.cubeDisplays.clear()
     }
 
     private fun removeOwnerDisplays(plugin: CobblemonPaperPlugin, owner: UUID, location: Location) {
@@ -367,14 +443,20 @@ object PokemonRigRuntime {
             state.syncedLocation.distanceSquared(location) > 1e-6
         val rotated = state.syncedYaw.isNaN() || abs(yaw - state.syncedYaw) > 0.01F
         if (!moved && !rotated) return
-        for (display in state.displays.values) {
-            if (!display.isValid) continue
-            if (moved) display.teleport(location)
-            if (rotated) display.setRotation(yaw, 0F)
+        fun sync(map: Map<String, ItemDisplay>) {
+            for (display in map.values) {
+                if (!display.isValid) continue
+                if (moved) display.teleport(location)
+                if (rotated) display.setRotation(yaw, 0F)
+            }
         }
+        sync(state.displays)
+        sync(state.cubeDisplays)
         state.syncedLocation = location.clone()
         state.syncedYaw = yaw
     }
+
+    private fun cubeKey(boneName: String, index: Int): String = "$boneName#cube$index"
 
     private fun render(plugin: CobblemonPaperPlugin, state: ActiveRig, now: Long) {
         val rig = state.rig
@@ -390,14 +472,28 @@ object PokemonRigRuntime {
             selection = loaded.poser.selectionFor(PoseState.IDLE)
             poseState = PoseState.IDLE
         }
-        if (selection.clips.isEmpty()) return
+        val namedActive = state.namedClip != null && now < state.namedUntilNanos
+        if (state.namedClip != null && !namedActive) {
+            state.namedClip = null
+            state.lastRenderNanos = 0L
+        }
+        if (selection.clips.isEmpty() && !namedActive) return
         val seconds = ((now - state.stateStartNanos).coerceAtLeast(0L)) / 1_000_000_000.0
         val poseClips = selection.clips.mapNotNull { loaded.clips[it] }
-        if (poseClips.isEmpty()) return
+        if (poseClips.isEmpty() && !namedActive) return
         val timeline = poseClips.map { it to seconds }.toMutableList()
+        if (namedActive) {
+            val namedClip = state.namedClip
+            val clip = if (namedClip != null) loaded.clips[namedClip] else null
+            if (clip != null) {
+                val namedSeconds = ((now - state.namedStartNanos).coerceAtLeast(0L)) / 1_000_000_000.0
+                timeline.add(clip to namedSeconds)
+            }
+        }
         updateQuirk(state, selection.quirkClips, now)?.let { (clip, quirkSeconds) ->
             timeline.add(clip to quirkSeconds)
         }
+        if (timeline.isEmpty()) return
         val sampled = BedrockAnimation.sampleEach(timeline)
         val look = lookRotation(state, poseState, selection.lookBones)
         val boneMap = rig.bones.associateBy { it.name }
@@ -457,10 +553,8 @@ object PokemonRigRuntime {
         val targetHeight = (state.pokemon.form.height.coerceAtLeast(0.1F) / 10.0).toDouble()
         val height = rig.height.coerceAtLeast(1e-6)
         val scale = (targetHeight / height).toFloat()
+        val boneMatrices = linkedMapOf<String, Matrix4f>()
         for (bone in rig.bones) {
-            if (bone.itemKey == null) continue
-            val display = state.displays[bone.name] ?: continue
-            if (!display.isValid) continue
             val transformed = world[bone.name] ?: continue
             val matrix = Matrix4f()
                 .translate(
@@ -470,10 +564,40 @@ object PokemonRigRuntime {
                 )
                 .rotate(transformed.rotation)
                 .scale((scale * transformed.scale).coerceAtLeast(0.0001F))
+            boneMatrices[bone.name] = matrix
+            if (bone.itemKey == null) continue
+            val display = state.displays[bone.name] ?: continue
+            if (!display.isValid) continue
             try {
                 display.setTransformationMatrix(matrix)
             } catch (_: RuntimeException) {
                 // An entity removed between validation and update.
+            }
+        }
+        for (bone in rig.bones) {
+            if (bone.extraCubes.isEmpty()) continue
+            val boneMatrix = boneMatrices[bone.name] ?: continue
+            for (extra in bone.extraCubes) {
+                val display = state.cubeDisplays[cubeKey(bone.name, extra.index)] ?: continue
+                if (!display.isValid) continue
+                val matrix = Matrix4f(boneMatrix)
+                matrix.translate(
+                    extra.pivot[0].toFloat(),
+                    extra.pivot[1].toFloat(),
+                    extra.pivot[2].toFloat(),
+                )
+                matrix.rotate(
+                    Quaternionf().rotationXYZ(
+                        Math.toRadians(extra.rotation[0]).toFloat(),
+                        Math.toRadians(extra.rotation[1]).toFloat(),
+                        Math.toRadians(extra.rotation[2]).toFloat(),
+                    ),
+                )
+                try {
+                    display.setTransformationMatrix(matrix)
+                } catch (_: RuntimeException) {
+                    // An entity removed between validation and update.
+                }
             }
         }
     }

@@ -34,7 +34,7 @@ data class GeneratedPack(
  */
 object GeneratedResourcePack {
     const val NAMESPACE = "cobblemonpaper"
-    const val PACK_VERSION = 2
+    const val PACK_VERSION = 3
     private const val ORIGINAL_NAMESPACE = "cobblemon"
     private const val PACK_FORMAT = 34
     private const val ORIGINAL_INDEX_PATH = "META-INF/cobblemon/paper/original-asset-files.txt"
@@ -237,6 +237,7 @@ object GeneratedResourcePack {
                     for (entry in originalEntries) putResource(entry)
                     PokemonModels.generateModels { name, bytes -> put(name, bytes) }
                     PokemonModels.generateNpcModels { name, bytes -> put(name, bytes) }
+                    ParticlePackModels.generate { name, bytes -> put(name, bytes) }
                     generateWallpaperModels { name, bytes -> put(name, bytes) }
                     put(
                         "COBBLEMON_PAPER_PORT_NOTICE.txt",

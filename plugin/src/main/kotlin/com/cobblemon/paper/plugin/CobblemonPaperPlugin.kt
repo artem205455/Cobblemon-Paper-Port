@@ -250,6 +250,11 @@ class CobblemonPaperPlugin : JavaPlugin() {
         isEngineReady = false
 
         try {
+            com.cobblemon.paper.plugin.game.SnowstormEffects.shutdown()
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to stop Snowstorm particle effects", e)
+        }
+        try {
             duelService?.shutdown()
         } catch (e: RuntimeException) {
             logger.log(Level.WARNING, "Failed to stop duel services", e)

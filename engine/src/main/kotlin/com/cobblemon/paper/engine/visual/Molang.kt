@@ -247,8 +247,14 @@ object Molang {
             val aliases = buildList {
                 if (name.startsWith("query.")) add("q." + name.removePrefix("query."))
                 if (name.startsWith("q.")) add("query." + name.removePrefix("q."))
-                if (name.startsWith("variable.")) add(name.removePrefix("variable."))
-                if (name.startsWith("v.")) add("variable." + name.removePrefix("v."))
+                if (name.startsWith("variable.")) {
+                    add("v." + name.removePrefix("variable."))
+                    add(name.removePrefix("variable."))
+                }
+                if (name.startsWith("v.")) {
+                    add("variable." + name.removePrefix("v."))
+                    add(name.removePrefix("v."))
+                }
             }
             for (alias in aliases) {
                 variables[alias]?.let { return it }

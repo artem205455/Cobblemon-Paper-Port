@@ -2,6 +2,7 @@ package com.cobblemon.paper.plugin.game
 
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
 import com.cobblemon.paper.plugin.audio.CobblemonSounds
+import com.cobblemon.paper.plugin.resource.GeneratedResourcePack
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.Particle
@@ -161,17 +162,27 @@ object VisualEffects {
                         if (success) {
                             CobblemonSounds.playNearby(target, "poke_ball.capture_succeeded", 0.7F)
                             CobblemonSounds.playNearby(target, "poke_ball.shut", 0.6F)
-                            world.spawnParticle(
-                                Particle.HEART, target.clone().add(0.0, 0.7, 0.0), 12, 0.35, 0.35, 0.35, 0.02,
+                            SnowstormEffects.playBallCapture(
+                                plugin,
+                                ballId,
+                                target.clone().add(0.0, 0.35, 0.0),
+                                true,
                             )
-                            world.spawnParticle(
-                                Particle.CRIT, target.clone().add(0.0, 0.7, 0.0), 16, 0.4, 0.4, 0.4, 0.1,
-                            )
+                            if (!GeneratedResourcePack.hasOriginalAssets()) {
+                                world.spawnParticle(
+                                    Particle.HEART, target.clone().add(0.0, 0.7, 0.0), 12, 0.35, 0.35, 0.35, 0.02,
+                                )
+                                world.spawnParticle(
+                                    Particle.CRIT, target.clone().add(0.0, 0.7, 0.0), 16, 0.4, 0.4, 0.4, 0.1,
+                                )
+                            }
                         } else {
                             CobblemonSounds.playNearby(target, "poke_ball.break", 0.9F)
-                            world.spawnParticle(
-                                Particle.CLOUD, target.clone().add(0.0, 0.7, 0.0), 18, 0.4, 0.3, 0.4, 0.02,
-                            )
+                            if (!GeneratedResourcePack.hasOriginalAssets()) {
+                                world.spawnParticle(
+                                    Particle.CLOUD, target.clone().add(0.0, 0.7, 0.0), 18, 0.4, 0.3, 0.4, 0.02,
+                                )
+                            }
                         }
                     }
                     if (extra == 1 && !success) {
@@ -200,15 +211,24 @@ object VisualEffects {
         speciesId: String,
         formName: String? = null,
         shiny: Boolean = false,
+        battle: Boolean = false,
     ) {
         val world = location.world ?: return
-        CobblemonSounds.playNearby(location, if (shiny) "poke_ball.shiny_send_out" else "poke_ball.send_out", 0.7F)
+        CobblemonSounds.playNearby(location, if (shiny) "poke_ball.shiny_send_out" else "poke_ball.send_out", 0.6F)
         CobblemonSounds.playNearby(location, "poke_ball.open", 0.6F)
-        try {
-            world.spawnParticle(Particle.CRIT, location.clone().add(0.0, 0.7, 0.0), 20, 0.4, 0.4, 0.4, 0.1)
-            world.spawnParticle(Particle.END_ROD, location.clone().add(0.0, 0.7, 0.0), 10, 0.3, 0.3, 0.3, 0.02)
-        } catch (_: RuntimeException) {
-            // Particle types are always present in 1.21; ignore a shutting down world.
+        SnowstormEffects.playBallSendOut(
+            plugin,
+            ballId,
+            battle,
+            location.clone().add(0.0, 0.5, 0.0),
+        )
+        if (!GeneratedResourcePack.hasOriginalAssets()) {
+            try {
+                world.spawnParticle(Particle.CRIT, location.clone().add(0.0, 0.7, 0.0), 20, 0.4, 0.4, 0.4, 0.1)
+                world.spawnParticle(Particle.END_ROD, location.clone().add(0.0, 0.7, 0.0), 10, 0.3, 0.3, 0.3, 0.02)
+            } catch (_: RuntimeException) {
+                // Particle types are always present in 1.21; ignore a shutting down world.
+            }
         }
         CobblemonSounds.playCry(location, speciesId, formName, 0.8F)
     }
@@ -238,13 +258,34 @@ object VisualEffects {
         else -> Particle.CRIT
     }
 
-    /** Move actor/target effects at [location] and [target], synced to Showdown move messages. */
+    /**
+     * Move actor/target effects at [location] and [target], synced to Showdown
+     * move messages. The original move action effect JSON (`data/cobblemon/action_effects/moves`)
+     * is played first; the vanilla burst is used only when it is unavailable.
+     */
     fun battleMove(
+        plugin: CobblemonPaperPlugin,
         location: Location,
         target: Location?,
+        standId: java.util.UUID?,
+        speciesId: String?,
         moveId: String,
         moveType: String?,
+        damageCategory: String? = null,
     ) {
+        if (SnowstormEffects.playMove(
+                plugin,
+                moveId,
+                speciesId,
+                standId,
+                location,
+                target,
+                moveType,
+                damageCategory,
+            )
+        ) {
+            return
+        }
         CobblemonSounds.playMove(location, moveId, target = false)
         if (target != null) {
             CobblemonSounds.playMove(target, moveId, target = true)
@@ -275,7 +316,13 @@ object VisualEffects {
         }
     }
 
-    fun battleHit(location: Location) {
+    fun battleHit(
+        plugin: CobblemonPaperPlugin,
+        location: Location,
+        standId: java.util.UUID?,
+        target: Location?,
+    ) {
+        if (SnowstormEffects.playGenericDamage(plugin, standId, location, target)) return
         val world = location.world ?: return
         try {
             world.spawnParticle(Particle.CRIT, location.clone().add(0.0, 0.8, 0.0), 16, 0.35, 0.35, 0.35, 0.15)
@@ -285,7 +332,13 @@ object VisualEffects {
         }
     }
 
-    fun battleStatus(location: Location, status: String?) {
+    fun battleStatus(
+        plugin: CobblemonPaperPlugin,
+        location: Location,
+        standId: java.util.UUID?,
+        status: String?,
+    ) {
+        if (SnowstormEffects.playStatus(plugin, status, standId, location, null)) return
         val world = location.world ?: return
         val code = status?.lowercase() ?: return
         val particle = when {

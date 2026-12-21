@@ -2,6 +2,8 @@ package com.cobblemon.paper.plugin.resource
 
 import com.cobblemon.paper.engine.data.SpeciesRegistry
 import com.cobblemon.paper.engine.pokemon.Gender
+import com.cobblemon.paper.engine.visual.SnowstormParticles
+import com.google.gson.JsonParser
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -159,6 +161,83 @@ class GeneratedResourcePackTest {
                 zip.getEntry("assets/cobblemonpaper/items/block_pc.json"),
             ).readBytes().toString(Charsets.UTF_8)
             assertTrue(pcDefinition.contains("cobblemon:block/pc"))
+
+            assertTrue(ParticlePackModels.modelCount() > 100, "Snowstorm particle region models must be generated")
+            val protectRegion = SnowstormParticles.FrameRegion(
+                frame = 0,
+                textureId = "cobblemon:particle/moves/protect_block",
+                textureWidth = 160,
+                textureHeight = 20,
+                u = 0.0,
+                v = 0.0,
+                width = 20.0,
+                height = 20.0,
+            )
+            val particleKey = ParticlePackModels.modelKeyFor(protectRegion)
+            assertEquals(SnowstormParticles.modelKey(protectRegion), particleKey)
+            val particleItemPath = "assets/cobblemonpaper/items/$particleKey.json"
+            val particleModelPath = "assets/cobblemonpaper/models/$particleKey.json"
+            assertTrue(particleItemPath in names, "missing particle item definition $particleItemPath")
+            assertTrue(particleModelPath in names, "missing particle model $particleModelPath")
+            val particleItem = zip.getInputStream(zip.getEntry(particleItemPath))
+                .readBytes().toString(Charsets.UTF_8)
+            assertTrue(particleItem.contains("minecraft:model"))
+            assertTrue(particleItem.contains("minecraft:custom_model_data"))
+            val particleModel = zip.getInputStream(zip.getEntry(particleModelPath))
+                .readBytes().toString(Charsets.UTF_8)
+            assertTrue(particleModel.contains("cobblemon:particle/moves/protect_block"))
+            assertTrue(particleModel.contains("\"tintindex\":0"))
+
+            // Multi-axis / >45 degree cube rotations and Bedrock mirror flags are
+            // adapted to separate models with server-side matrix composition.
+            val extraRig = sequenceOf(Gender.MALE, Gender.FEMALE, Gender.GENDERLESS)
+                .mapNotNull { gender ->
+                    PokemonModels.rigFor("sealeo", "Normal", emptySet(), gender, shiny = false)
+                }
+                .firstOrNull { rig -> rig.bones.any { it.extraCubes.isNotEmpty() } }
+            assertTrue(extraRig != null, "Sealeo must have cubes with non-Java Bedrock rotations")
+            val extras = extraRig!!.bones.flatMap { it.extraCubes }
+            assertTrue(extras.isNotEmpty(), "non-representable cube rotations must produce extra cube models")
+            val extra = extras.first()
+            val extraItemPath = "assets/cobblemonpaper/items/${extra.itemKey}.json"
+            val extraModelPath = "assets/cobblemonpaper/models/poke/${extra.itemKey.removePrefix("poke_")}.json"
+            assertTrue(extraItemPath in names, "missing extra cube definition $extraItemPath")
+            assertTrue(extraModelPath in names, "missing extra cube model $extraModelPath")
+            val extraModel = JsonParser.parseString(
+                zip.getInputStream(zip.getEntry(extraModelPath)).readBytes().toString(Charsets.UTF_8),
+            ).asJsonObject
+            val extraElements = extraModel.getAsJsonArray("elements")
+            assertEquals(1, extraElements.size())
+            val extraElement = extraElements[0].asJsonObject
+            assertFalse(extraElement.has("rotation"), "extra cube rotation is composed on the server")
+            val mirroredExtra = extras.firstOrNull { it.mirror }
+            assertTrue(mirroredExtra != null, "Sealeo has a mirrored extra cube")
+            val mirrorCube = mirroredExtra!!
+            val mirroredPath = "assets/cobblemonpaper/models/poke/${mirrorCube.itemKey.removePrefix("poke_")}.json"
+            val mirroredModel = JsonParser.parseString(
+                zip.getInputStream(zip.getEntry(mirroredPath)).readBytes().toString(Charsets.UTF_8),
+            ).asJsonObject
+            val mirroredElement = mirroredModel.getAsJsonArray("elements")[0].asJsonObject
+            val mirroredFrom = mirroredElement.getAsJsonArray("from")
+            val mirroredTo = mirroredElement.getAsJsonArray("to")
+            assertEquals(-mirrorCube.to[0], mirroredFrom[0].asDouble, 0.002)
+            assertEquals(-mirrorCube.from[0], mirroredTo[0].asDouble, 0.002)
+            val mirroredFaces = mirroredElement.getAsJsonObject("faces")
+            var checkedMirroredUv = false
+            for ((face, value) in mirroredFaces.entrySet()) {
+                val raw = mirrorCube.faceUvs[face] ?: continue
+                val expected = when (face) {
+                    "east" -> mirrorCube.faceUvs["west"] ?: raw
+                    "west" -> mirrorCube.faceUvs["east"] ?: raw
+                    else -> doubleArrayOf(raw[2], raw[1], raw[0], raw[3])
+                }
+                val uv = value.asJsonObject.getAsJsonArray("uv")
+                for (i in 0..3) {
+                    assertEquals(expected[i], uv[i].asDouble, 0.002)
+                }
+                checkedMirroredUv = true
+            }
+            assertTrue(checkedMirroredUv, "mirrored extra cube model must contain faces")
 
             val png = zip.getInputStream(
                 zip.getEntry("assets/cobblemon/textures/item/berries/cheri_berry.png"),

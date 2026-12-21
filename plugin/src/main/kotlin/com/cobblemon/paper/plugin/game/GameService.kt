@@ -342,17 +342,19 @@ class GameService private constructor(
     }
 
     /**
-     * Synchronizes world visuals with Showdown battle messages: original move
-     * actor/target sounds, original attack/faint rig poses, vanilla particle
-     * hit/status/faint effects and send-out ball effects.
+     * Synchronizes world visuals with Showdown battle messages: original move,
+     * status and damage action effect timelines, original Snowstorm particle
+     * effects and sounds, original named/faint rig animations and the original
+     * send-out ball sequence. Vanilla bursts remain only where no original
+     * effect exists.
      */
     private fun playBattleVisuals(battle: PokemonBattle, message: String) {
         val arena = battleArena(battle) ?: return
         val stand = wildStandFor(battle)
         val target = stand?.location ?: arena
+        val wild = stand?.let { plugin.games?.readWildPokemon(it) }
         when {
             message.endsWith(" was sent out!") -> {
-                val wild = stand?.let { plugin.games?.readWildPokemon(it) }
                 if (stand != null && wild != null) {
                     VisualEffects.sendOut(
                         plugin,
@@ -361,34 +363,38 @@ class GameService private constructor(
                         wild.species.id.path,
                         wild.form.name,
                         wild.shiny,
+                        battle = true,
                     )
                 }
             }
             message.contains(" used ") && message.endsWith("!") -> {
                 val moveName = message.substringAfter(" used ").removeSuffix("!")
                 val moveId = toShowdownId(moveName)
-                val moveType = try {
-                    com.cobblemon.paper.engine.moves.Moves.getByName(moveId)?.elementalType?.path
+                val template = try {
+                    com.cobblemon.paper.engine.moves.Moves.getByName(moveId)
                 } catch (_: RuntimeException) {
                     null
                 }
-                VisualEffects.battleMove(arena, target, moveId, moveType)
-                if (stand != null) {
-                    PokemonDisplay.playStandState(
-                        plugin,
-                        stand.uniqueId,
-                        com.cobblemon.paper.engine.visual.PoseState.ATTACK,
-                        1.4,
-                    )
-                }
+                val moveType = template?.elementalType?.path
+                val damageCategory = template?.damageCategory?.showdownId
+                VisualEffects.battleMove(
+                    plugin,
+                    arena,
+                    target,
+                    stand?.uniqueId,
+                    wild?.species?.id?.path,
+                    moveId,
+                    moveType,
+                    damageCategory,
+                )
             }
             message.endsWith(" took damage!") -> {
-                VisualEffects.battleHit(target)
+                VisualEffects.battleHit(plugin, target, stand?.uniqueId, target)
             }
             message.contains(" was afflicted with ") -> {
                 val status = message.substringAfter(" was afflicted with ")
                     .removeSuffix("!")
-                VisualEffects.battleStatus(target, status)
+                VisualEffects.battleStatus(plugin, target, stand?.uniqueId, status)
             }
             message.endsWith(" forfeited the battle.") -> {
                 VisualEffects.battleEnd(arena, false)

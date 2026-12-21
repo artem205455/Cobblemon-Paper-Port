@@ -173,6 +173,11 @@ object PokemonDisplay {
         PokemonRigRuntime.playStandState(plugin, standId, state, seconds)
     }
 
+    /** Plays the first resolvable original named animation on a marker stand's rig. */
+    fun playNamedAnimation(plugin: CobblemonPaperPlugin, standId: UUID, names: List<String>, seconds: Double): Boolean {
+        return PokemonRigRuntime.playNamedAnimation(plugin, standId, names, seconds)
+    }
+
     /** Creates or updates the original trainer model attached to an NPC stand. */
     fun attachNpc(plugin: CobblemonPaperPlugin, stand: ArmorStand, npcId: String) {
         if (!stand.isValid) return
