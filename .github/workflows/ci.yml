@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -269,9 +269,19 @@ jobs:
           echo "Build, tests and JAR verification succeeded."
           echo "Built plugin JARs are uploaded as workflow artifact cobblemon-paper-jars."
 
-      - name: Deploy built JARs to plugged.host servers
+      - name: Publish verified JARs to ci-latest release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         working-directory: cobblemon-paper
         env:
-          PANEL_API_KEY: ${{ secrets.PANEL_API_KEY }}
-        run: python3 scripts/deploy-panel.py
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view ci-latest >/dev/null 2>&1 || \
+            gh release create ci-latest --title "CI latest build" \
+              --notes "Verified build from main (${{ github.sha }})." \
+              --prerelease
+          gh release upload ci-latest \
+            plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar \
+            velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar \
+            --clobber
+          gh release edit ci-latest \
+            --notes "Verified build from main (${{ github.sha }})."
