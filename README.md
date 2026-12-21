@@ -643,16 +643,19 @@ checks `RESTART_SMOKE_RESULT PASSED` (reused pack fingerprint, restored
 party, PC, nickname, Pokédex progress, healing and no load errors). CI does
 not upload artifacts or create releases.
 
-Latest green run (161 tests, Shadow JAR and Velocity plugin JAR, resource
+Latest green run (169 tests, Shadow JAR and Velocity plugin JAR, resource
 integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test on JDK 25 with
 GraalJS 25.0.0, real client bot including starter ball, spawn egg menu,
-Poké Ball models, original skeletal rig animation with quirk playback and
-far-rig throttling, `/duel` invitation, two-click selection, waiting screen
-and shared countdown, and restart persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50760895218
-(job `156639913178`, commit `d0bfadd`, success 6m 48s; Paper JAR
+Poké Ball models, caught Pokémon follower send/follow/10-block owner
+teleport/recall with persistent carrier and visible ItemDisplay, original
+skeletal rig animation with rig-scale correction, locator origins, pose
+conditions and quirk playback/far-rig throttling, `/duel` invitation,
+two-click selection, waiting screen and shared countdown, and restart
+persistence):
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50782401726
+(job `156711842299`, commit `e7e804e`, success 8m 3s; Paper JAR
 SHA-256
-`61825aca3af43e156c600608c9bcfa8e197516247ba9aec7b83f7fb18bb20a6b`;
+`49ce4ff27bbc3e7d13f46c679cc03f508a0cac8d8a9fdf7b2322bf14769cb4b6`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
 generated pack `169234350` bytes, SHA-256

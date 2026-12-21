@@ -8,13 +8,13 @@ MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50760895218
-- Коммит проверки: `d0bfadd`
-- Job: `Build, test and verify JAR` (`156639913178`)
-- Результат: **success** за 6m 48s (сборка/тесты, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50782401726
+- Коммит проверки: `e7e804e`
+- Job: `Build, test and verify JAR` (`156711842299`)
+- Результат: **success** за 8m 3s (сборка/169 тестов, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
-  Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0 и проверкой
-  перезапуска)
+  Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0, follower
+  send/follow/recall с маркером и ItemDisplay и проверкой перезапуска)
 
 Локально на телефоне нет shell/JDK/Docker, поэтому проверка выполнялась
 в CI на Ubuntu runner с JDK 21, Node.js 22 и Docker. Артефакты CI
@@ -105,8 +105,12 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
      `assets/cobblemonpaper/items/wallpaper_basic_wallpaper_basic_01.json` и
      `assets/cobblemonpaper/models/item/wallpaper_basic_wallpaper_basic_01.json`;
      проверяется отсутствие сырой bedrock-геометрии покемонов и NPC.
-  2. `/pokemon info party 1` — `Party slot 1:` и `IVs:`.
-  3. `/pokedex`: список dex → клик по dex (`Pokédex`) → клик по виду
+  2. `/pokemon info party 1` — `Party slot 1:` и `IVs:`; `/pokemon send 1`
+     → `was sent out and will follow you`, маркер `cobblemonpaper_follower`
+     и видимая `ItemDisplay`-модель рядом с ним; телепорт владельца на 10
+     блоков по flat-миру → маркер-носитель перемещается к владельцу;
+     `/pokemon recall` → `was returned to its Poké Ball`, маркер удалён;
+     `/pokedex`: список dex → клик по dex (`Pokédex`) → клик по виду
      (`Types:`) + звук `cobblemon:gui.click`.
   4. `/cobblemon ability/move/item/feature/rename/box ...`: `now has
      ability static`, `can now use Quick Attack`, `now holding Light Ball`,
@@ -219,7 +223,7 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `156639913178` — 6m 48s).
+Результат smoke test: **PASSED** (job `156711842299`, run `50782401726` — 8m 3s).
 Артефакты при этом не загружались и не публиковались. Размер и SHA-256
 сгенерированного пака: `169234350` байт,
 `2b7daa8a5508da445c15de2ee8040334171bfdc515cf5b97df23f560a2e46e54`;
@@ -345,7 +349,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=61825aca3af43e156c600608c9bcfa8e197516247ba9aec7b83f7fb18bb20a6b`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=49ce4ff27bbc3e7d13f46c679cc03f508a0cac8d8a9fdf7b2322bf14769cb4b6`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`
@@ -526,10 +530,16 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   плюс отдельные `ItemDisplay` для кубов с поворотом по нескольким осям или
   больше ±45°, отдельные сгенерированные модели/определения костей и
   extra-cube моделей, а каждый тик вычисляет матрицу преобразования из
-  оригинального poser (IDLE/WALK/RUN/SLEEP/ATTACK/FAINT, `q.look`),
-  resolve-first именованных анимаций (`PosableState.addFirstAnimation`) и
+  оригинального poser (IDLE/WALK/RUN/SWIM/FLOAT/FLY/HOVER/SLEEP/ATTACK/FAINT,
+  `q.look`, условия isTouchingWater/isBattle/sand/dusk и pose-specific
+  namedAnimations), resolve-first именованных анимаций
+  (`PosableState.addFirstAnimation`, длительность по клипу) и
   Bedrock-клипов с Molang (keyframes, `pre`/`post`, `lerp_mode`,
-  `q.anim_time`) по иерархии костей. Оригинальные Snowstorm-частицы,
+  `q.anim_time`) по иерархии костей. Перемещения display-матриц
+  переведены в блоки, а масштаб mesh — в 16× item-model единицы;
+  оригинальные geometry locators разбираются и вычисляются из текущих
+  матриц анимированных костей для Snowstorm-эффектов (height-fallback
+  только при отсутствии locator'а). Оригинальные Snowstorm-частицы,
   action effect таймлайны и текстуры частиц копируются в JAR; `SnowstormEffects`
   серверно воспроизводит move/status/damage action effects, send-out и
   capture-эффекты покеболов, эмиттеры/частицы (lifetime, instant/steady
@@ -540,8 +550,8 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   160 на эмиттер), обновлением transformation только при изменении и
   остановкой тика при простое. Ограничения без клиентского мода:
   alpha-смешивание `ADD`/`BLEND` и пиксельные шейдеры, alpha в tint
-  (ванильный item tint только RGB), точные locator-матрицы модели
-  (приближаются смещением по высоте сущности), полная AABB/voxel-коллизия
+  (ванильный item tint только RGB), позиции locator'ов точные, но их
+  ориентация не выдаётся ванильными командами, полная AABB/voxel-коллизия
   (используется точечная проверка с bounce/friction/expire), перенос
   скорости источника для `particle_with_velocity`, события travel-distance
   движущихся эмиттеров (эмиттеры привязаны к позиции-якорю), две
@@ -552,7 +562,8 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   `leechlife_targetdrain`) пропускаются так же, как в оригинале;
   quirk-анимации (`q.bedrock_quirk`, например blink) разбираются и
   планируются сервером отдельным таймлайном (первый запуск через 3 с, далее
-  интервал ~7 с), поверх pose-клипов; vanilla Java-модель не выражает
+  интервал ~7 с) и приостанавливаются во время named/one-shot анимаций;
+  vanilla Java-модель не выражает
   поворот одного куба более чем по одной оси или больше ±45°, поэтому в
   статичном GUI-fallback такие повороты приближаются (кратные 90°
   запекаются в геометрию), а в rig отображаются точно отдельными
@@ -565,6 +576,21 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   остаются ванильными блоками с PDC и коллизией, поверх которых показан
   `ItemDisplay` с оригинальной блочной моделью; обои боксов показываются
   иконкой-превью в слоте информации о боксе PC GUI, а не полным фоном.
+- Follower-покемоны: `/pokemon send <slot>`/`follow`/`recall` и
+  `/cobblemon send`/`recall`, носитель-маркер `cobblemonpaper_follower` с
+  видимой `ItemDisplay`-моделью, серверное движение к владельцу после
+  телепорта на 10 блоков и удаление носителя при возврате проверяются
+  реальным Paper smoke; движение/препятствия/вода/полёт/телепорт/скорости
+  покрыты `FollowerNavigationTest` (7) и `FollowerDataTest` (1). Это
+  серверный A* контроллер по сетке блоков, а не полная физика
+  `OmniPathNavigation`: точные hitbox-коллизии, отбрасывание, плавучесть,
+  дуга прыжка, дробные высоты плит/ступеней и автономный wild AI не
+  воспроизводятся; полёт — управляемое перемещение по пути, а не полный
+  оригинальный flight controller; каждый активный follower использует один
+  постоянный невидимый ArmorStand плюс rig-дисплеи, возврат удаляет оба;
+  бой/riding автоматически возвращают follower, fainted/PC-перемещение
+  также возвращает его; плавность и внешний вид движения ещё нужно
+  проверить в графическом клиенте.
 - Реальные маунты: riding использует реальные управляемые сущности
   `Horse`/`OakBoat`/`HappyGhast`, проверены посадка, движение лошади на
   сервере (`vehicle_move`), смена стиля и снятие; сами сущности невидимы,
