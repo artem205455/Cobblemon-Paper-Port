@@ -494,6 +494,7 @@ class WildBehaviourService(private val plugin: CobblemonPaperPlugin) {
 
     companion object {
         const val WILD_TAG = "cobblemonpaper_wild"
+        private const val ALPHA_SENSOR_INTERVAL_TICKS = 20L
     }
 }
 
@@ -690,7 +691,7 @@ internal class BukkitWildWorld(
             if (!org.bukkit.Tag.FLOWERS.isTagged(material)) return false
             if (material == Material.SUNFLOWER) {
                 return (data as? org.bukkit.block.data.Bisected)?.half ==
-                    org.bukkit.block.data.Bisected.Half.UPPER
+                    org.bukkit.block.data.Bisected.Half.TOP
             }
             true
         } catch (_: RuntimeException) {
@@ -711,7 +712,7 @@ internal class BukkitWildWorld(
     override fun blockHasGlowBerries(x: Int, y: Int, z: Int): Boolean {
         val block = blockAt(x, y, z) ?: return false
         return try {
-            (block.blockData as? org.bukkit.block.data.type.CaveVinesPlant)?.hasBerries == true
+            (block.blockData as? org.bukkit.block.data.type.CaveVinesPlant)?.hasBerries() == true
         } catch (_: RuntimeException) {
             false
         }
@@ -865,7 +866,7 @@ internal class BukkitWildWorld(
         )
         state.update()
         if (hasNectar) {
-            val increment = if (world.random.nextInt(100) == 0) 2 else 1
+            val increment = if (java.util.concurrent.ThreadLocalRandom.current().nextInt(100) == 0) 2 else 1
             val current = hiveHoneyLevel(x, y, z)
             hiveSetHoneyLevel(x, y, z, current + increment)
         }
@@ -935,7 +936,6 @@ internal class BukkitWildWorld(
     companion object {
         private const val NEARBY_RADIUS = 24.0
         private const val HOSTILE_RANGE = 8.0
-        private const val ALPHA_SENSOR_INTERVAL_TICKS = 20L
         private const val HIVE_CAPACITY = 3
         private const val HIVE_NECTAR_DURATION_TICKS = 2400L
         private const val HIVE_EMPTY_DURATION_TICKS = 600L

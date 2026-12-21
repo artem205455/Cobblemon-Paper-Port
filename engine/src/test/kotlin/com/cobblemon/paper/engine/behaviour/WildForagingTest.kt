@@ -334,8 +334,8 @@ class WildForagingTest {
         wild.tick(1L)
 
         assertFalse(pokemon.hasFlagFeature("has_nectar"))
-        assertEquals(1, world.hiveOccupants[hive])
-        assertEquals(1, world.hiveHoney[hive])
+        assertEquals(1, world.hiveOccupants[hive] ?: 0)
+        assertEquals(1, world.hiveHoney[hive] ?: 0)
     }
 
     @Test
