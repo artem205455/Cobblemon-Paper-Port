@@ -8,6 +8,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDamageByEntityEvent
+import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.inventory.EquipmentSlot
 
@@ -43,6 +44,16 @@ class WildEntityListener(private val plugin: CobblemonPaperPlugin) : Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     fun onDamage(event: EntityDamageByEntityEvent) {
+        val stand = event.entity as? ArmorStand ?: return
+        val game = plugin.games ?: return
+        val wild = game.readWildPokemon(stand) ?: return
+        event.isCancelled = true
+        plugin.wildBehaviour?.onDamaged(stand, wild, event.damager)
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    fun onAnyDamage(event: EntityDamageEvent) {
+        if (event is EntityDamageByEntityEvent) return
         val stand = event.entity as? ArmorStand ?: return
         val game = plugin.games ?: return
         if (game.readWildPokemon(stand) != null) {

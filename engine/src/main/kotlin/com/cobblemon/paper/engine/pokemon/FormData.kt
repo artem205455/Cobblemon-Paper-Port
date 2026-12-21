@@ -10,6 +10,8 @@
 package com.cobblemon.paper.engine.pokemon
 
 import com.cobblemon.paper.engine.abilities.AbilityPool
+import com.cobblemon.paper.engine.behaviour.SpeciesAi
+import com.cobblemon.paper.engine.behaviour.WildBehaviour
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.evolution.Evolution
 import com.cobblemon.paper.engine.evolution.PreEvolution
@@ -52,6 +54,8 @@ class FormData(
         val drops: DropTable? = null,
         val riding: RideProperties? = null,
         val moving: MoveBehaviour? = null,
+        val behaviour: WildBehaviour? = null,
+        val ai: SpeciesAi? = null,
     )
 
     val baseStats: Map<Stat, Int> get() = overrides.baseStats ?: species.baseStats
@@ -90,6 +94,8 @@ class FormData(
     val weight: Float get() = overrides.weight ?: species.weight
     val riding: RideProperties get() = overrides.riding ?: species.riding
     val moving: MoveBehaviour get() = overrides.moving ?: species.moving
+    val behaviour: WildBehaviour get() = overrides.behaviour ?: species.behaviour
+    val ai: SpeciesAi get() = overrides.ai ?: species.ai
     val drops: DropTable get() = overrides.drops ?: species.drops
     val aspects: Set<String> get() = overrides.aspects
 

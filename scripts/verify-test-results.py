@@ -34,6 +34,8 @@ EXPECTED = {
         "com.cobblemon.paper.engine.cooking.CookingTest": 3,
         "com.cobblemon.paper.engine.data.LegacyPokemonImportTest": 4,
         "com.cobblemon.paper.engine.data.LegacyStoreImporterTest": 5,
+        "com.cobblemon.paper.engine.behaviour.WildDataTest": 4,
+        "com.cobblemon.paper.engine.behaviour.WildControllerTest": 6,
     },
     "storage-mysql": {
         "com.cobblemon.paper.storage.mysql.MysqlConfigTest": 4,

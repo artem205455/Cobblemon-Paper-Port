@@ -25,6 +25,7 @@ import com.cobblemon.paper.plugin.gameplay.FollowerService
 import com.cobblemon.paper.plugin.gameplay.GameplayService
 import com.cobblemon.paper.plugin.gameplay.RidingService
 import com.cobblemon.paper.plugin.gameplay.RuntimeData
+import com.cobblemon.paper.plugin.gameplay.WildBehaviourService
 import com.cobblemon.paper.plugin.gui.PokemonGuiListener
 import com.cobblemon.paper.plugin.listener.PlayerConnectionListener
 import com.cobblemon.paper.plugin.listener.PokemonEggListener
@@ -62,6 +63,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
     @Volatile private var worldNpcService: WorldNpcService? = null
     @Volatile private var ridingService: RidingService? = null
     @Volatile private var followerService: FollowerService? = null
+    @Volatile private var wildBehaviourService: WildBehaviourService? = null
     @Volatile private var packHost: ResourcePackHost? = null
     @Volatile private var duelService: DuelService? = null
     @Volatile private var legacyMigration: LegacyMigrationService? = null
@@ -103,6 +105,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
     val worldNpcs: WorldNpcService? get() = worldNpcService
     val riding: RidingService? get() = ridingService
     val followers: FollowerService? get() = followerService
+    val wildBehaviour: WildBehaviourService? get() = wildBehaviourService
     val blocks: WorldBlockService get() = WorldBlockService
     val resourcePackHost: ResourcePackHost? get() = packHost
     val resourcePackHostUrl: String get() = packHost?.takeIf { it.isRunning }?.url.orEmpty()
@@ -126,6 +129,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
         val rideService = RidingService(this)
         ridingService = rideService
         followerService = FollowerService(this)
+        wildBehaviourService = WildBehaviourService(this)
         packHost = ResourcePackHost(this)
         server.pluginManager.registerEvents(PlayerConnectionListener(this), this)
         server.pluginManager.registerEvents(PokemonGuiListener(this), this)
@@ -276,6 +280,13 @@ class CobblemonPaperPlugin : JavaPlugin() {
             logger.log(Level.WARNING, "Failed to stop Pokémon followers", e)
         }
         followerService = null
+
+        try {
+            wildBehaviourService?.shutdown()
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to stop wild Pokémon behaviour", e)
+        }
+        wildBehaviourService = null
 
         try {
             ridingService?.shutdown()
@@ -497,6 +508,11 @@ class CobblemonPaperPlugin : JavaPlugin() {
         )
         worldNpcService?.load()
         ridingService?.start()
+        try {
+            wildBehaviourService?.start()
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to start wild Pokémon behaviour", e)
+        }
         boot.game.startTasks()
         packHost?.start()
         val migration = LegacyMigrationService(this, boot.repo, boot.codec)

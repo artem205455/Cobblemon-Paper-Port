@@ -89,6 +89,7 @@ class WildSpawner(
         game.registerWildEntity(pokemon.uuid, stand.uniqueId)
         game.writeWildPayload(stand, pokemon)
         PokemonDisplay.attach(plugin, stand, pokemon)
+        plugin.wildBehaviour?.register(stand, pokemon)
         return true
     }
 
@@ -121,6 +122,7 @@ class WildSpawner(
                 game.registerWildEntity(pokemon.uuid, stand.uniqueId)
                 game.writeWildPayload(stand, pokemon)
                 PokemonDisplay.attach(plugin, stand, pokemon)
+                plugin.wildBehaviour?.register(stand, pokemon)
                 return true
             }
         }

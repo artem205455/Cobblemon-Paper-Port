@@ -134,12 +134,14 @@ class GameService private constructor(
 
     fun removeWildEntity(pokemonUuid: UUID) {
         val entityUuid = wildEntities.remove(pokemonUuid) ?: return
+        plugin.wildBehaviour?.unregister(entityUuid)
         val entity = Bukkit.getEntity(entityUuid)
         if (entity is ArmorStand) PokemonDisplay.remove(plugin, entity)
         entity?.remove()
     }
 
     fun updateWildEntity(pokemon: Pokemon) {
+        plugin.wildBehaviour?.syncPokemon(pokemon)
         val entityUuid = wildEntities[pokemon.uuid] ?: return
         val entity = Bukkit.getEntity(entityUuid) as? ArmorStand ?: return
         writeWildPayload(entity, pokemon)
@@ -237,6 +239,7 @@ class GameService private constructor(
             levelSnapshots[battle.battleId] = party.associate { it.uuid to it.level }
             session.markSeen(wild)
             plugin.sessions?.saveNow(session)
+            entity?.let { plugin.wildBehaviour?.pauseForBattle(it.uniqueId) }
             battle
         } catch (e: RuntimeException) {
             player.sendMessage(Component.text(e.message ?: "Could not start the battle.", NamedTextColor.RED))
@@ -563,7 +566,10 @@ class GameService private constructor(
             )
         }
 
-        wildStandFor(battle)?.let { PokemonDisplay.setStandBattle(plugin, it.uniqueId, false) }
+        wildStandFor(battle)?.let {
+            PokemonDisplay.setStandBattle(plugin, it.uniqueId, false)
+            plugin.wildBehaviour?.resumeAfterBattle(it.uniqueId)
+        }
         val capture = result.capture
         if (result.outcome == BattleOutcome.CAPTURE && capture != null) {
             val winner = result.winners.firstOrNull { it.type == com.cobblemon.paper.engine.battles.ActorType.PLAYER }

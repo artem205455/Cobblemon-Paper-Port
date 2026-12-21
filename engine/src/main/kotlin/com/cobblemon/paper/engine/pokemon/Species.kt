@@ -10,6 +10,8 @@
 package com.cobblemon.paper.engine.pokemon
 
 import com.cobblemon.paper.engine.abilities.AbilityPool
+import com.cobblemon.paper.engine.behaviour.SpeciesAi
+import com.cobblemon.paper.engine.behaviour.WildBehaviour
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.evolution.Evolution
 import com.cobblemon.paper.engine.evolution.PreEvolution
@@ -53,6 +55,10 @@ class Species(
     val riding: RideProperties = RideProperties.EMPTY,
     /** Original `behaviour.moving` block inherited by forms that do not override it. */
     val moving: MoveBehaviour = MoveBehaviour(),
+    /** Original `behaviour.combat`/`herd`/`resting` blocks. */
+    val behaviour: WildBehaviour = WildBehaviour.DEFAULT,
+    /** Original species `ai` task list. */
+    val ai: SpeciesAi = SpeciesAi.EMPTY,
 ) {
     /**
      * Mirrors the original Species.initialize: when a species declares forms,

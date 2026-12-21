@@ -81,6 +81,7 @@ class WorldMechanicsListener(private val plugin: CobblemonPaperPlugin) : Listene
             val stand = entity as? ArmorStand ?: continue
             val wild = game.readWildPokemon(stand) ?: continue
             com.cobblemon.paper.plugin.game.PokemonDisplay.attach(plugin, stand, wild)
+            plugin.wildBehaviour?.restoreIfWild(stand)
         }
     }
 

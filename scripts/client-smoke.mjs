@@ -1545,6 +1545,9 @@ async function main() {
       throw new Error(`No wild spawn marker appeared. Nearby: ${labels.join(' | ') || '<none>'}`)
     }
     log(`wild marker: ${entityText(wild)}`)
+    clearChat()
+    bot.chat('/execute if entity @e[tag=cobblemonpaper_wild,distance=..32] run say WILD_BEHAVIOUR_TRACKED')
+    await waitForChat('WILD_BEHAVIOUR_TRACKED', 4000)
     const wildDisplay = await waitForItemDisplay(wild.position, 2)
     if (!wildDisplay) throw new Error('Wild Pokémon marker has no visible ItemDisplay model')
     await tpNear(wild, 2.0)

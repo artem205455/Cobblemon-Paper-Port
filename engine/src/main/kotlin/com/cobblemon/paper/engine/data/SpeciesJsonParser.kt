@@ -10,6 +10,9 @@
  */
 package com.cobblemon.paper.engine.data
 
+import com.cobblemon.paper.engine.behaviour.SpeciesAi
+import com.cobblemon.paper.engine.behaviour.SpeciesAiParser
+import com.cobblemon.paper.engine.behaviour.WildBehaviour
 import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.evolution.EvolutionJsonParser
 import com.cobblemon.paper.engine.experience.ExperienceGroup
@@ -67,6 +70,8 @@ object SpeciesJsonParser {
             drops = parseDrops(json.obj("drops")) ?: DropTable.EMPTY,
             riding = parseRidingProperties(json.obj("riding")),
             moving = parseMoveBehaviour(json.obj("behaviour")?.obj("moving")) ?: MoveBehaviour(),
+            behaviour = WildBehaviour.parse(json.obj("behaviour")) ?: WildBehaviour.DEFAULT,
+            ai = SpeciesAiParser.parse(json.get("ai")) ?: SpeciesAi.EMPTY,
         )
 
         val formsJson = json.array("forms")
@@ -105,6 +110,8 @@ object SpeciesJsonParser {
             drops = parseDrops(json.obj("drops")),
             riding = json.obj("riding")?.let(::parseRidingProperties),
             moving = json.obj("behaviour")?.obj("moving")?.let { parseMoveBehaviour(it) },
+            behaviour = WildBehaviour.parseForm(json.obj("behaviour"), species.behaviour),
+            ai = SpeciesAiParser.parse(json.get("ai")),
         )
         return FormData(json.string("name") ?: "Normal", species, override)
     }
