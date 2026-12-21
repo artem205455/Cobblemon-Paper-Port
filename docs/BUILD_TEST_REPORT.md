@@ -2,23 +2,30 @@
 
 ## Статус
 
-**РЕАЛЬНАЯ СБОРКА, 214 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
+**РЕАЛЬНАЯ СБОРКА, 235 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
 MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ (ВКЛЮЧАЯ ПРИГЛАШЕНИЕ, ДВА КЛИКА, ЭКРАН ОЖИДАНИЯ И ОТСЧЁТ /duel, WILD-ПОВЕДЕНИЕ)
 И ПЕРЕЗАПУСК СЕРВЕРА ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
 
+Финальный этап добавил полный Kotlin MoLang runtime, generic
+`BehaviourBrain` с исполнением оригинальных конфигурационных/onAdd/
+onRemove/undo/script-скриптов и memory/activity/task dispatch, подключение
+brain к Pasture/Wild/Follower runtime и полный жизненный цикл покемона
+(fullness, metabolism, interaction cooldowns, feeding, faint/sleep/heal,
+`canDropHeldItem`, persistence).
+
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50846594848
-- Коммит проверки: `9edf57f`
-- Job: `Build, test and verify JAR` (`156932397001`)
-- Результат: **success** за 7m 17s (сборка/214 тестов, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50870149581
+- Коммит проверки: `58ef20b`
+- Job: `Build, test and verify JAR` (`157014570799`)
+- Результат: **success** за 8m 22s (сборка/235 тестов, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
-  Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0, Stage 5
-  owned/pasture/follower AI, slathered saccharine logs, environment-тики
-  saccharine leaves и wool visibility, shearing/
-  eats-grass/fox berry harvest/bee pollination/Alpha level matching,
-  follower send/follow/recall с маркером и ItemDisplay, wild-маркер
-  `cobblemonpaper_wild`, сгенерированный pack с моделями блоков
+  Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0, финальный
+  MoLang/BehaviourBrain/lifecycle, Stage 5 owned/pasture/follower AI,
+  slathered saccharine logs, environment-тики saccharine leaves и wool
+  visibility, shearing/eats-grass/fox berry harvest/bee pollination/Alpha
+  level matching, follower send/follow/recall с маркером и ItemDisplay,
+  wild-маркер `cobblemonpaper_wild`, сгенерированный pack с моделями блоков
   `saccharine_leaves`/`saccharine_log`/`saccharine_log_slathered` и
   проверкой перезапуска)
 
@@ -229,7 +236,7 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `156854640318`, run `50824294309` — 6m 53s).
+Результат smoke test: **PASSED** (job `157014570799`, run `50870149581` — 8m 22s).
 Артефакты при этом не загружались и не публиковались. Размер и SHA-256
 сгенерированного пака: `169237450` байт,
 `18d24e70ba9c025048cabb14df25061a4f4af24403fdcd71e3cce5d3f3fdc563`;
@@ -243,19 +250,21 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
-| `engine` | 155 | Все прошли |
+| `engine` | 174 | Все прошли |
 | `storage-mysql` | 16 | Все прошли, MySQL 8.4 Testcontainers |
-| `plugin` | 21 | Все прошли |
+| `plugin` | 23 | Все прошли |
 | `duel-protocol` | 14 | Все прошли |
 | `velocity` | 8 | Все прошли |
-| **Итого** | **214** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **235** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
-- `engine`: `StatsTest` (3), `PokemonJsonCodecTest` (11, включая
+- `engine`: `StatsTest` (3), `PokemonJsonCodecTest` (12, включая
   восстановление legacy payload без `health` в полное HP, отказ при
   `health > maxHealth` и round-trip flag species features `sheared`/
-  `has_nectar` в `flags` без изменения числовых `features`),
+  `has_nectar` в `flags` без изменения числовых `features`, а также
+  persistence/validation fullness, interactionCooldowns и
+  canDropHeldItem),
   `PlayerStoresTest` (7), `PokemonProgressTest` (3),
   `FilePokemonStoreRepositoryTest` (4: пустое хранилище с revision 0,
   round-trip party/PC/покедекса/PC-боксов через локальные JSON-файлы,
@@ -299,6 +308,17 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   видимость), `BehaviourDataTest` (7: загрузка оригинальных behaviours/
   MoLang, парсинг конфигураций/условных задач, resolved owned/wild/fox/bee
   графы, auto-детект, Molang ternary/сравнения/`q.length`),
+  `BehaviourBrainTest` (5: rich `q.entity` условия owned-поведений,
+  исполнение оригинального fox-скрипта и его задач, оригинальный
+  `wander_around_hive` через memory-функции, истечение memories,
+  onAdd/activity_change/memory_aspect/run_script/onRemove/undo, реальные
+  vulpix `apply_species_properties`+`apply_fox_properties` → pickup
+  config), `MolangEngineTest` (5: реальные `apply_species_properties`/
+  `apply_fox_properties`/`stepsound_standard_large`/`home_walk_task`,
+  loop/break/continue/array/string/standard functions и legacy aliases),
+  `PokemonLifecycleTest` (8: grass-knot fullness, feeding, metabolism
+  rate/ticks, interaction cooldowns, faint/recovery, sleep/PP, heal,
+  held-item droppable),
   `SaccharineLeafRulesTest` (3: drip/destroy вероятности, waterlogging
   reset, перенос мёда вниз), `CookingTest` (3), `LegacyPokemonImportTest` (4),
   `LegacyStoreImporterTest` (5: старый party JSON, старый PC store,
@@ -308,7 +328,9 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   `MysqlConfigTest` (4: host из букв/цифр/точек/дефиса/подчёркивания,
   `sslMode=PREFERRED` и `allowPublicKeyRetrieval` в JDBC URL, разбор
   `host:port` и `jdbc:mysql://...`, отказ при недопустимом host/port).
-- `plugin`: `PlayerSessionTest` (4), `GameplayServiceTest` (5),
+- `plugin`: `PlayerSessionTest` (6, включая party second tick:
+  пробуждение/лечение/fullness/cooldowns вне боя и sleep-heal партии),
+  `GameplayServiceTest` (5),
   `ConfigTextTest` (4: парсинг database при незакрытой кавычке в строке
   выше, host из букв/цифр с `:port`, экранированные символы, лишние
   отступы/табы/комментарии и отсутствующие ключи),
@@ -381,7 +403,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=f5e4c70fe10e0c3fa1ad1befcceac804659f7cb10af6953012ac14b3e831a499`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=25b088ba2f1f2eb265956a73945f326b71e5befd39b839d954245eb1ec07c39f`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`
@@ -674,7 +696,14 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   а не полная физика `OmniPathNavigation`; hive occupancy истекает по
   таймерам и повышает honey level, но не пересоздаёт сохранённых wild
   покемонов; `saccharine_leaves` не симулирует waterlogging/random-tick/
-  ambient drip; fox item pickup, `pokemon_owned`/pasture AI и полный
-  brain-editor/MoLang event scripting не исполняются; Java pose-кастомизации
+  ambient drip в старом описании (новый `SaccharineLeavesService` делает
+  random-tick перенос мёда, waterlogging и ambient drip). Движение
+  wild/owned/follower всё ещё использует серверный A* по маркерам, а не
+  полную `OmniPathNavigation`/Mob физику; оригинальные behaviours/MoLang
+  теперь исполняются `BehaviourBrain` и полным Kotlin MoLang runtime
+  (конфигурационные/onAdd/onRemove/undo/script-скрипты, memories,
+  activities, built-in и host task handlers), но часть world-задач и
+  sensors по-прежнему реализована в существующих Paper-контроллерах, а
+  неизвестные задачи записываются в `unknownTasks`; Java pose-кастомизации
   моделей (скрытие wool-костей при `sheared`) не применяются к JSON rig;
   внешний вид анимаций wild-покемонов не проверялся в графическом клиенте.

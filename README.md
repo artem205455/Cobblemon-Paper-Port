@@ -181,6 +181,40 @@ features.
   `DRIPPING_HONEY` particles. Mareep/Wooloo/Dubwool rigs hide and restore the
   original wool bones while `sheared`, Wooloo/Dubwool play `eat`, and
   Dubwool `sleep`/`faint` fall back to the original named clips.
+- **Final stage — full MoLang, generic behaviour brain and Pokémon lifecycle**
+  — the Kotlin MoLang engine now implements values (`MoNumber`, `MoString`,
+  `MoNull`, `MoArray`, `MoObject`), objects with methods and zero-argument
+  property getters, `q`/`query`, `c`/`context`, `v`/`variable` and `t`/`temp`
+  scopes, strings/escapes/comments, full operator precedence, ternary
+  expressions and blocks, member/index assignments and compound assignments,
+  `loop`, `for_each`, `return`, `break`/`continue`, dotted method calls,
+  standard math/string/array/variable functions, `run_script`, `run_molang`,
+  dates, sounds, pickup-item creation and execution limits while keeping the
+  legacy flat-map API. `BehaviourData` resolves original conditions with the
+  full MoLang scope, tracks `executeEarly` scripts and resolves original
+  script identifiers by namespace/file name as well as inline script entries.
+  `BehaviourBrain` executes the original `apply_species_properties`,
+  `apply_fox_properties`, `apply_bee_properties`, `onAdd`, `onRemove`/`undo`
+  and task scripts, keeps expiring memories with the original query
+  functions (`has_memory_value`, `lacks_memory_value`, `set_uuid_memory`,
+  `erase_memory`, `get_position_memory`, `get_wander_control_memory`,
+  `is_doing_activity`), resolves activities by core/current priority and
+  dispatches built-in `activity_change`, `run_script`/`script` and
+  `memory_aspect` tasks plus host task handlers. `PokemonBehaviourQuery`
+  builds the real `q.entity` config/behaviour/movement/resting/combat/herd/
+  blockInteract/world/biome/owner query object and converts script-created
+  `config.pickup_items` back into engine items. Pasture, wild and released
+  party follower services create and tick these brains, re-apply on state
+  changes, persist aspect changes and clean up on removal. Pokémon now has
+  the original persisted `currentFullness`, `metabolismCycle`,
+  `interactionCooldowns`, `canDropHeldItem`/`swapHeldItem`, `faintedTimer`/
+  `healTimer`, `feedPokemon`/`loseFullness`/`isFull`, grass-knot
+  `getMaxFullness`, metabolism rate, passive heal/fainted awakening,
+  `didSleep` half-health/half-PP recovery and `heal`/`canBeHealed`; party
+  second ticks run from `PlayerSessionService.tickSecond` every second outside
+  battle, sleeping at dawn heals the party, and Pasture eating now checks
+  fullness, feeds the Pokémon and uses `swapHeldItem`/`canDropHeldItem`.
+
 - **Cooking** — original seasonings (84 files + the 70 berries sideloaded as
   seasonings), shape/shapeless campfire pot recipes (116) and
   `aprijuices.json` (`statPointFlavourThresholds`,
@@ -701,8 +735,8 @@ the pinned Cobblemon data (including `ride_settings`, `seasonings` and
 scripts`), builds all modules with the Gradle Wrapper, runs engine tests
 (including real Showdown battles in GraalJS), MySQL Testcontainers tests,
 plugin tests, duel protocol tests and Velocity router tests, verifies that
-the mandatory suites actually executed (**214 tests**: engine 155,
-storage-mysql 16, plugin 21, duel-protocol 14, velocity 8), and verifies the
+the mandatory suites actually executed (**235 tests**: engine 174,
+storage-mysql 16, plugin 23, duel-protocol 14, velocity 8), and verifies the
 resulting Shadow JAR (relocations, original data resources and indexes,
 converted Pokémon/NPC geometry index, Showdown archive, no
 Fabric/Forge/NeoForge classes, no server-provided Paper/SLF4J classes) and
@@ -727,11 +761,13 @@ checks `RESTART_SMOKE_RESULT PASSED` (reused pack fingerprint, restored
 party, PC, nickname, Pokédex progress, healing and no load errors). CI does
 not upload artifacts or create releases.
 
-Latest green run (214 tests, Stage 5 owned/pasture/follower AI, slathered
-saccharine logs, saccharine leaves environment ticks and wool visibility,
-plus Stage 4 wild behaviour, Shadow JAR and Velocity plugin JAR, resource
-integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test on JDK 25 with
-GraalJS 25.0.0, real client bot including starter ball, spawn egg menu,
+Latest green run (235 tests, final stage full Kotlin MoLang runtime,
+generic BehaviourBrain executing original scripts, Pokémon fullness/
+metabolism/sleep/cooldowns lifecycle, Stage 5 owned/pasture/follower AI,
+slathered saccharine logs, saccharine leaves environment ticks and wool
+visibility, plus Stage 4 wild behaviour, Shadow JAR and Velocity plugin JAR,
+resource integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test on JDK 25
+with GraalJS 25.0.0, real client bot including starter ball, spawn egg menu,
 Poké Ball models, caught Pokémon follower send/follow/10-block owner
 teleport/recall with persistent carrier and visible ItemDisplay, original
 skeletal rig animation with rig-scale correction, locator origins, pose
@@ -739,9 +775,9 @@ conditions and quirk playback/far-rig throttling, `cobblemonpaper_wild`
 wild behaviour marker, `/duel` invitation, two-click selection, waiting
 screen and shared countdown, and restart persistence; the generated pack
 includes the saccharine leaves and log/slathered log block item models):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50846594848
-(job `156932397001`, commit `9edf57f`, success 7m 17s; Paper JAR SHA-256
-`2e0129792873755e8643382de87762cb5e461225d4d2371fb378efff80ea61da`;
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50870149581
+(job `157014570799`, commit `58ef20b`, success 8m 22s; Paper JAR SHA-256
+`25b088ba2f1f2eb265956a73945f326b71e5befd39b839d954245eb1ec07c39f`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
 generated pack `169237450` bytes, SHA-256
@@ -827,25 +863,32 @@ generated pack `169237450` bytes, SHA-256
   pollination, Alpha party level matching and thrown-ball anger memory.
   Hive occupants expire after the original 2400/600-tick timers and update
   honey level, but stored wild Pokémon are not re-created as release
-  entities. Stage 5 owned/pasture/follower AI uses the server-side A* grid
-  controller over Paper marker entities, not the original Minecraft Mob
-  brain/task engine or `OmniPathNavigation` physics. The full original
-  `behaviours/**` data and `molang/**` scripts are loaded, parsed and
-  resolved, but only the implemented wild/owned/pasture/follower tasks
-  execute; arbitrary custom tasks/events from future behavior JSONs remain
-  parsed data, and MoLang script execution covers the assignment subset, not
-  the full original object/function event VM. Pasture item fullness is used
-  for cooldown/healing effects but is not persisted as the original fullness
-  meter; pasture wander targets stay within 9 blocks of the current position
-  (inside the original 32-block tether), and pastured non-party Pokémon do
-  not run the rare `move_to_owner` task. Slathered log fluid reversion
-  checks direct water/lava neighbours every second rather than fluid amount
-  >3 flow levels, its vanilla particles approximate the original custom
-  packet, and dispenser slathering/unsathering is not implemented. Original
-  Java model pose customizations beyond the implemented Mareep/Wooloo/Dubwool
-  wool visibility and named clips are not applied to the converted JSON rig.
-  Wild/owned/follower graphical animation appearance and smoothness still
-  need a graphical client check.
+  entities. Hive occupants expire after the original 2400/600-tick timers and
+  update honey level, but stored wild Pokémon are not re-created as release
+  entities. Wild, owned/pasture and follower movement still uses the
+  server-side A* grid controller over Paper marker entities rather than the
+  original Minecraft `OmniPathNavigation`/Mob physics and the full set of
+  Minecraft brain sensors. The original `behaviours/**` data and `molang/**`
+  scripts are now parsed, resolved and executed by `BehaviourBrain` with the
+  full Kotlin MoLang runtime (original auto/species configuration scripts,
+  onAdd/onRemove/undo, memory queries and built-in `activity_change`/
+  `run_script`/`memory_aspect` tasks), while the existing Paper controllers
+  still own movement, attacks, eating, harvesting and other world task
+  handlers; task names not handled by the generic brain or a host handler are
+  recorded in `unknownTasks` instead of silently pretending to run. Pasture
+  pickup items come from the executed original scripts with the parsed
+  `PickupRules` list as fallback. `currentFullness`, `metabolismCycle`,
+  `interactionCooldowns` and `canDropHeldItem` are persisted; pasture wander
+  targets stay within 9 blocks of the current position (inside the original
+  32-block tether), and pastured non-party Pokémon still do not run the rare
+  `move_to_owner` task. Slathered log fluid reversion checks direct water/lava
+  neighbours every second rather than fluid amount >3 flow levels, its vanilla
+  particles approximate the original custom packet, and dispenser
+  slathering/unsathering is not implemented. Original Java model pose
+  customizations beyond the implemented Mareep/Wooloo/Dubwool wool visibility
+  and named clips are not applied to the converted JSON rig. Wild/owned/follower
+  graphical animation appearance and smoothness still need a graphical client
+  check.
 - Riding mounts are real controlled entities (`Horse`, `OakBoat`,
   `HappyGhast`) that are invisible themselves and show a separate Pokémon
   `ItemDisplay` model; world NPC trainers show a converted original NPC

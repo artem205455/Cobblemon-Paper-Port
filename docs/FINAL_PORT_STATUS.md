@@ -5,9 +5,11 @@
 **СТАТУС: ВСЕ 6 ДОПОЛНИТЕЛЬНЫХ СИСТЕМ (модели/текстуры/звуки и
 отображение покемонов/блоков, реальные маунты, PC GUI
 поиск/drag/detail, doubles GUI, миграция старых миров/БД, встроенный
-хостинг resource pack) И STAGE 5 (owned/pasture/follower AI, slathered
-saccharine logs, environment-тики saccharine leaves, wool visibility)
-РЕАЛИЗОВАНЫ И ПОДТВЕРЖДЕНЫ ЗЕЛЁНЫМ CI С РЕАЛЬНЫМ
+хостинг resource pack), STAGE 5 (owned/pasture/follower AI, slathered
+saccharine logs, environment-тики saccharine leaves, wool visibility) И
+ФИНАЛЬНЫЙ ЭТАП (полный Kotlin MoLang runtime, generic BehaviourBrain с
+реальным исполнением оригинальных скриптов, полный жизненный цикл
+покемонов) РЕАЛИЗОВАНЫ И ПОДТВЕРЖДЕНЫ ЗЕЛЁНЫМ CI С РЕАЛЬНЫМ
 КЛИЕНТСКИМ БОТОМ, ВКЛЮЧАЯ ПЕРЕЗАПУСК СЕРВЕРА.**
 
 Текущее дерево содержит серверный движок с оригинальными видами (1025),
@@ -38,7 +40,7 @@ Cobblemon в resource pack (геометрия покемонов, форм, shi
 конвертируется в Java-модели и отображается ItemDisplay) и встроенным
 HTTP-хостингом этого пака с переиспользованием по fingerprint.
 
-Всё это подтверждено зелёным CI (сборка, **214 тестов**, Shadow JAR,
+Всё это подтверждено зелёным CI (сборка, **235 тестов**, Shadow JAR,
 проверка целостности ресурсов и SHA-256, smoke-запуск на реальном Paper
 1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, встроенный
 pack host и подключённым клиентским ботом, который прошёл загрузку пака,
@@ -231,20 +233,92 @@ GUI, поиск/drag/detail, doubles, приглашение/принятие/д
   `saccharine_log`/`saccharine_log_slathered` в
   `GeneratedResourcePackTest`.
 
-Ограничения Stage 5: owned/pasture/follower AI использует серверный A* по
-маркерам, а не полный оригинальный Mob brain/`OmniPathNavigation`;
-оригинальные `behaviours/**` и `molang/**` загружаются, разбираются и
-резолвятся, но исполняются только реализованные wild/owned/pasture/
-follower задачи, а MoLang-скрипты — в подмножестве присваиваний, не в
-полном object/function event VM. Fullness не хранится как отдельный
-meter (используется для cooldown/heal), wander-цель пастбища ограничена
-9 блоками от текущей позиции внутри tether 32, редкий `move_to_owner`
-для pastured non-party не исполняется; slathered reversion проверяет
-прямую воду/лаву раз в секунду, а не fluid amount >3, частицы —
-ванильные (не оригинальный пакет), dispenser-поведение не реализовано;
-графический рендер новых анимаций/скрытия шерсти всё ещё требует
-проверки в Minecraft-клиенте (бот проверяет сущности/пак/механику, не
-пиксели).
+Ограничения Stage 5 (часть закрыта финальным этапом ниже): owned/pasture/
+follower AI использует серверный A* по маркерам, а не полный оригинальный
+Mob brain/`OmniPathNavigation`; на момент Stage 5 `behaviours/**` и
+`molang/**` только разбирались/резолвились, а финальный этап добавил
+полный Kotlin MoLang VM, исполнение оригинальных скриптов, generic
+`BehaviourBrain` и отдельный persisted fullness meter. Остаются:
+wander-цель пастбища ограничена 9 блоками от текущей позиции внутри
+tether 32, редкий `move_to_owner` для pastured non-party не исполняется;
+slathered reversion проверяет прямую воду/лаву раз в секунду, а не fluid
+amount >3, частицы — ванильные (не оригинальный пакет), dispenser-
+поведение не реализовано; графический рендер новых анимаций/скрытия
+шерсти всё ещё требует проверки в Minecraft-клиенте (бот проверяет
+сущности/пак/механику, не пиксели).
+
+### Финальный этап — полный MoLang, BehaviourBrain и жизненный цикл покемонов
+
+- Полный Kotlin MoLang runtime: `MolangValue.kt` (`MoNumber`, `MoString`,
+  `MoNull`, `MoArray` с `append`/`insert`/`delete`, `MoObject` с
+  properties/methods/zero-arg getters, `MolangScope` с `q`/`query`,
+  `c`/`context`, `v`/`variable`, `t`/`temp` и legacy flat-map bridge) и
+  `Molang.kt` (лексер строк/escape/комментариев/чисел с экспонентой,
+  полный приоритет операторов, ternary-блоки, присваивания и compound/
+  member/index assignments, `loop`, `for_each`, `return`, `break`/
+  `continue`, dotted method calls, math/string/array/variable функции,
+  `run_script`, `run_molang`, даты, звуки, `create_pickup_item`, лимиты
+  операций/рекурсии/итераций/вложенности). Legacy API `eval`/`tryEval`/
+  `boolean`/`execute` сохранён и использует тот же интерпретатор.
+- `BehaviourData`/`BehaviourRegistry` резолвят условия и задачи с полным
+  `MolangScope` (`resolve(..., MolangScope)`, `resolveAuto(..., scope)`),
+  учитывают `executeEarly`, отдельные `earlyScripts`/`lateScripts`,
+  находят оригинальные скрипты по namespace/имени файла и исполняют
+  inline-скрипты; `MolangScripts.execute` исполняет настоящие скрипты из
+  `molang/**` с аргументами `context.arg_N`. Это подтверждено
+  `MolangEngineTest`: реальные `apply_species_properties`,
+  `apply_fox_properties`, `stepsound_standard_large` и `home_walk_task`
+  исполняются в тестах, а не только парсятся.
+- Generic `BehaviourBrain`: резолвит auto и species behaviours, исполняет
+  конфигурационные скрипты и `onAdd`/`onRemove`/`undo`, хранит memories с
+  истечением и оригинальными query-функциями (`has_memory_value`,
+  `lacks_memory_value`, `set_uuid_memory`, `erase_memory`,
+  `get_position_memory`, `get_wander_control_memory`, `is_doing_activity`),
+  поддерживает activity switching, core/current priorities, встроенные
+  `activity_change`, `run_script`/`script`, `memory_aspect`, host
+  `taskHandler`, `unknownTasks` и диагностику `scriptErrors`.
+  `PokemonBehaviourQuery` строит реальный `q.entity` с config/data/
+  behaviour/moving/resting/combat/herd/blockInteract/world/biome/owner,
+  `heal`/`walk_to`/pathfinding malus/`set_can_float` и конвертирует
+  `config.pickup_items` обратно в `ObtainableItem`.
+- Paper runtime: `PastureService`, `WildBehaviourService` и
+  `FollowerService` создают и тикают `BehaviourBrain` для pastured, wild и
+  released party follower покемонов, обновляют живое состояние мира/владельца/
+  боя, перерезолвят поведение при смене состояния, сохраняют aspect-
+  изменения и останавливают brain при удалении/выгрузке. `PastureService`
+  использует script-produced pickup items (с fallback на
+  `PickupRules.effectiveItems`), а `WildBehaviour` разбирает оригинальный
+  `behaviour.blockInteract` (`immuneToSweetBerryBushBlock`,
+  `immuneToCobwebBlock`, `canStandOnPowderSnow`,
+  `canPathThroughSaccLeaves`).
+- Жизненный цикл: `Pokemon` получил `currentFullness` (clamp по
+  grass-knot `getMaxFullness`), `metabolismCycle`, `interactionCooldowns`,
+  `canDropHeldItem`/`swapHeldItem`, `faintedTimer`/`healTimer`,
+  `feedPokemon`/`loseFullness`/`isFull`, оригинальный metabolism rate,
+  `tickMetabolism`/`tickInteractionCooldown`, faint-переход (сброс статуса,
+  friendship, recoil/damage_taken progress, таймеры), `heal`, `didSleep`
+  (половина HP, лечение статуса, половина PP), `canBeHealed`.
+  `PokemonJsonCodec` сохраняет/проверяет `fullness`,
+  `interactionCooldowns` и `canDropHeldItem`; `PlayerSessionService`
+  выполняет party second tick вне боя (пробуждение, passive heal, fullness/
+  cooldowns), `PlayerBedLeaveEvent` на рассвете лечит партию, а
+  `PastureService` тикает metabolism/cooldowns и использует
+  `feedPokemon`/`swapHeldItem`/`canDropHeldItem` при еде и подборе.
+- Тесты финального этапа: `PokemonLifecycleTest` (8 — fullness/grass-knot,
+  feeding, metabolism rate/ticks, cooldowns, faint/recovery, sleep/PP,
+  heal, held item droppable), `BehaviourBrainTest` (5 — rich owned query
+  conditions, original fox script/tasks, `wander_around_hive` memory
+  script, expiry, `onAdd`/`activity_change`/`memory_aspect`/`run_script`/
+  `onRemove`/`undo`, реальные vulpix scripts → pickup config),
+  `MolangEngineTest` (5), плюс обновлённые `PokemonJsonCodecTest` и
+  `PlayerSessionTest` (party tick/sleep heal).
+- Остаточные ограничения финального этапа: движение wild/owned/follower
+  всё ещё использует серверный A* по маркерам, а не полную
+  `OmniPathNavigation`/Minecraft Mob физику; сенсоры и часть world-задач
+  остаются реализованными в существующих Paper-контроллерах, а не один-в-
+  один перенесёнными классами Minecraft Brain; неизвестные задачи
+  записываются в `unknownTasks`; графическая проверка анимаций/рендера
+  в реальном Minecraft-клиенте не выполнялась в этом окружении.
 
 Это всё ещё **не полный автономный порт Cobblemon**: для покемонов с
 оригинальными poser/клипами реализован серверный скелетный rig (по одному
@@ -293,8 +367,8 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50846594848
-  (job `156932397001`, коммит `9edf57f`, 214 тестов, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50870149581
+  (job `157014570799`, коммит `58ef20b`, 235 тестов, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
   test на JDK 25 с GraalJS 25.0.0, реальный клиентский бот включая
   стартовый покебол, меню яиц призыва, модели покеболов, follower
@@ -307,10 +381,10 @@ PC GUI, а не полным фоном; часть условий спавна/
   исправленным масштабом, locator-позициями, pose-условиями и
   quirk-клипами, throttling дальних rig, Snowstorm-частицы/action effects,
   extra-cube модели и зеркальные кубы, приглашение/два клика/экран
-  ожидания/отсчёт `/duel` и проверка перезапуска — success, 7m 17s).
+  ожидания/отсчёт `/duel` и проверка перезапуска — success, 8m 22s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `2e0129792873755e8643382de87762cb5e461225d4d2371fb378efff80ea61da`;
+  `25b088ba2f1f2eb265956a73945f326b71e5befd39b839d954245eb1ec07c39f`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
 - Итоговый Velocity JAR в CI:
@@ -322,8 +396,8 @@ PC GUI, а не полным фоном; часть условий спавна/
   (`Resource pack integrity verified: files=248817 item_definitions=118189
   models=117637`; проверены `testzip`, уникальность имён, обязательные записи
   и ссылки моделей/родителей/текстур).
-- Обязательные проверки CI: **214 тестов** (engine 155, storage-mysql 16,
-  plugin 21, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
+- Обязательные проверки CI: **235 тестов** (engine 174, storage-mysql 16,
+  plugin 23, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/
   NPC/NPC preset/mechanics/ride settings/seasonings/cooking recipe
   индексы, `showdown.zip`/`showdown.json`, оригинальные ассеты в JAR и
@@ -952,25 +1026,27 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50846594848`, коммит
-      `9edf57f`).
-- [x] Обязательные написанные тесты выполняются и проходят (214 тестов,
-      engine 155 / storage-mysql 16 / plugin 21 / duel-protocol 14 /
+- [x] Модули компилируются в реальном CI (run `50870149581`, коммит
+      `58ef20b`).
+- [x] Обязательные написанные тесты выполняются и проходят (235 тестов,
+      engine 174 / storage-mysql 16 / plugin 23 / duel-protocol 14 /
       velocity 8), включая `StarterSelectorTest`, `ConfigTextTest`,
       `VisualAnimationTest` (реальные poser/клипы Slowpoke/Slaking/Bulbasaur
       и Molang), `FollowerNavigationTest` (7 тестов движения/препятствий/
       воды/полёта/телепорта/скорости), `FollowerDataTest` (реальные
       `behaviour.moving` Pikachu/Yanma/Noctowl/Haxorus),
       `OwnedBehaviourTest` (12), `BehaviourDataTest` (7),
-      `SaccharineLeafRulesTest` (3) и
+      `BehaviourBrainTest` (5), `MolangEngineTest` (5),
+      `PokemonLifecycleTest` (8), `SaccharineLeafRulesTest` (3) и
       `GeneratedResourcePackTest` для яиц призыва, locator'ов, per-bone
       моделей rig и моделей saccharine logs.
-- [x] CI успешно завершён (run `50846594848`, job `156932397001`, 7m 17s,
-      включая Paper runtime smoke на JDK 25, Stage 5 и wild-поведение).
+- [x] CI успешно завершён (run `50870149581`, job `157014570799`, 8m 22s,
+      включая Paper runtime smoke на JDK 25, финальный MoLang/Brain/
+      lifecycle, Stage 5 и wild-поведение).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`2e0129792873755e8643382de87762cb5e461225d4d2371fb378efff80ea61da`)
+      (`25b088ba2f1f2eb265956a73945f326b71e5befd39b839d954245eb1ec07c39f`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
       `scripts/verify-velocity-jar.sh`. 
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
@@ -1072,17 +1148,32 @@ PC GUI, а не полным фоном; часть условий спавна/
       `sheared` и добавляет `eat`/`sleep`/`faint` named-клипы; проверено
       `BehaviourDataTest` (7), `SaccharineLeafRulesTest` (3),
       `GeneratedResourcePackTest` и Paper smoke.
-- [ ] Остаточные ограничения Stage 5: owned/pasture/follower AI — серверный
-      A*, а не полный Mob brain/`OmniPathNavigation`; оригинальные
-      behaviours/MoLang загружаются/разбираются/резолвятся, но исполняются
-      только реализованные задачи, а скрипты — в подмножестве присваиваний,
-      не в полном event VM; fullness не хранится отдельным meter; wander
-      пастбища ограничен 9 блоками вокруг текущей позиции; редкий
-      `move_to_owner` для pastured non-party не исполняется; slathered
-      revert проверяет прямую воду/лаву раз в секунду (не fluid amount >3),
-      частицы ванильные, dispenser-поведение не реализовано; графический
-      рендер новых анимаций/скрытия шерсти не проверялся в Minecraft-
-      клиенте.
+- [x] Финал полный MoLang/Brain: Kotlin MoLang runtime с values/objects/
+      arrays/scope/statements/loops/returns/standard functions/scripts,
+      rich-scope resolve и реальное исполнение оригинальных
+      `apply_species_properties`/`apply_fox_properties`/
+      `apply_bee_properties`/`stepsound_*`/`home_walk_task`/
+      `wander_around_hive`; `BehaviourBrain` с memories/activities/priority/
+      built-in tasks/onAdd/onRemove/undo и подключением к Pasture, Wild и
+      Follower runtime; проверено `MolangEngineTest` (5) и
+      `BehaviourBrainTest` (5).
+- [x] Финал жизненный цикл: `currentFullness`/`metabolismCycle`/
+      `interactionCooldowns`/`canDropHeldItem`/`swapHeldItem`/
+      `faintedTimer`/`healTimer`, feeding/metabolism/cooldowns/faint/sleep/
+      heal, persistence в `PokemonJsonCodec`, party second tick и dawn-sleep
+      heal; проверено `PokemonLifecycleTest` (8), `PokemonJsonCodecTest`
+      (12) и `PlayerSessionTest` (6).
+- [ ] Остаточные ограничения финального этапа: wild/owned/follower движение
+      — серверный A* по маркерам, а не полная оригинальная
+      `OmniPathNavigation`/Minecraft Mob физика и не все оригинальные
+      Brain-сенсоры (сенсоры/часть world-задач остаются в Paper-
+      контроллерах; неизвестные задачи пишутся в `unknownTasks`); wander
+      пастбища ограничен 9 блоками вокруг текущей позиции (внутри tether
+      32); редкий `move_to_owner` для pastured non-party не исполняется;
+      slathered revert проверяет прямую воду/лаву раз в секунду (не fluid
+      amount >3), частицы ванильные, dispenser-поведение не реализовано;
+      графический рендер новых анимаций/скрытия шерсти и wild/follower
+      внешнего вида не проверялся в реальном Minecraft-клиенте.
 
 **Вывод:** это рабочий серверный порт с движком, настоящими Showdown-боями
 (singles и doubles), захватом, эволюцией, Pokédex, спавном, MySQL, GUI,
