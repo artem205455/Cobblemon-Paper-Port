@@ -35,6 +35,7 @@ val originalSpecies = originalData.resolve("species")
 val generatedSpeciesIndexDir = layout.buildDirectory.dir("generated/species-index").get().asFile
 val generatedOriginalAssetIndexDir = layout.buildDirectory.dir("generated/original-asset-index").get().asFile
 val generatedPokemonModelIndexDir = layout.buildDirectory.dir("generated/pokemon-model-index").get().asFile
+val generatedPokemonParticleIndexDir = layout.buildDirectory.dir("generated/pokemon-particle-index").get().asFile
 
 require(originalSpecies.isDirectory) {
     "Cobblemon source resources not found at ${originalSpecies.absolutePath}. " +
@@ -49,8 +50,12 @@ val copiedAssetDirectories = listOf(
     "sounds",
     "textures/pokemon",
     "textures/npcs",
+    "textures/particle",
     "textures/gui/pc/wallpaper",
 )
+// Original Snowstorm particle JSON is copied into the JAR for server-side
+// parsing; the textures are streamed into the Resource Pack.
+val copiedParticleDirectories = listOf("bedrock/particles")
 // Server-side original animation data (animation clips and posers/controllers).
 // These are read from the JAR to animate the converted models; they are not
 // streamed into the client resource pack verbatim.
@@ -81,6 +86,7 @@ val copiedDataDirectories = listOf(
     "ride_settings" to "data/cobblemon/ride_settings",
     "seasonings" to "data/cobblemon/seasonings",
     "recipe/campfire_pot" to "data/cobblemon/recipe/campfire_pot",
+    "action_effects" to "data/cobblemon/action_effects",
 )
 val copiedDataFiles = listOf("showdown.zip", "showdown.json")
 
@@ -115,6 +121,13 @@ copiedAssetFiles.forEach { file ->
 copiedAnimationDirectories.forEach { directory ->
     require(originalAssets.resolve(directory).isDirectory) {
         "Original Cobblemon animation directory '$directory' not found at " +
+            "${originalAssets.resolve(directory).absolutePath}. " +
+            "Fetch the original assets at the pinned commit before building."
+    }
+}
+copiedParticleDirectories.forEach { directory ->
+    require(originalAssets.resolve(directory).isDirectory) {
+        "Original Cobblemon particle directory '$directory' not found at " +
             "${originalAssets.resolve(directory).absolutePath}. " +
             "Fetch the original assets at the pinned commit before building."
     }
@@ -158,6 +171,11 @@ val copyOriginalGameData by tasks.registering(Sync::class) {
     copiedAnimationDirectories.forEach { directory ->
         from(originalAssets.resolve(directory)) {
             into("data/cobblemon/animation-assets/assets/cobblemon/$directory")
+        }
+    }
+    copiedParticleDirectories.forEach { directory ->
+        from(originalAssets.resolve(directory)) {
+            into("data/cobblemon/particle-assets/assets/cobblemon/$directory")
         }
     }
     into(generatedGameDataDir)
@@ -270,6 +288,27 @@ val generatePokemonModelIndex by tasks.registering {
     }
 }
 
+val generatePokemonParticleIndex by tasks.registering {
+    group = "cobblemon"
+    description = "Generates the classpath index for the original Cobblemon Snowstorm particle effects."
+    copiedParticleDirectories.forEach { directory -> inputs.dir(originalAssets.resolve(directory)) }
+    val indexFile = File(generatedPokemonParticleIndexDir, "META-INF/cobblemon/paper/pokemon-particle-files.txt")
+    outputs.file(indexFile)
+
+    doLast {
+        val root = originalAssets.toPath()
+        val entries = mutableListOf<String>()
+        copiedParticleDirectories.forEach { directory ->
+            originalAssets.resolve(directory).walkTopDown()
+                .filter { it.isFile }
+                .map { "assets/cobblemon/" + root.relativize(it.toPath()).toString().replace(File.separatorChar, '/') }
+                .forEach { entries.add(it) }
+        }
+        indexFile.parentFile.mkdirs()
+        indexFile.writeText(entries.sorted().joinToString("\n"))
+    }
+}
+
 val generateSpeciesIndex by tasks.registering {
     group = "cobblemon"
     description = "Generates the classpath index for original Cobblemon species JSON files."
@@ -307,6 +346,7 @@ val generateGameDataIndexes = registerIndexTask(
         "recipe/campfire_pot" to "cooking-recipe-files.txt",
         "ride_settings" to "ride-settings-files.txt",
         "seasonings" to "seasoning-files.txt",
+        "action_effects" to "action-effect-files.txt",
     ),
     files = listOf(
         "showdown.zip" to "showdown-zip.txt",
@@ -321,6 +361,7 @@ sourceSets {
         resources.srcDir(generatedOriginalAssetIndexDir)
         resources.srcDir(generatedPokemonModelIndexDir)
         resources.srcDir(generatedAnimationIndexDir)
+        resources.srcDir(generatedPokemonParticleIndexDir)
     }
 }
 
@@ -332,5 +373,6 @@ tasks.processResources {
         generateOriginalAssetIndex,
         generatePokemonModelIndex,
         generatePokemonAnimationIndex,
+        generatePokemonParticleIndex,
     )
 }

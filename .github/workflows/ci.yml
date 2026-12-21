@@ -92,10 +92,13 @@ jobs:
           common/src/main/resources/assets/cobblemon/bedrock/pokemon/models/
           common/src/main/resources/assets/cobblemon/bedrock/pokemon/animations/
           common/src/main/resources/assets/cobblemon/bedrock/pokemon/posers/
+          common/src/main/resources/assets/cobblemon/bedrock/particles/
           common/src/main/resources/assets/cobblemon/textures/pokemon/
+          common/src/main/resources/assets/cobblemon/textures/particle/
           common/src/main/resources/assets/cobblemon/bedrock/npcs/models/
           common/src/main/resources/assets/cobblemon/textures/npcs/
           common/src/main/resources/assets/cobblemon/textures/gui/pc/wallpaper/
+          common/src/main/resources/data/cobblemon/action_effects/
           EOF
           git fetch --depth 1 --filter=blob:none origin "$COBBLEMON_COMMIT"
           git checkout --detach FETCH_HEAD
@@ -125,7 +128,11 @@ jobs:
           sound_count="$(find "$assets/sounds" -name '*.ogg' | wc -l)"
           pokemon_model_count="$(find "$assets/bedrock/pokemon/models" -name '*.geo.json' | wc -l)"
           pokemon_texture_count="$(find "$assets/textures/pokemon" -name '*.png' | wc -l)"
-          echo "Fetched original assets at $COBBLEMON_COMMIT: $item_model_count item models, $block_model_count block models, $item_texture_count item textures, $block_texture_count block textures, $sound_count sounds, $pokemon_model_count Pokémon models, $pokemon_texture_count Pokémon textures"
+          particle_count="$(find "$assets/bedrock/particles" -name '*.particle.json' | wc -l)"
+          particle_texture_count="$(find "$assets/textures/particle" -name '*.png' | wc -l)"
+          action_effect_count="$(find "$data/action_effects" -name '*.json' | wc -l)"
+          move_action_effect_count="$(find "$data/action_effects/moves" -name '*.json' | wc -l)"
+          echo "Fetched original assets at $COBBLEMON_COMMIT: $item_model_count item models, $block_model_count block models, $item_texture_count item textures, $block_texture_count block textures, $sound_count sounds, $pokemon_model_count Pokémon models, $pokemon_texture_count Pokémon textures, $particle_count particle effects, $particle_texture_count particle textures, $action_effect_count action effects ($move_action_effect_count move action effects)"
           test "$item_model_count" -ge 200
           test "$block_model_count" -ge 50
           test "$item_texture_count" -ge 100
@@ -133,7 +140,14 @@ jobs:
           test "$sound_count" -ge 50
           test "$pokemon_model_count" -ge 1000
           test "$pokemon_texture_count" -ge 1000
+          test "$particle_count" -ge 1000
+          test "$particle_texture_count" -ge 400
+          test "$action_effect_count" -ge 150
+          test "$move_action_effect_count" -ge 130
           test -s "$assets/sounds.json"
+          test -f "$assets/bedrock/particles/activates/protect/protect-block.particle.json"
+          test -f "$assets/textures/particle/moves/protect_block.png"
+          test -f "$data/action_effects/moves/ember.json"
           test -f "$assets/models/item/tm/electric_tm.json"
           test -f "$assets/models/item/cheri_berry.json"
           test -f "$assets/textures/item/berries/cheri_berry.png"

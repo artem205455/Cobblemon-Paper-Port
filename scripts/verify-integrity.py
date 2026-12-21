@@ -12,8 +12,12 @@ JAR = Path(sys.argv[1] if len(sys.argv) > 1 else "plugin/build/libs/CobblemonPap
 ORIGINAL_INDEX = "META-INF/cobblemon/paper/original-asset-files.txt"
 MODEL_INDEX = "META-INF/cobblemon/paper/pokemon-model-files.txt"
 ANIMATION_INDEX = "META-INF/cobblemon/paper/pokemon-animation-files.txt"
+PARTICLE_INDEX = "META-INF/cobblemon/paper/pokemon-particle-files.txt"
+ACTION_INDEX = "META-INF/cobblemon/paper/action-effect-files.txt"
 PORT_ROOT = "data/cobblemon/port-assets/"
 ANIMATION_ROOT = "data/cobblemon/animation-assets/"
+PARTICLE_ROOT = "data/cobblemon/particle-assets/"
+ACTION_ROOT = "data/cobblemon/action_effects/"
 CONVERTED_PREFIXES = (
     "assets/cobblemon/bedrock/pokemon/models/",
     "assets/cobblemon/bedrock/npcs/models/",
@@ -27,6 +31,12 @@ REQUIRED_RAW = (
     "data/cobblemon/port-assets/assets/cobblemon/textures/gui/pc/wallpaper/basic/wallpaper_basic_01.png",
     "data/cobblemon/port-assets/assets/cobblemon/models/item/tm/electric_tm.json",
     "data/cobblemon/port-assets/assets/cobblemon/sounds.json",
+    "data/cobblemon/particle-assets/assets/cobblemon/bedrock/particles/activates/protect/protect-block.particle.json",
+    "data/cobblemon/particle-assets/assets/cobblemon/bedrock/particles/moves/ember/ember_actor.particle.json",
+    "data/cobblemon/port-assets/assets/cobblemon/textures/particle/moves/protect_block.png",
+    "data/cobblemon/port-assets/assets/cobblemon/textures/particle/balls/pokeball/ballsparkle.png",
+    "data/cobblemon/action_effects/moves/ember.json",
+    "data/cobblemon/action_effects/statuses/burn.json",
 )
 
 
@@ -56,7 +66,7 @@ def main() -> int:
         if len(names) != len(set(names)):
             fail("JAR contains duplicate entry names")
         name_set = set(names)
-        for entry in (ORIGINAL_INDEX, MODEL_INDEX, ANIMATION_INDEX):
+        for entry in (ORIGINAL_INDEX, MODEL_INDEX, ANIMATION_INDEX, PARTICLE_INDEX, ACTION_INDEX):
             if entry not in name_set:
                 fail(f"missing JAR index: {entry}")
         original_index = [
@@ -74,12 +84,54 @@ def main() -> int:
             for line in archive.read(ANIMATION_INDEX).decode("utf-8").splitlines()
             if line.strip()
         ]
+        particle_index = [
+            line.strip()
+            for line in archive.read(PARTICLE_INDEX).decode("utf-8").splitlines()
+            if line.strip()
+        ]
+        action_index = [
+            line.strip()
+            for line in archive.read(ACTION_INDEX).decode("utf-8").splitlines()
+            if line.strip()
+        ]
         if len(original_index) != len(set(original_index)):
             fail("duplicate entries in original-asset-files.txt")
         if len(model_index) != len(set(model_index)):
             fail("duplicate entries in pokemon-model-files.txt")
         if len(animation_index) != len(set(animation_index)):
             fail("duplicate entries in pokemon-animation-files.txt")
+        if len(particle_index) != len(set(particle_index)):
+            fail("duplicate entries in pokemon-particle-files.txt")
+        if len(action_index) != len(set(action_index)):
+            fail("duplicate entries in action-effect-files.txt")
+        expected_particles = {PARTICLE_ROOT + entry for entry in particle_index}
+        actual_particles = {
+            name for name in names if name.startswith(PARTICLE_ROOT) and not name.endswith("/")
+        }
+        particle_missing = sorted(expected_particles - actual_particles)
+        particle_unexpected = sorted(actual_particles - expected_particles)
+        if particle_missing:
+            fail(f"missing original particle assets ({len(particle_missing)}): {particle_missing[:5]}")
+        if particle_unexpected:
+            fail(f"unexpected unindexed particle assets ({len(particle_unexpected)}): {particle_unexpected[:5]}")
+        expected_actions = {ACTION_ROOT + entry for entry in action_index}
+        actual_actions = {
+            name for name in names if name.startswith(ACTION_ROOT) and not name.endswith("/")
+        }
+        action_missing = sorted(expected_actions - actual_actions)
+        action_unexpected = sorted(actual_actions - expected_actions)
+        if action_missing:
+            fail(f"missing original action effects ({len(action_missing)}): {action_missing[:5]}")
+        if action_unexpected:
+            fail(f"unexpected unindexed action effects ({len(action_unexpected)}): {action_unexpected[:5]}")
+        particle_jsons = [n for n in particle_index if n.endswith(".particle.json")]
+        if len(particle_jsons) < 1000:
+            fail(f"too few original particle effects: {len(particle_jsons)}")
+        if len(action_index) < 150:
+            fail(f"too few original action effects: {len(action_index)}")
+        particle_textures = [n for n in original_index if n.startswith("assets/cobblemon/textures/particle/")]
+        if len(particle_textures) < 400:
+            fail(f"too few original particle textures: {len(particle_textures)}")
         expected_animations = {ANIMATION_ROOT + entry for entry in animation_index}
         actual_animations = {
             name for name in names if name.startswith(ANIMATION_ROOT) and not name.endswith("/")
@@ -144,14 +196,20 @@ def main() -> int:
                 + "\n".join(model_index)
                 + "\n---\n"
                 + "\n".join(animation_index)
+                + "\n---\n"
+                + "\n".join(particle_index)
+                + "\n---\n"
+                + "\n".join(action_index)
             ).encode("utf-8")
         ).hexdigest()
         print(
             "Index: "
             f"original={len(original_index)} models={len(item_models)}/{len(block_models)} "
             f"textures={len(item_textures)}/{len(block_textures)}/{len(pokemon_textures)} "
+            f"particle_textures={len(particle_textures)} "
             f"sounds={len(sounds)} pokemon_models={len(pokemon_models)} npc_models={len(npc_models)} "
             f"animation_clips={len(animation_clips)} animation_posers={len(animation_posers)} "
+            f"particle_effects={len(particle_jsons)} action_effects={len(action_index)} "
             f"sha256={index_sha}"
         )
         print(f"PORT_ASSETS_SHA256: {assets_sha} files={len(actual_assets)}")

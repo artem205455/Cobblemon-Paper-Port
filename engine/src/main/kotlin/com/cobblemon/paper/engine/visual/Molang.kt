@@ -1,5 +1,6 @@
 package com.cobblemon.paper.engine.visual
 
+import java.util.Random
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.asin
@@ -21,19 +22,74 @@ import kotlin.math.tan
 
 /**
  * Small Molang expression evaluator for the original Cobblemon bedrock
- * animations and poser conditions. It supports arithmetic, boolean logic,
- * comparisons, ternary expressions, math.* functions and query variables.
+ * animations, posers and Snowstorm particle effects. It supports arithmetic,
+ * boolean logic, comparisons, ternary expressions, math.* functions and
+ * query variables.
  */
 object Molang {
-    fun eval(expression: String, variables: Map<String, Double> = emptyMap()): Double {
-        val parser = Parser(expression, variables)
+    fun eval(
+        expression: String,
+        variables: Map<String, Double> = emptyMap(),
+        random: Random? = null,
+    ): Double {
+        if (expression.isBlank()) return 0.0
+        val parser = Parser(expression, variables, random)
         val value = parser.parseExpression()
         parser.expectEnd()
         return if (value.isNaN()) 0.0 else value
     }
 
-    fun boolean(expression: String, variables: Map<String, Double> = emptyMap()): Boolean =
-        eval(expression, variables) > 0.5
+    fun tryEval(
+        expression: String?,
+        variables: Map<String, Double> = emptyMap(),
+        random: Random? = null,
+    ): Double = try {
+        if (expression.isNullOrBlank()) 0.0 else eval(expression, variables, random)
+    } catch (_: RuntimeException) {
+        0.0
+    }
+
+    fun boolean(
+        expression: String,
+        variables: Map<String, Double> = emptyMap(),
+        random: Random? = null,
+    ): Boolean = eval(expression, variables, random) > 0.5
+
+    /**
+     * Executes the semicolon separated assignment statements used by original
+     * Cobblemon particle initialization, update and render expressions.
+     */
+    fun execute(
+        statements: String?,
+        variables: MutableMap<String, Double>,
+        random: Random? = null,
+    ) {
+        if (statements.isNullOrBlank()) return
+        for (raw in statements.split(';')) {
+            val statement = raw.trim()
+            if (statement.isEmpty()) continue
+            val match = ASSIGNMENT.matchEntire(statement) ?: continue
+            val name = match.groupValues[1]
+            val operator = match.groupValues[2]
+            val right = tryEval(match.groupValues[3], variables, random)
+            val value = when (operator) {
+                "=" -> right
+                "+=" -> tryEval(name, variables, random) + right
+                "-=" -> tryEval(name, variables, random) - right
+                "*=" -> tryEval(name, variables, random) * right
+                "/=" -> {
+                    val left = tryEval(name, variables, random)
+                    if (abs(right) < 1e-12) 0.0 else left / right
+                }
+                else -> right
+            }
+            variables[name] = if (value.isNaN()) 0.0 else value
+        }
+    }
+
+    private val ASSIGNMENT = Regex(
+        """^([A-Za-z_][A-Za-z0-9_.]*)\s*(\+=|-=|\*=|/=|=)\s*(.+)$""",
+    )
 
     private enum class Kind {
         NUMBER, STRING, IDENT, OP, END,
@@ -41,7 +97,11 @@ object Molang {
 
     private data class Token(val kind: Kind, val text: String, val number: Double = 0.0)
 
-    private class Parser(private val source: String, private val variables: Map<String, Double>) {
+    private class Parser(
+        private val source: String,
+        private val variables: Map<String, Double>,
+        private val random: Random?,
+    ) {
         private val tokens = tokenize(source)
         private var index = 0
 
@@ -221,12 +281,34 @@ object Molang {
                 "clamp" -> min(max(arg(0), arg(1)), arg(2))
                 "lerp" -> arg(0) + (arg(1) - arg(0)) * arg(2)
                 "mod" -> if (abs(arg(1)) < 1e-12) 0.0 else arg(0) % arg(1)
+                "random" -> {
+                    val source = random
+                    if (source == null) {
+                        if (args.size >= 2) min(arg(0), arg(1)) else 0.0
+                    } else if (args.size >= 2) {
+                        val low = min(arg(0), arg(1))
+                        val high = max(arg(0), arg(1))
+                        low + source.nextDouble() * (high - low)
+                    } else if (args.size == 1) {
+                        source.nextDouble() * arg(0)
+                    } else {
+                        source.nextDouble()
+                    }
+                }
+                "random_integer" -> {
+                    val source = random
+                    val low = floor(min(arg(0), arg(1))).toInt()
+                    val high = floor(max(arg(0), arg(1))).toInt()
+                    if (source == null) low.toDouble()
+                    else if (high <= low) low.toDouble()
+                    else (low + source.nextInt(high - low + 1)).toDouble()
+                }
+                "hermite_blend" -> arg(0)
                 "sign" -> when {
                     arg(0) > 0 -> 1.0
                     arg(0) < 0 -> -1.0
                     else -> 0.0
                 }
-                "random" -> 0.0
                 // q.has_aspect / q.look / unknown helper queries are conditions
                 // evaluated by the poser selector, not numeric animations.
                 else -> variable(rawName)

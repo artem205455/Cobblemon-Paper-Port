@@ -51,6 +51,8 @@ require_entry "com/cobblemon/paper/duel/state/DuelBattleStarts.class"
 require_entry "plugin.yml"
 require_entry "config.yml"
 require_entry "META-INF/cobblemon/paper/pokemon-animation-files.txt"
+require_entry "META-INF/cobblemon/paper/pokemon-particle-files.txt"
+require_entry "META-INF/cobblemon/paper/action-effect-files.txt"
 require_entry "META-INF/cobblemon/paper/species-files.txt"
 require_entry "META-INF/cobblemon/paper/dex-files.txt"
 require_entry "META-INF/cobblemon/paper/dex-entry-files.txt"
@@ -98,6 +100,12 @@ require_entry "data/cobblemon/port-assets/assets/cobblemon/models/item/cheri_ber
 require_entry "data/cobblemon/port-assets/assets/cobblemon/textures/item/berries/cheri_berry.png"
 require_entry "data/cobblemon/port-assets/assets/cobblemon/sounds.json"
 require_entry "data/cobblemon/port-assets/assets/cobblemon/sounds/use_item.ogg"
+require_entry "data/cobblemon/particle-assets/assets/cobblemon/bedrock/particles/activates/protect/protect-block.particle.json"
+require_entry "data/cobblemon/particle-assets/assets/cobblemon/bedrock/particles/moves/ember/ember_actor.particle.json"
+require_entry "data/cobblemon/port-assets/assets/cobblemon/textures/particle/moves/protect_block.png"
+require_entry "data/cobblemon/port-assets/assets/cobblemon/textures/particle/balls/pokeball/ballsparkle.png"
+require_entry "data/cobblemon/action_effects/moves/ember.json"
+require_entry "data/cobblemon/action_effects/statuses/burn.json"
 
 require_prefix "com/cobblemon/paper/libs/gson/"
 require_prefix "com/cobblemon/paper/libs/hikari/"
@@ -199,7 +207,10 @@ fi
 asset_index_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/original-asset-files.txt | grep -c . || true)"
 asset_item_model_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/original-asset-files.txt | grep -c '^assets/cobblemon/models/item/.*\.json$' || true)"
 asset_texture_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/original-asset-files.txt | grep -c '^assets/cobblemon/textures/.*' || true)"
+asset_particle_texture_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/original-asset-files.txt | grep -c '^assets/cobblemon/textures/particle/.*\.png$' || true)"
 asset_sound_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/original-asset-files.txt | grep -c '^assets/cobblemon/sounds/.*\.ogg$' || true)"
+particle_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/pokemon-particle-files.txt | grep -c '\.particle\.json$' || true)"
+action_effect_count="$(unzip -p "$JAR" META-INF/cobblemon/paper/action-effect-files.txt | grep -c '\.json$' || true)"
 if [ "$asset_index_count" -lt 500 ]; then
   echo "ERROR: expected at least 500 original asset entries, found $asset_index_count" >&2
   exit 1
@@ -212,8 +223,20 @@ if [ "$asset_texture_count" -lt 100 ]; then
   echo "ERROR: expected at least 100 original texture entries, found $asset_texture_count" >&2
   exit 1
 fi
+if [ "$asset_particle_texture_count" -lt 400 ]; then
+  echo "ERROR: expected at least 400 original particle textures, found $asset_particle_texture_count" >&2
+  exit 1
+fi
 if [ "$asset_sound_count" -lt 50 ]; then
   echo "ERROR: expected at least 50 original sound entries, found $asset_sound_count" >&2
+  exit 1
+fi
+if [ "$particle_count" -lt 1000 ]; then
+  echo "ERROR: expected at least 1000 original particle effects, found $particle_count" >&2
+  exit 1
+fi
+if [ "$action_effect_count" -lt 150 ]; then
+  echo "ERROR: expected at least 150 original action effects, found $action_effect_count" >&2
   exit 1
 fi
 showdown_bytes="$(unzip -p "$JAR" data/cobblemon/showdown.zip | wc -c)"
@@ -242,4 +265,4 @@ if ! unzip -p "$JAR" META-INF/services/java.sql.Driver | grep -qx "com.cobblemon
   exit 1
 fi
 
-echo "Shadow JAR verification passed: $JAR ($species_count species JSON files, $dex_count dexes, $dex_entry_count dex entries, $spawn_pool_count spawn pools, $tag_count tags, $tm_count TMs, $berry_count berries, $fossil_count fossils, $rod_count poké rods, $npc_count NPCs, $npc_preset_count NPC presets, $ride_count ride settings, $seasoning_count seasonings, $cooking_recipe_count cooking recipes, $asset_item_model_count original item models, $asset_texture_count original textures, $asset_sound_count original sounds, $showdown_bytes-byte showdown.zip)"
+echo "Shadow JAR verification passed: $JAR ($species_count species JSON files, $dex_count dexes, $dex_entry_count dex entries, $spawn_pool_count spawn pools, $tag_count tags, $tm_count TMs, $berry_count berries, $fossil_count fossils, $rod_count poké rods, $npc_count NPCs, $npc_preset_count NPC presets, $ride_count ride settings, $seasoning_count seasonings, $cooking_recipe_count cooking recipes, $asset_item_model_count original item models, $asset_texture_count original textures, $asset_particle_texture_count original particle textures, $asset_sound_count original sounds, $particle_count original particle effects, $action_effect_count original action effects, $showdown_bytes-byte showdown.zip)"
