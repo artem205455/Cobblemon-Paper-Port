@@ -12,10 +12,21 @@ saccharine logs, environment-тики saccharine leaves, wool visibility) И
 покемонов) РЕАЛИЗОВАНЫ И ПОДТВЕРЖДЕНЫ ЗЕЛЁНЫМ CI С РЕАЛЬНЫМ
 КЛИЕНТСКИМ БОТОМ, ВКЛЮЧАЯ ПЕРЕЗАПУСК СЕРВЕРА.**
 
-Финальный проверенный JAR также опубликован в prerelease `ci-latest` и
-развёрнут на live-серверах `panel.plugged.host`: **PokeLand** и **PokeDuel**
-(`Cobblemon engine ready`, 1025 species), **PokeHub** (лобби без Cobblemon) и
-**PokeVelo** (Velocity, `Duel router ready`, backend `Duels`).
+Дополнительно устранена блокировка main-thread при генерации resource
+pack: подготовка, генерация моделей/ZIP, публикация и fingerprint теперь
+выполняются в фоновом `ResourcePackBuildService` (staging-файл и атомарный
+перенос, fingerprint только после успешной генерации, переиспользование
+кэша по SHA-1, защита от дублирующей сборки, `/cobblemon resourcepack` в
+фоне, HTTP-хост стартует только после готовности архива). Live-сервер
+**PokeDuel** прошёл тест со свежим кэшем и `timeout-time: 60`: 248817
+файлов сгенерированы в фоне за 22:23:16–22:24:58 без Watchdog, после чего
+хост начал отдавать ZIP; `/pokemon reload` и `/cobblemon resourcepack`
+переиспользовали кэш. **PokeLand** и **PokeDuel** обновлены до нового JAR
+(`105773181` байт, SHA-256
+`3a32811a7633088b9075e4956f7ad0d091377a8585c5170446377c4f3f9fedf4`),
+`timeout-time` возвращён на `60`; **PokeHub** (лобби без Cobblemon) и
+**PokeVelo** (Velocity, `Duel router ready`, backend `Duels`) продолжают
+работать.
 
 Текущее дерево содержит серверный движок с оригинальными видами (1025),
 Pokédex-данными, спавн-пулами, тегами, настоящими боями Showdown в GraalJS,
@@ -45,16 +56,19 @@ Cobblemon в resource pack (геометрия покемонов, форм, shi
 конвертируется в Java-модели и отображается ItemDisplay) и встроенным
 HTTP-хостингом этого пака с переиспользованием по fingerprint.
 
-Всё это подтверждено зелёным CI (сборка, **235 тестов**, Shadow JAR,
+Всё это подтверждено зелёным CI (сборка, **250 тестов**, включая
+`ResourcePackBuildServiceTest` на фоновую сборку/кэш/отмену, Shadow JAR,
 проверка целостности ресурсов и SHA-256, smoke-запуск на реальном Paper
-1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, встроенный
-pack host и подключённым клиентским ботом, который прошёл загрузку пака,
-GUI, поиск/drag/detail, doubles, приглашение/принятие/два клика/экран
+1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, фоновая
+генерация пака без блокировки main-thread, встроенный pack host и
+подключённый клиентский бот, который прошёл загрузку пака, GUI,
+поиск/drag/detail, doubles, приглашение/принятие/два клика/экран
 ожидания/отсчёт `/duel`, мировые блоки, NPC, riding, кулинарию,
-захват, спавны с wild-маркером `cobblemonpaper_wild` и миграцию), проверкой
-целостности сгенерированного пака
-и повторным запуском Paper на тех же мире и MySQL с проверкой
-`RESTART_SMOKE_RESULT PASSED`.
+захват, спавны с wild-маркером `cobblemonpaper_wild` и миграцию),
+проверкой целостности сгенерированного пака и повторным запуском Paper
+на тех же мире и MySQL с проверкой `RESTART_SMOKE_RESULT PASSED`
+(с переиспользованием кэша пака); в логе 0 `Watchdog` / `The server has
+not responded`.
 
 ### Stage 3 — follower-покемоны и паритет визуального движка
 
@@ -372,10 +386,11 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50894756598
-  (job `157099802824`, коммит `43d293f`, 235 тестов, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50910826059
+  (job `157154776174`, коммит `62c4d31`, 250 тестов, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
-  test на JDK 25 с GraalJS 25.0.0, реальный клиентский бот включая
+  test на JDK 25 с GraalJS 25.0.0, фоновая генерация resource pack без
+  блокировки main-thread, реальный клиентский бот включая
   стартовый покебол, меню яиц призыва, модели покеболов, follower
   `send/follow/recall` с носителем и видимым ItemDisplay, движение маркера
   к владельцу после телепорта на 10 блоков, wild-поведение
@@ -386,12 +401,14 @@ PC GUI, а не полным фоном; часть условий спавна/
   исправленным масштабом, locator-позициями, pose-условиями и
   quirk-клипами, throttling дальних rig, Snowstorm-частицы/action effects,
   extra-cube модели и зеркальные кубы, приглашение/два клика/экран
-  ожидания/отсчёт `/duel` и проверка перезапуска — success, 5m 53s).
+  ожидания/отсчёт `/duel` и проверка перезапуска с переиспользованием
+  кэша — success, 7m 9s; smoke-шаг 3m 13s, фоновая генерация
+  22:12:37–22:13:09, 0 строк `Watchdog` / `The server has not responded`).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `f0e65fa72bd506276720596ba1f0c5afb2ab8c2c721478d25ad85d1f6b9b9665`;
+  `3a32811a7633088b9075e4956f7ad0d091377a8585c5170446377c4f3f9fedf4`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
-  `105741130` байт; загружается как workflow artifact
+  `105773181` байт; загружается как workflow artifact
   `cobblemon-paper-jars` (7 дней) и публикуется в prerelease `ci-latest`;
   live-серверы получили его через panel `files/pull`).
 - Итоговый Velocity JAR в CI:
@@ -401,10 +418,18 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Сгенерированный resource pack в CI: `169237450` байт, SHA-256
   `18d24e70ba9c025048cabb14df25061a4f4af24403fdcd71e3cce5d3f3fdc563`
   (`Resource pack integrity verified: files=248817 item_definitions=118189
-  models=117637`; проверены `testzip`, уникальность имён, обязательные записи
+  models=117637`; SHA1 `492181cf8ecd0771144388a0ec52d4bb71bcd640`;
+  fingerprint `49d2202f888899a7ab30d579ae8e405529f0c70cbb601a65b44e106d5a21396d`;
+  проверены `testzip`, уникальность имён, обязательные записи
   и ссылки моделей/родителей/текстур).
-- Обязательные проверки CI: **235 тестов** (engine 174, storage-mysql 16,
-  plugin 23, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
+- Обязательные проверки CI: **250 тестов** (engine 182, storage-mysql 16,
+  plugin 30, duel-protocol 14, velocity 8), 0 failed/errors/skipped;
+  `ResourcePackBuildServiceTest` (6: фоновая отправка без блокировки
+  вызывающего потока, отказ дублирующей отправки, переиспользование кэша
+  без генератора, публикация fingerprint только после успеха,
+  сохранение старого архива/fingerprint при ошибке и отмене),
+  `GeneratedResourcePackTest` (5: добавлена staging/атомарная публикация и
+  отмена с очисткой `.tmp`); Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/
   NPC/NPC preset/mechanics/ride settings/seasonings/cooking recipe
   индексы, `showdown.zip`/`showdown.json`, оригинальные ассеты в JAR и
@@ -414,9 +439,10 @@ PC GUI, а не полным фоном; часть условий спавна/
   Bukkit/Brigadier/SLF4J; `verify-integrity.py` подтвердил точный набор
   port-assets, отсутствие дубликатов и напечатал `PORT_ASSETS_SHA256`;
   Paper 1.21.11 (build 133) с MySQL 8.4 поднялся,
-  плагин загрузил Showdown, `/pokemon reload` выполнился, встроенный
-  pack host начал отдавать `cobblemon-paper-generated.zip`, реальный
-  клиентский бот (mineflayer 4.39.1 / `minecraft-protocol` 1.68.0,
+  плагин загрузил Showdown, `/pokemon reload` выполнился во время фоновой
+  генерации, main-thread не блокировался, встроенный pack host начал
+  отдавать `cobblemon-paper-generated.zip` после публикации архива,
+  реальный клиентский бот (mineflayer 4.39.1 / `minecraft-protocol` 1.68.0,
   Node 22) подключился, скачал пак, увидел ItemDisplay-модели покемонов,
   маунта, NPC и блоков и напечатал `CLIENT_SMOKE_RESULT PASSED`; затем
   сервер был остановлен и запущен снова на тех же мире и MySQL, pack host
@@ -430,31 +456,57 @@ PC GUI, а не полным фоном; часть условий спавна/
 серверах:
 
 - **PokeLand** (main, `gb1:20002`) и **PokeDuel** (duels, `gb1:20001`):
-  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar` `105741130` байт (SHA-256
-  `f0e65fa72bd506276720596ba1f0c5afb2ab8c2c721478d25ad85d1f6b9b9665`);
-  `/files/stat` подтвердил точный размер, логи обоих серверов сообщают
-  `Cobblemon engine ready: 1025 species loaded, local file storage connected,
-  Showdown ready=true.` PokeLand продолжил работать на существующем мире и
-  локальном файловом хранилище (MySQL `127.0.0.1:3306` недоступен).
+  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar` `105773181` байт (SHA-256
+  `3a32811a7633088b9075e4956f7ad0d091377a8585c5170446377c4f3f9fedf4`);
+  предыдущий JAR `105741130` байт сохранён на обоих как
+  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar.before-async.bak`;
+  `/files/stat` подтвердил точный размер. `spigot.yml` `timeout-time`
+  возвращён на `60` на обоих (значение `300` было лишь обходом блокировки
+  main-thread). Логи обоих сообщают `Cobblemon engine ready: 1025 species
+  loaded, local file storage connected, Showdown ready=true.` и
+  `Built-in resource pack host started` на `127.0.0.1:8123`; PokeLand
+  работает на существующем мире и локальном файловом хранилище
+  (MySQL `127.0.0.1:3306` недоступен).
+- **PokeDuel, тест со свежим кэшем и `timeout-time: 60`**: старый JAR и кэш
+  пака сохранены в `.before-async.bak`, `cobblemon-paper-generated.zip` и
+  fingerprint удалены, новый JAR скачан из `ci-latest`. Сервер дошёл до
+  `Done (49.623s)`, `Showdown ready` в 22:23:15 и engine ready (1025
+  species, local file storage, Showdown ready=true); фоновая генерация
+  шла 22:23:16–22:24:58 и опубликовала `248817` файлов (SHA1
+  `492181cf8ecd0771144388a0ec52d4bb71bcd640`), ZIP `169237450` байт и
+  fingerprint, после чего хост начал отдавать пак. В свежем логе 0 строк
+  `Watchdog` / `The server has not responded`, только ожидаемое
+  предупреждение о MySQL и переходе на local file storage.
+  `/pokemon reload` выполнен в 22:26:34 без остановки хоста,
+  `/cobblemon resourcepack` в 22:27:12–22:27:13 переиспользовал кэш
+  (`Reusing generated resource pack ...`), перезапустил хост и сообщил
+  `Generated ... 248817 files for 1586 items. SHA1 ...`. Сервер остался
+  `running`, без Watchdog.
+- **PokeLand, развёртывание**: старый JAR сохранён, валидный кэш пака
+  оставлен, `spigot.yml` возвращён на `timeout-time: 60`, новый JAR
+  скачан и сервер запущен. Лог: `Done (20.158s)`, `Showdown ready`,
+  engine ready (1025 species, local file storage, Showdown ready=true),
+  `Reusing generated resource pack ...` в 22:29:38 и
+  `Built-in resource pack host started` с `248817` файлами и SHA1
+  `492181cf8ecd0771144388a0ec52d4bb71bcd640`; Watchdog/not-responded
+  строк нет.
 - **PokeHub** (lobby, `gb1:20000`): Cobblemon JAR не загружался; запущены
   только FancyNpcs 2.13.0 и MCKotlin-Paper 1.5.1, лог дошёл до `Done`.
 - **PokeVelo** (Velocity, `fr2:30014`):
-  `/plugins/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar` `1863270` байт;
+  `/plugins/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar` `1863270` байт
+  (SHA-256
+  `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`);
   лог: `Duel router ready (channel cobblemonpaper:duel, server Duels)` и
   `Done`. В `velocity.toml` зарегистрированы `poke`, `Duels`, `lobby`,
   `try = ["lobby"]` (имя сервера исправлено на `Duels`, которое ищет
   Velocity-плагин).
-- На PokeLand и PokeDuel `spigot.yml` `timeout-time` увеличен с `60` до
-  `300`: первая генерация resource pack (`169237450` байт, `248817` файлов,
-  SHA1 `492181cf8ecd0771144388a0ec52d4bb71bcd640`) на одном CPU занимала
-  больше 60 секунд, и Leaf watchdog перезапускал сервер. После генерации
-  сохранены ZIP и fingerprint, поэтому последующие запуски переиспользуют
-  кэш. Встроенный pack host слушает `127.0.0.1:8123`; для обычных клиентов
+- Встроенный pack host слушает `127.0.0.1:8123`; для обычных клиентов
   ещё нужен публичный порт или `resourcePack.host.publicUrl`.
 - Live-проверка выполнена через panel API (`/resources`, `/logs`,
-  `/files/stat`): все четыре сервера в состоянии `running`. Реальный
-  графический Minecraft-клиент на live-серверах не запускался; клиентская
-  проверка остаётся протокольным ботом в CI.
+  `/files/stat`, `/files/contents`, `/files/copy`, `/files/delete`,
+  `/files/pull`, `/power`, `/command`): все четыре сервера в состоянии
+  `running`. Реальный графический Minecraft-клиент на live-серверах не
+  запускался; клиентская проверка остаётся протокольным ботом в CI.
 
 ## 1. Что реализовано и проверено CI
 
@@ -513,7 +565,13 @@ PC GUI, а не полным фоном; часть условий спавна/
   `assets/cobblemon/sounds/...`, `assets/cobblemon/sounds.json`; ZIP
   собирается потоково (без двойного хранения в памяти) с фиксированными
   timestamp и быстрым deflate. Сырая bedrock-геометрия в пак не
-  копируется.
+  копируется. `prepare`/`prepareForItems` нормализуют item/block id,
+  `generatePrepared` пишет ZIP в уникальный staging-файл
+  `.<zip>.<uuid>.tmp` в той же папке, сообщает прогресс каждые 4096
+  записей, проверяет отмену, считает SHA-1 после закрытия и публикует
+  атомарным `Files.move` (`ATOMIC_MOVE`, fallback `REPLACE_EXISTING`); при
+  ошибке/отмене staging удаляется, старый архив остаётся, а fingerprint
+  пишется атомарно только после успешной генерации.
 - Привязка предметов к оригинальным моделям: `cobblemon:item/<id>`,
   для TM — `cobblemon:item/tm/<type>_tm` с fallback
   `cobblemon:item/tm/tm`, для блоков — `cobblemon:block/<id>`
@@ -656,8 +714,12 @@ PC GUI, а не полным фоном; часть условий спавна/
   `BattleManager`, запуск `GameService`, периодические и финальные
   сохранения, spawner settings, `WorldNpcService` (`load()`/`save()`),
   `RidingService` (`start()`/`shutdown()`), `ResourcePackHost` (старт в
-  `onEnable`, стоп в `onDisable`/`reloadRuntimeConfig`, перезапуск с новым
-  конфигом), `LegacyMigrationService` (создаётся после готовности движка,
+  `onEnable` планирует фоновую сборку без блокировки main-thread,
+  `reloadRuntimeConfig` сохраняет активную сборку при тех же настройках
+  хоста и перезапускает только при изменении bind/port/publicUrl,
+  `stop` отменяет и закрывает executor, `/cobblemon resourcepack`
+  запускает сборку в фоне и печатает итог в main-thread),
+  `LegacyMigrationService` (создаётся после готовности движка,
   авто-миграция по `migration.*`), команды и события Paper.
 - `GameService`: wild/PvP/trainer бои (включая doubles), захват в бою и
   мире, выбор приёма/переключения/мяча, forfeit/flee, награды, wild drops,
@@ -764,20 +826,36 @@ PC GUI, а не полным фоном; часть условий спавна/
   16×16 PNG-fallback, `models/item/block_<id>.json`, `pack.mcmeta`,
   `COBBLEMON_PAPER_PORT_NOTICE.txt`; потоковая запись ZIP с
   фиксированными timestamp и `Deflater.BEST_SPEED`; fingerprint содержимого
-  (`PACK_VERSION`, commit, item/block ids); `/cobblemon resourcepack`
-  печатает SHA1 и путь к ZIP.
+  (`PACK_VERSION`, commit, item/block ids); `prepare`/`prepareForItems` +
+  `generatePrepared` с уникальным staging-файлом, прогрессом каждые 4096
+  записей, отменой, SHA-1 после закрытия и атомарной публикацией
+  (`ATOMIC_MOVE`, fallback `REPLACE_EXISTING`), старый архив сохраняется
+  при ошибке/отмене; `/cobblemon resourcepack` запускает сборку в фоне и
+  печатает SHA1, путь и число файлов после завершения.
+- `ResourcePackBuildService`: фоновый single-thread executor
+  (`CobblemonPaper-PackBuild`), стадии `PREPARING`/`CHECKING_CACHE`/
+  `GENERATING`/`PUBLISHING`, только одна активная сборка (дубликат
+  отклоняется), проверка fingerprint + ZIP и SHA-1 на worker, атомарная
+  запись fingerprint только после успешной генерации, `isActive`/`cancel`/
+  `close`, логи прогресса/ошибок; не использует Bukkit/Paper API.
 - `ResourcePackHost`: встроенный JDK `com.sun.net.httpserver.HttpServer`
   (по умолчанию выключен: `resourcePack.host.enabled: false`,
-  `bind: 127.0.0.1`, `port: 8123`, `publicUrl: ""`), генерирует или
-  переиспользует по fingerprint
+  `bind: 127.0.0.1`, `port: 8123`, `publicUrl: ""`, но авто-стартует для
+  старых конфигов без внешнего URL), планирует фоновую сборку и сразу
+  возвращается, не блокируя main-thread; генерирует или переиспользует по
+  fingerprint
   `plugins/Cobblemon/resourcepack/cobblemon-paper-generated.zip` (sidecar
-  `cobblemon-paper-generated.fingerprint`), отдаёт GET/HEAD
-  `/cobblemon-paper-generated.zip` с `Content-Type: application/zip`,
-  `Content-Disposition`, `Cache-Control`, `X-Pack-SHA1`; URL —
+  `cobblemon-paper-generated.fingerprint`), публикует HTTP-хост только
+  после готового архива, отдаёт GET/HEAD `/cobblemon-paper-generated.zip`
+  с `Content-Type: application/zip`, `Content-Disposition`,
+  `Cache-Control`, `X-Pack-SHA1`; URL —
   `http://<bind>:<port>/cobblemon-paper-generated.zip` или `publicUrl`;
   лог `Built-in resource pack host started at ...` / `Reusing generated
-  resource pack ...` и предупреждение о firewall; при перезагрузке конфига
-  хост останавливается и перезапускается, переиспользуя ZIP.
+  resource pack ...`, стадии `Resource pack: ...` и предупреждение о
+  firewall; при reload с теми же настройками активная сборка не
+  отменяется, при изменении bind/port/publicUrl хост перезапускается;
+  lifecycle generation защищает от устаревших callback'ов; online-игроки
+  получают свежий пак через main-thread задачу после публикации.
   `PlayerConnectionListener` при отсутствии настроенного URL/SHA1 берёт
   URL и SHA1 у хоста; `stop()` очищает SHA1/URL.
 - `migration/LegacyMigrationService`: `Result.summary()` →
@@ -851,10 +929,11 @@ PC GUI, а не полным фоном; часть условий спавна/
   `difficulty=peaceful`, flat world, `view-distance=2`,
   `simulation-distance=2`, без NPC/животных/монстров), `config.yml` с
   `database` и `resourcePack.host.enabled: true`, bind `127.0.0.1`,
-  port `8123`, копирует Shadow JAR, ждёт `Done (`,
-  `Cobblemon engine ready:`, `Showdown ready:`,
-  `Built-in resource pack host started`, шлёт из консоли `/pokemon reload`,
-  ждёт `Configuration reloaded.`, затем запускает
+  port `8123`, копирует Shadow JAR, ждёт `Done (`, после `Done` шлёт
+  из консоли `/pokemon reload` и ждёт `Configuration reloaded.` (во время
+  фоновой генерации), затем ждёт `Cobblemon engine ready:`,
+  `Showdown ready:` и `Built-in resource pack host started` (фоновая
+  генерация и публикация архива), после чего запускает
   `node scripts/client-smoke.mjs`; после успешного первого прогона
   останавливает Paper, запускает его снова на тех же мире и MySQL,
   проверяет `Reusing generated resource pack`, запускает
@@ -862,7 +941,7 @@ PC GUI, а не полным фоном; часть условий спавна/
   проверяет сгенерированный ZIP (`testzip`, уникальность имён,
   обязательные записи, все `cobblemonpaper:` item-определения и их
   модели/родители/текстуры, отсутствие сырой bedrock-геометрии) и печатает
-  `Generated pack: bytes=212654123 sha256=a48665b69f96d3ad5d033ff5b2734acd573102946c0aa146dfc285be24138fae` и
+  `Generated pack: bytes=169237450 sha256=18d24e70ba9c025048cabb14df25061a4f4af24403fdcd71e3cce5d3f3fdc563` и
   `Resource pack integrity verified: ...`.
 - При строке `CobbleBot joined the game` скрипт выдаёт боту `op`
   (консольная команда `op CobbleBot`).
@@ -971,8 +1050,8 @@ PC GUI, а не полным фоном; часть условий спавна/
   16. **Перезапуск**: Paper останавливается и запускается снова на тех же
       мире и MySQL; в логе `Reusing generated resource pack`, pack host
       снова отдаёт пак; `verify_generated_pack()` проверяет
-      сгенерированный ZIP и печатает `Generated pack: bytes=212654123
-      sha256=a48665b69f96d3ad5d033ff5b2734acd573102946c0aa146dfc285be24138fae`;
+      сгенерированный ZIP и печатает `Generated pack: bytes=169237450
+      sha256=18d24e70ba9c025048cabb14df25061a4f4af24403fdcd71e3cce5d3f3fdc563`;
       второй бот (`scripts/restart-smoke.mjs`)
       проверяет `/pokemon list` → `Party (6/6)`, `/pokemon info pc 2` →
       `Squirtle Lv.9`, `/pokemon info party 1` → `Pikachu Lv.10` и
@@ -1066,10 +1145,10 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50894756598`, коммит
-      `43d293f`).
-- [x] Обязательные написанные тесты выполняются и проходят (235 тестов,
-      engine 174 / storage-mysql 16 / plugin 23 / duel-protocol 14 /
+- [x] Модули компилируются в реальном CI (run `50910826059`, коммит
+      `62c4d31`).
+- [x] Обязательные написанные тесты выполняются и проходят (250 тестов,
+      engine 182 / storage-mysql 16 / plugin 30 / duel-protocol 14 /
       velocity 8), включая `StarterSelectorTest`, `ConfigTextTest`,
       `VisualAnimationTest` (реальные poser/клипы Slowpoke/Slaking/Bulbasaur
       и Molang), `FollowerNavigationTest` (7 тестов движения/препятствий/
@@ -1077,26 +1156,39 @@ PC GUI, а не полным фоном; часть условий спавна/
       `behaviour.moving` Pikachu/Yanma/Noctowl/Haxorus),
       `OwnedBehaviourTest` (12), `BehaviourDataTest` (7),
       `BehaviourBrainTest` (5), `MolangEngineTest` (5),
-      `PokemonLifecycleTest` (8), `SaccharineLeafRulesTest` (3) и
-      `GeneratedResourcePackTest` для яиц призыва, locator'ов, per-bone
-      моделей rig и моделей saccharine logs.
-- [x] CI успешно завершён (run `50894756598`, job `157099802824`, 5m 53s,
-      включая Paper runtime smoke на JDK 25, финальный MoLang/Brain/
+      `PokemonLifecycleTest` (8), `SaccharineLeafRulesTest` (3),
+      `GeneratedResourcePackTest` (5: яйца призыва, locator'ы, per-bone
+      модели rig, saccharine logs, staging/атомарная публикация и отмена)
+      и `ResourcePackBuildServiceTest` (6: фоновая сборка без блокировки
+      вызывающего потока, отказ дубликата, переиспользование кэша,
+      fingerprint только после успеха, сохранение архива/fingerprint при
+      ошибке и отмене).
+- [x] CI успешно завершён (run `50910826059`, job `157154776174`, 7m 9s;
+      smoke-шаг 3m 13s, включая Paper runtime smoke на JDK 25, фоновую
+      генерацию resource pack без Watchdog, финальный MoLang/Brain/
       lifecycle, Stage 5 и wild-поведение).
 - [x] Проверенные JAR опубликованы в prerelease `ci-latest` и развёрнуты
-      через panel API `files/pull`: PokeLand, PokeDuel и PokeVelo получили
-      новые JAR, PokeHub запущен без Cobblemon; все четыре сервера
-      `running`, логи PokeLand/PokeDuel содержат `Cobblemon engine ready`,
-      лог PokeVelo — `Duel router ready` (`Duels`).
+      через panel API `files/pull`: PokeLand и PokeDuel обновлены до
+      `105773181` байт (SHA-256
+      `3a32811a7633088b9075e4956f7ad0d091377a8585c5170446377c4f3f9fedf4`),
+      старые JAR сохранены как `.before-async.bak`; `timeout-time`
+      возвращён на `60`; PokeDuel прошёл fresh-cache тест (фоновая
+      генерация 22:23:16–22:24:58, 0 Watchdog, публикация 248817 файлов,
+      `/pokemon reload` и `/cobblemon resourcepack` с переиспользованием
+      кэша), PokeLand переиспользовал кэш (22:29:38); PokeVelo получил
+      Velocity JAR, PokeHub запущен без Cobblemon; все четыре сервера
+      `running`, логи PokeLand/PokeDuel содержат `Cobblemon engine ready`
+      (1025 species, local file storage, Showdown ready=true), лог
+      PokeVelo — `Duel router ready` (`Duels`).
 - [ ] Публичный resource-pack URL/порт для PokeLand/PokeDuel (сейчас
       встроенный pack host слушает `127.0.0.1:8123`; нужен проброс порта
       или `resourcePack.host.publicUrl`).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`f0e65fa72bd506276720596ba1f0c5afb2ab8c2c721478d25ad85d1f6b9b9665`)
+      (`3a32811a7633088b9075e4956f7ad0d091377a8585c5170446377c4f3f9fedf4`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
-      `scripts/verify-velocity-jar.sh`. 
+      `scripts/verify-velocity-jar.sh`.
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
 - [x] Реальные Showdown-бои в GraalJS подтверждены тестами CI (включая
       doubles: запрос, посадка активных до switch-строк и forfeit).
@@ -1110,7 +1202,8 @@ PC GUI, а не полным фоном; часть условий спавна/
       (`storage.type: auto|mysql|file`, `plugins/Cobblemon/playerdata`)
       позволяет плагину запускаться без MySQL и также покрыт тестами.
 - [x] Реальный smoke-запуск на Paper 1.21.11 (MySQL 8.4, Shadow JAR,
-      Showdown, `/pokemon reload`, штатная остановка) подтверждён CI.
+      Showdown, фоновая генерация resource pack без блокировки main-thread,
+      `/pokemon reload` во время генерации, штатная остановка) подтверждён CI.
 - [x] Клиентская проверка GUI, поиска/drag/detail, doubles, мира и
       миграции реальным ботом (mineflayer) выполнена в CI
       (`CLIENT_SMOKE_RESULT PASSED`).
@@ -1120,7 +1213,15 @@ PC GUI, а не полным фоном; часть условий спавна/
       (`setItemModel` + `custom_model_data`), отображение покемонов/маунтов/
       NPC/блоков через `ItemDisplay`, встроенный хостинг пака,
       переиспользование по fingerprint и скачивание пакета клиентским
-      ботом подтверждены CI.
+      ботом подтверждены CI; `ResourcePackBuildServiceTest` (6) и
+      `GeneratedResourcePackTest` (5) покрывают фоновую сборку,
+      staging/атомарную публикацию, отмену, ошибки, дубликаты и кэш.
+- [x] Live-проверка фоновой генерации на PokeDuel с `timeout-time: 60` и
+      свежим кэшем: 248817 файлов опубликованы в фоне за 22:23:16–22:24:58,
+      хост стартовал после архива, 0 строк Watchdog/not-responded,
+      `/pokemon reload` и `/cobblemon resourcepack` переиспользовали кэш;
+      PokeLand развёрнут с переиспользованием кэша (22:29:38), оба сервера
+      `running`.
 - [x] Реальные управляемые маунты (`Horse`/`OakBoat`/`HappyGhast`),
       кулинария/сезонности, блоковые механики (PC, Healing Machine,
       Pasture, TM Machine, Campfire Pot), мировые NPC и миграция старых
