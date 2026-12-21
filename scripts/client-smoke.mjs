@@ -1114,27 +1114,33 @@ async function main() {
     const selector = '@e[type=horse,limit=1]'
     const before = await entityPosition(selector)
     log(`horse position before move: ${before.x}, ${before.y}, ${before.z}`)
-    // The server refuses a single vehicle move over 0.25 blocks when the old
-    // position is free of collisions, so drive it one 0.125-block packet per
-    // tick like a real client: 24 x 0.125 = 3 blocks.
-    const steps = 24
-    for (let stepIndex = 1; stepIndex <= steps; stepIndex++) {
+    // The server refuses a vehicle move more than 0.25 blocks away from its
+    // current position. A dropped packet would otherwise leave every later
+    // absolute position farther than that and the mount would never move, so
+    // drive from the server-confirmed position and retry each 0.125-block step.
+    let current = before
+    let sent = 0
+    const moveDeadline = Date.now() + 20000
+    while (current.x - before.x <= 2 && sent < 80 && Date.now() < moveDeadline) {
       bot._client.write('vehicle_move', {
-        x: before.x + stepIndex * 0.125,
-        y: before.y,
-        z: before.z,
+        x: current.x + 0.125,
+        y: current.y,
+        z: current.z,
         yaw: 0,
         pitch: 0,
         onGround: true,
       })
-      await sleep(60)
+      sent++
+      await sleep(200)
+      const reported = await entityPosition(selector)
+      if (reported.x > current.x + 0.01) current = reported
     }
     await sleep(600)
     const after = await entityPosition(selector)
-    log(`horse position after move: ${after.x}, ${after.y}, ${after.z}`)
+    log(`horse position after move: ${after.x}, ${after.y}, ${after.z} (packets sent: ${sent})`)
     if (!(after.x - before.x > 1.5)) {
       throw new Error(
-        `The controlled horse entity did not move (before x=${before.x}, after x=${after.x})`,
+        `The controlled horse entity did not move (before x=${before.x}, after x=${after.x}, packets=${sent})`,
       )
     }
     await command('/cobblemon dismount', 'Dismounted Garchomp Lv.50')

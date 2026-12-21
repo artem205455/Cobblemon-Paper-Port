@@ -19,10 +19,10 @@ PAPER_JAR = Path("plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar")
 VELOCITY_JAR = Path("velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar")
 TARGETS = [
     ("PokeLand", PAPER_JAR),
-    ("PokeHub", PAPER_JAR),
     ("PokeDuel", PAPER_JAR),
-    ("PokeVelo", VELOCITY_JAR),
 ]
+START_ONLY = ["PokeHub"]
+VELOCITY_TARGET = ("PokeVelo", VELOCITY_JAR)
 TRANSIENT_STATUSES = {408, 429, 500, 502, 503, 504}
 
 
@@ -184,6 +184,61 @@ def wait_for_running(
     raise RuntimeError(f"{name} did not reach running state within {timeout}s")
 
 
+def deploy_target(name: str, jar: Path, servers: dict[str, dict]) -> None:
+    server_uuid = servers[name]["uuid"]
+    log(f"Deploying {jar.name} to {name} ({server_uuid})")
+
+    before = server_resources(server_uuid)
+    previous_uptime = int(before.get("uptime") or 0) if before.get("state") == "running" else None
+    action = "restart" if before.get("state") == "running" else "start"
+
+    existing = stat_file(server_uuid, jar.name)
+    if existing is not None:
+        log(f"  Removing old {jar.name} ({existing.get('size')} bytes)")
+        delete_file(server_uuid, jar.name)
+
+    upload_file(server_uuid, jar)
+
+    uploaded = stat_file(server_uuid, jar.name)
+    expected_size = jar.stat().st_size
+    if uploaded is None or uploaded.get("size") != expected_size:
+        raise RuntimeError(
+            f"Upload verification failed for {name}: expected {expected_size} bytes, got {uploaded}"
+        )
+    log(f"  Verified /plugins/{jar.name} ({uploaded['size']} bytes)")
+
+    log(f"  Power action: {action}")
+    power(server_uuid, action)
+
+    # Give the container time to stop/restart before polling the new state.
+    time.sleep(10)
+    wait_for_running(name, server_uuid, previous_uptime=previous_uptime)
+    time.sleep(20)
+
+    after = server_resources(server_uuid)
+    if after.get("state") != "running":
+        raise RuntimeError(f"{name} is not running after deploy: {after.get('state')}")
+    log(f"  {name} is running (uptime {after.get('uptime')}s)")
+
+
+def ensure_started(name: str, server_uuid: str) -> None:
+    before = server_resources(server_uuid)
+    state = before.get("state")
+    if state == "running":
+        log(f"{name}: already running (uptime {before.get('uptime')}s)")
+        return
+
+    log(f"{name}: {state}; starting lobby server")
+    power(server_uuid, "start")
+    time.sleep(10)
+    wait_for_running(name, server_uuid, previous_uptime=None)
+    time.sleep(20)
+    after = server_resources(server_uuid)
+    if after.get("state") != "running":
+        raise RuntimeError(f"{name} is not running after start: {after.get('state')}")
+    log(f"  {name} is running (uptime {after.get('uptime')}s)")
+
+
 def main() -> int:
     if not API_KEY:
         log("PANEL_API_KEY is required")
@@ -195,48 +250,21 @@ def main() -> int:
         log(f"Built JAR: {jar} ({jar.stat().st_size} bytes)")
 
     servers = list_servers()
-    missing = [name for name, _ in TARGETS if name not in servers]
+    required = [name for name, _ in TARGETS] + START_ONLY + [VELOCITY_TARGET[0]]
+    missing = [name for name in required if name not in servers]
     if missing:
         log(f"Servers missing from panel API: {', '.join(missing)}")
         return 1
 
     for name, jar in TARGETS:
-        server_uuid = servers[name]["uuid"]
-        log(f"Deploying {jar.name} to {name} ({server_uuid})")
+        deploy_target(name, jar, servers)
 
-        before = server_resources(server_uuid)
-        previous_uptime = int(before.get("uptime") or 0) if before.get("state") == "running" else None
-        action = "restart" if before.get("state") == "running" else "start"
+    ensure_started(START_ONLY[0], servers[START_ONLY[0]]["uuid"])
 
-        existing = stat_file(server_uuid, jar.name)
-        if existing is not None:
-            log(f"  Removing old {jar.name} ({existing.get('size')} bytes)")
-            delete_file(server_uuid, jar.name)
+    velocity_name, velocity_jar = VELOCITY_TARGET
+    deploy_target(velocity_name, velocity_jar, servers)
 
-        upload_file(server_uuid, jar)
-
-        uploaded = stat_file(server_uuid, jar.name)
-        expected_size = jar.stat().st_size
-        if uploaded is None or uploaded.get("size") != expected_size:
-            raise RuntimeError(
-                f"Upload verification failed for {name}: expected {expected_size} bytes, got {uploaded}"
-            )
-        log(f"  Verified /plugins/{jar.name} ({uploaded['size']} bytes)")
-
-        log(f"  Power action: {action}")
-        power(server_uuid, action)
-
-        # Give the container time to stop/restart before polling the new state.
-        time.sleep(10)
-        wait_for_running(name, server_uuid, previous_uptime=previous_uptime)
-        time.sleep(20)
-
-        after = server_resources(server_uuid)
-        if after.get("state") != "running":
-            raise RuntimeError(f"{name} is not running after deploy: {after.get('state')}")
-        log(f"  {name} is running (uptime {after.get('uptime')}s)")
-
-    log("All four servers deployed and running.")
+    log("All four servers deployed/started and running.")
     return 0
 
 
