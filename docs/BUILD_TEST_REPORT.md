@@ -15,10 +15,10 @@ brain к Pasture/Wild/Follower runtime и полный жизненный цик
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50870149581
-- Коммит проверки: `58ef20b`
-- Job: `Build, test and verify JAR` (`157014570799`)
-- Результат: **success** за 8m 22s (сборка/235 тестов, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50894756598
+- Коммит проверки: `43d293f`
+- Job: `Build, test and verify JAR` (`157099802824`)
+- Результат: **success** за 5m 53s (сборка/235 тестов, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
   Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0, финальный
   MoLang/BehaviourBrain/lifecycle, Stage 5 owned/pasture/follower AI,
@@ -30,9 +30,11 @@ brain к Pasture/Wild/Follower runtime и полный жизненный цик
   проверкой перезапуска)
 
 Локально на телефоне нет shell/JDK/Docker, поэтому проверка выполнялась
-в CI на Ubuntu runner с JDK 21, Node.js 22 и Docker. Артефакты CI
-намеренно не загружаются и не публикуются (нет `upload-artifact`,
-Releases, Packages).
+в CI на Ubuntu runner с JDK 21, Node.js 22 и Docker. CI загружает проверенные
+JAR как workflow artifact `cobblemon-paper-jars` (7 дней) и на push в `main`
+публикует их в prerelease `ci-latest`; live-развёртывание на
+`panel.plugged.host` выполнено через panel API `files/pull`
+(подробности — в `FINAL_PORT_STATUS.md`).
 
 ## Среда CI
 
@@ -236,8 +238,10 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `157014570799`, run `50870149581` — 8m 22s).
-Артефакты при этом не загружались и не публиковались. Размер и SHA-256
+Результат smoke test: **PASSED** (job `157099802824`, run `50894756598` — 5m 53s).
+JAR опубликованы в workflow artifact `cobblemon-paper-jars` и prerelease
+`ci-latest`; live-развёртывание выполнено через panel API `files/pull`.
+Размер и SHA-256
 сгенерированного пака: `169237450` байт,
 `18d24e70ba9c025048cabb14df25061a4f4af24403fdcd71e3cce5d3f3fdc563`;
 `Resource pack integrity verified: files=248817 item_definitions=118189
@@ -403,7 +407,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=25b088ba2f1f2eb265956a73945f326b71e5befd39b839d954245eb1ec07c39f`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=f0e65fa72bd506276720596ba1f0c5afb2ab8c2c721478d25ad85d1f6b9b9665`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`
@@ -425,7 +429,9 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   через `GraalVmRuntimeLoader` (скачивает закреплённые JAR с Maven Central
   при отсутствии; в тестах использует classpath), `plugin.yml` `libraries`
   не используется;
-- артефакты не загружались и не публиковались.
+- проверенные JAR загружаются как workflow artifact `cobblemon-paper-jars`
+  и публикуются в prerelease `ci-latest`; live-серверы получили их через
+  panel API `files/pull`.
 
 ## Найденные и исправленные ошибки
 

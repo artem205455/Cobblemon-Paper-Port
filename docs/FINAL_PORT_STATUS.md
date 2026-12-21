@@ -12,6 +12,11 @@ saccharine logs, environment-тики saccharine leaves, wool visibility) И
 покемонов) РЕАЛИЗОВАНЫ И ПОДТВЕРЖДЕНЫ ЗЕЛЁНЫМ CI С РЕАЛЬНЫМ
 КЛИЕНТСКИМ БОТОМ, ВКЛЮЧАЯ ПЕРЕЗАПУСК СЕРВЕРА.**
 
+Финальный проверенный JAR также опубликован в prerelease `ci-latest` и
+развёрнут на live-серверах `panel.plugged.host`: **PokeLand** и **PokeDuel**
+(`Cobblemon engine ready`, 1025 species), **PokeHub** (лобби без Cobblemon) и
+**PokeVelo** (Velocity, `Duel router ready`, backend `Duels`).
+
 Текущее дерево содержит серверный движок с оригинальными видами (1025),
 Pokédex-данными, спавн-пулами, тегами, настоящими боями Showdown в GraalJS,
 захватом, эволюцией, разведением, рыбалкой, TMs (334), ягодами (70),
@@ -367,8 +372,8 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50870149581
-  (job `157014570799`, коммит `58ef20b`, 235 тестов, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50894756598
+  (job `157099802824`, коммит `43d293f`, 235 тестов, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
   test на JDK 25 с GraalJS 25.0.0, реальный клиентский бот включая
   стартовый покебол, меню яиц призыва, модели покеболов, follower
@@ -381,12 +386,14 @@ PC GUI, а не полным фоном; часть условий спавна/
   исправленным масштабом, locator-позициями, pose-условиями и
   quirk-клипами, throttling дальних rig, Snowstorm-частицы/action effects,
   extra-cube модели и зеркальные кубы, приглашение/два клика/экран
-  ожидания/отсчёт `/duel` и проверка перезапуска — success, 8m 22s).
+  ожидания/отсчёт `/duel` и проверка перезапуска — success, 5m 53s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `25b088ba2f1f2eb265956a73945f326b71e5befd39b839d954245eb1ec07c39f`;
+  `f0e65fa72bd506276720596ba1f0c5afb2ab8c2c721478d25ad85d1f6b9b9665`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
-  не загружается как artifact и не публикуется в Releases/Packages).
+  `105741130` байт; загружается как workflow artifact
+  `cobblemon-paper-jars` (7 дней) и публикуется в prerelease `ci-latest`;
+  live-серверы получили его через panel `files/pull`).
 - Итоговый Velocity JAR в CI:
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar` (SHA-256
   `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
@@ -415,6 +422,39 @@ PC GUI, а не полным фоном; часть условий спавна/
   сервер был остановлен и запущен снова на тех же мире и MySQL, pack host
   переиспользовал ZIP по fingerprint, сгенерированный ZIP прошёл проверку
   целостности, а второй бот напечатал `RESTART_SMOKE_RESULT PASSED`.
+
+### Live-развёртывание (2026-12-21)
+
+Проверенные JAR из prerelease `ci-latest` опубликованы на
+`panel.plugged.host` через panel API `files/pull` и запущены на всех четырёх
+серверах:
+
+- **PokeLand** (main, `gb1:20002`) и **PokeDuel** (duels, `gb1:20001`):
+  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar` `105741130` байт (SHA-256
+  `f0e65fa72bd506276720596ba1f0c5afb2ab8c2c721478d25ad85d1f6b9b9665`);
+  `/files/stat` подтвердил точный размер, логи обоих серверов сообщают
+  `Cobblemon engine ready: 1025 species loaded, local file storage connected,
+  Showdown ready=true.` PokeLand продолжил работать на существующем мире и
+  локальном файловом хранилище (MySQL `127.0.0.1:3306` недоступен).
+- **PokeHub** (lobby, `gb1:20000`): Cobblemon JAR не загружался; запущены
+  только FancyNpcs 2.13.0 и MCKotlin-Paper 1.5.1, лог дошёл до `Done`.
+- **PokeVelo** (Velocity, `fr2:30014`):
+  `/plugins/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar` `1863270` байт;
+  лог: `Duel router ready (channel cobblemonpaper:duel, server Duels)` и
+  `Done`. В `velocity.toml` зарегистрированы `poke`, `Duels`, `lobby`,
+  `try = ["lobby"]` (имя сервера исправлено на `Duels`, которое ищет
+  Velocity-плагин).
+- На PokeLand и PokeDuel `spigot.yml` `timeout-time` увеличен с `60` до
+  `300`: первая генерация resource pack (`169237450` байт, `248817` файлов,
+  SHA1 `492181cf8ecd0771144388a0ec52d4bb71bcd640`) на одном CPU занимала
+  больше 60 секунд, и Leaf watchdog перезапускал сервер. После генерации
+  сохранены ZIP и fingerprint, поэтому последующие запуски переиспользуют
+  кэш. Встроенный pack host слушает `127.0.0.1:8123`; для обычных клиентов
+  ещё нужен публичный порт или `resourcePack.host.publicUrl`.
+- Live-проверка выполнена через panel API (`/resources`, `/logs`,
+  `/files/stat`): все четыре сервера в состоянии `running`. Реальный
+  графический Minecraft-клиент на live-серверах не запускался; клиентская
+  проверка остаётся протокольным ботом в CI.
 
 ## 1. Что реализовано и проверено CI
 
@@ -1026,8 +1066,8 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50870149581`, коммит
-      `58ef20b`).
+- [x] Модули компилируются в реальном CI (run `50894756598`, коммит
+      `43d293f`).
 - [x] Обязательные написанные тесты выполняются и проходят (235 тестов,
       engine 174 / storage-mysql 16 / plugin 23 / duel-protocol 14 /
       velocity 8), включая `StarterSelectorTest`, `ConfigTextTest`,
@@ -1040,13 +1080,21 @@ PC GUI, а не полным фоном; часть условий спавна/
       `PokemonLifecycleTest` (8), `SaccharineLeafRulesTest` (3) и
       `GeneratedResourcePackTest` для яиц призыва, locator'ов, per-bone
       моделей rig и моделей saccharine logs.
-- [x] CI успешно завершён (run `50870149581`, job `157014570799`, 8m 22s,
+- [x] CI успешно завершён (run `50894756598`, job `157099802824`, 5m 53s,
       включая Paper runtime smoke на JDK 25, финальный MoLang/Brain/
       lifecycle, Stage 5 и wild-поведение).
+- [x] Проверенные JAR опубликованы в prerelease `ci-latest` и развёрнуты
+      через panel API `files/pull`: PokeLand, PokeDuel и PokeVelo получили
+      новые JAR, PokeHub запущен без Cobblemon; все четыре сервера
+      `running`, логи PokeLand/PokeDuel содержат `Cobblemon engine ready`,
+      лог PokeVelo — `Duel router ready` (`Duels`).
+- [ ] Публичный resource-pack URL/порт для PokeLand/PokeDuel (сейчас
+      встроенный pack host слушает `127.0.0.1:8123`; нужен проброс порта
+      или `resourcePack.host.publicUrl`).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`25b088ba2f1f2eb265956a73945f326b71e5befd39b839d954245eb1ec07c39f`)
+      (`f0e65fa72bd506276720596ba1f0c5afb2ab8c2c721478d25ad85d1f6b9b9665`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
       `scripts/verify-velocity-jar.sh`. 
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.

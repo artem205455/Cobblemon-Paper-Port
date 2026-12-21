@@ -758,8 +758,11 @@ invitation, two-click selection, waiting screen and shared countdown), then vali
 duplicate names, required entries, item-definition/model/parent/texture
 references and its SHA-256), restarts Paper on the same world/MySQL and
 checks `RESTART_SMOKE_RESULT PASSED` (reused pack fingerprint, restored
-party, PC, nickname, Pokédex progress, healing and no load errors). CI does
-not upload artifacts or create releases.
+party, PC, nickname, Pokédex progress, healing and no load errors). CI uploads
+the verified JARs as the workflow artifact `cobblemon-paper-jars` (kept 7 days)
+and, on pushes to `main`, publishes them to the `ci-latest` prerelease so the
+owner's servers can pull the exact verified build. The live deployment to
+`panel.plugged.host` used those release assets through the panel file-pull API.
 
 Latest green run (235 tests, final stage full Kotlin MoLang runtime,
 generic BehaviourBrain executing original scripts, Pokémon fullness/
@@ -775,14 +778,46 @@ conditions and quirk playback/far-rig throttling, `cobblemonpaper_wild`
 wild behaviour marker, `/duel` invitation, two-click selection, waiting
 screen and shared countdown, and restart persistence; the generated pack
 includes the saccharine leaves and log/slathered log block item models):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50870149581
-(job `157014570799`, commit `58ef20b`, success 8m 22s; Paper JAR SHA-256
-`25b088ba2f1f2eb265956a73945f326b71e5befd39b839d954245eb1ec07c39f`;
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50894756598
+(job `157099802824`, commit `43d293f`, success 5m 53s; Paper JAR
+`105741130` bytes, SHA-256
+`f0e65fa72bd506276720596ba1f0c5afb2ab8c2c721478d25ad85d1f6b9b9665`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
 generated pack `169237450` bytes, SHA-256
 `18d24e70ba9c025048cabb14df25061a4f4af24403fdcd71e3cce5d3f3fdc563`,
 `files=248817 item_definitions=118189 models=117637`).
+
+### Live servers (2026-12-21)
+
+The verified `ci-latest` assets were deployed to the owner's
+`panel.plugged.host` servers and all four are running:
+
+- **PokeLand** (main, `gb1:20002`) and **PokeDuel** (duels, `gb1:20001`):
+  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar` is `105741130` bytes
+  (SHA-256 `f0e65fa72bd506276720596ba1f0c5afb2ab8c2c721478d25ad85d1f6b9b9665`);
+  both logs report `Cobblemon engine ready: 1025 species loaded, local file
+  storage connected, Showdown ready=true.` PokeLand uses its existing world
+  and local file storage (MySQL `127.0.0.1:3306` is not available).
+- **PokeHub** (lobby, `gb1:20000`): started without any Cobblemon JAR;
+  FancyNpcs 2.13.0 and MCKotlin-Paper 1.5.1 are enabled and the log reaches
+  `Done`.
+- **PokeVelo** (Velocity proxy, `fr2:30014`):
+  `/plugins/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar` is `1863270` bytes;
+  the proxy logs `Duel router ready (channel cobblemonpaper:duel, server Duels)`
+  and `Done`. `velocity.toml` registers `poke`, `Duels` and `lobby`, with
+  `try = ["lobby"]`.
+- `spigot.yml` `timeout-time` was raised from `60` to `300` on PokeLand and
+  PokeDuel: the first 169237450-byte resource-pack generation on a single
+  CPU took longer than Leaf's 60-second watchdog and caused restart loops.
+  Both servers now have the generated pack and its fingerprint cached, so
+  later starts reuse it. The built-in pack host still binds
+  `127.0.0.1:8123`; a public port or `resourcePack.host.publicUrl` is needed
+  before ordinary clients can download the pack from those two servers.
+
+Live checks were done through the panel API (`/resources`, `/logs`,
+`/files/stat`); a real graphical Minecraft client was not available, so the
+protocol-bot smoke remains the client-side verification.
 
 ## Known remaining work
 

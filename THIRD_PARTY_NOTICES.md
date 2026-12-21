@@ -3,7 +3,10 @@
 This repository contains ported source code and uses third-party build and
 runtime dependencies. Third-party binaries are not committed to this repository;
 the build downloads them from Maven Central or the PaperMC repository. The CI
-workflow builds a Shadow JAR for verification and does not upload or publish it.
+workflow builds a Shadow JAR for verification, uploads it as a short-lived
+workflow artifact (`cobblemon-paper-jars`) and publishes the verified build to
+the `ci-latest` prerelease for the owner's servers; it is not published to
+GitHub Packages.
 
 ## Source code derived from Cobblemon
 
