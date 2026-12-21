@@ -14,6 +14,7 @@
  */
 package com.cobblemon.paper.engine.behaviour
 
+import com.cobblemon.paper.engine.core.Identifier
 import com.cobblemon.paper.engine.movement.BlockPosition
 import com.cobblemon.paper.engine.movement.FollowerPathfinder
 import com.cobblemon.paper.engine.movement.FollowerPlacement
@@ -23,6 +24,7 @@ import com.cobblemon.paper.engine.movement.MoveMedium
 import com.cobblemon.paper.engine.movement.MoveNode
 import com.cobblemon.paper.engine.movement.MoveProfile
 import com.cobblemon.paper.engine.pokemon.Pokemon
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -44,6 +46,7 @@ enum class WildActivity {
     PURSUE,
     HERD,
     BATTLE,
+    POLLINATION,
 }
 
 enum class WildReaction {
@@ -113,6 +116,27 @@ interface WildWorld : FollowerTerrain {
     fun nearbyAttackers(): List<WildTarget> = emptyList()
     fun nearbyHostiles(): List<WildTarget> = emptyList()
     fun worldSpawn(): BlockPosition? = null
+
+    // Foraging queries and actions used by the original eats-grass, fox berry
+    // harvesting, bee foraging and shearing tasks. Defaults keep simple fake
+    // worlds compiling; the Paper implementation maps them to Bukkit blocks.
+    fun mobGriefing(): Boolean = true
+    fun isFlower(x: Int, y: Int, z: Int): Boolean = false
+    fun blockAge(x: Int, y: Int, z: Int): Int = 0
+    fun blockHasGlowBerries(x: Int, y: Int, z: Int): Boolean = false
+    fun clearGlowBerries(x: Int, y: Int, z: Int): Boolean = false
+    fun setBlockAge(x: Int, y: Int, z: Int, age: Int): Boolean = false
+    fun setBlock(x: Int, y: Int, z: Int, spec: String): Boolean = false
+    fun destroyBlock(x: Int, y: Int, z: Int): Boolean = false
+    fun dropItem(x: Int, y: Int, z: Int, item: String, count: Int): Boolean = false
+    fun playSound(x: Double, y: Double, z: Double, sound: String, volume: Float = 1F, pitch: Float = 1F): Boolean = false
+    fun playAnimation(name: String): Boolean = false
+    fun nearbyHives(x: Int, y: Int, z: Int, radius: Int): List<BlockPosition> = emptyList()
+    fun hiveHasSpace(x: Int, y: Int, z: Int): Boolean = false
+    fun hiveIsFireNearby(x: Int, y: Int, z: Int): Boolean = false
+    fun hiveAddOccupant(x: Int, y: Int, z: Int, hasNectar: Boolean): Boolean = false
+    fun hiveHoneyLevel(x: Int, y: Int, z: Int): Int = 0
+    fun hiveSetHoneyLevel(x: Int, y: Int, z: Int, level: Int): Boolean = false
 }
 
 data class WildState(
@@ -200,7 +224,30 @@ class WildController(
     private val homeZ = z
     private val behaviour: WildBehaviour get() = pokemon.form.behaviour
     private val ai: SpeciesAi get() = pokemon.form.ai
-    private val profile: MoveProfile get() = pokemon.form.moving.profile(pokemon)
+    private val profile: MoveProfile get() = pokemon.form.moving.profile(pokemon, speedVariables())
+
+    internal fun speedVariables(): Map<String, Double> {
+        val bx = floor(x).toInt()
+        val by = floor(y).toInt()
+        val bz = floor(z).toInt()
+        var onSand = false
+        // Original Entity.isStandingOn scans the block below the entity up to
+        // the requested depth and ignores air positions.
+        for (depth in 0..2) {
+            val cy = by - depth
+            if (world.isAir(bx, cy, bz)) continue
+            onSand = world.blockMatches(bx, cy, bz, "minecraft:sand") ||
+                world.blockMatches(bx, cy, bz, "minecraft:red_sand")
+            break
+        }
+        val sheared = pokemon.hasFlagFeature("sheared")
+        return linkedMapOf(
+            "q.has_aspect" to if (sheared) 1.0 else 0.0,
+            "query.has_aspect" to if (sheared) 1.0 else 0.0,
+            "q.is_standing_on_blocks" to if (onSand) 1.0 else 0.0,
+            "query.is_standing_on_blocks" to if (onSand) 1.0 else 0.0,
+        )
+    }
 
     private var path: List<MoveNode> = emptyList()
     private var pathIndex: Int = 0
@@ -218,6 +265,32 @@ class WildController(
     private var herdFollowClose: Int = 4
     private var herdFollowFar: Int = 8
 
+    private var nextSweetBerryScanTick: Long = Long.MIN_VALUE
+    private var foxBush: BlockPosition? = null
+    private var foxBushDisabledUntil: Long = Long.MIN_VALUE
+    private var foxTimeTrying: Int = -1
+    private var foxHarvestTicks: Int = -1
+    private var grassEatingTicks: Int = -1
+    private var recentlyAteUntil: Long = Long.MIN_VALUE
+
+    private var nextFlowerScanTick: Long = Long.MIN_VALUE
+    private var nextHiveScanTick: Long = Long.MIN_VALUE
+    private var nextSaccLeavesScanTick: Long = Long.MIN_VALUE
+    private var flowerLocation: BlockPosition? = null
+    private var hiveLocation: BlockPosition? = null
+    private var saccLeavesLocation: BlockPosition? = null
+    private var hiveBlacklist: ArrayDeque<BlockPosition> = ArrayDeque()
+    private var hiveCooldownUntil: Long = Long.MIN_VALUE
+    private var flowerCooldownUntil: Long = Long.MIN_VALUE
+    private var beePollinating: Boolean = false
+    private var beePollinateTicks: Int = 0
+    private var beePollinateUntil: Long = Long.MIN_VALUE
+    private var beeLastSoundTick: Int = 0
+    private var beeSaccTicks: Int = 0
+    private var beeSaccUntil: Long = Long.MIN_VALUE
+    private var beePathStartedTick: Long = Long.MIN_VALUE
+    private var angryAtUntil: Long = Long.MIN_VALUE
+
     private enum class PathPurpose {
         NONE,
         WANDER,
@@ -225,6 +298,7 @@ class WildController(
         FLEE,
         PURSUE,
         HERD,
+        FORAGE,
     }
 
     /**
@@ -240,6 +314,7 @@ class WildController(
         val combat = behaviour.combat
         val retaliates = combat.willDefendSelf || pokemon.isAlpha
         if (retaliates) {
+            cancelForaging()
             if (world.difficultyPeaceful() && !combat.willFlee) {
                 clearTarget()
                 return WildReaction.IGNORE
@@ -260,6 +335,7 @@ class WildController(
             return WildReaction.RETALIATE
         }
         if (combat.panics()) {
+            cancelForaging()
             angryAt = null
             target = null
             clearHerd()
@@ -281,6 +357,7 @@ class WildController(
         clearHerd()
         clearAvoid()
         clearPath()
+        cancelForaging()
         activity = WildActivity.BATTLE
     }
 
@@ -293,8 +370,610 @@ class WildController(
         clearHerd()
         clearAvoid()
         clearPath()
+        cancelForaging()
         activity = WildActivity.IDLE
         nextActionTick = nowTick + POST_BATTLE_COOLDOWN_TICKS
+    }
+
+    /** Original `get_mad_at_thrower.molang` callback: remembers the thrower for 600 ticks. */
+    fun onPokeballHit(throwerId: UUID, nowTick: Long) {
+        if (inBattle) return
+        angryAt = throwerId
+        angryAtUntil = nowTick + POKEBALL_ANGER_TICKS
+    }
+
+    private fun cancelForaging() {
+        grassEatingTicks = -1
+        foxHarvestTicks = -1
+        foxBush = null
+        foxTimeTrying = -1
+        beePollinating = false
+        beePollinateTicks = 0
+        beePollinateUntil = Long.MIN_VALUE
+        beeSaccTicks = 0
+        beeSaccUntil = Long.MIN_VALUE
+        beePathStartedTick = Long.MIN_VALUE
+    }
+
+    /** Returns true when an original eats-grass, fox or bee task owns this tick. */
+    private fun tickForaging(nowTick: Long): Boolean {
+        if (grassEatingTicks >= 0) return tickEatGrass(nowTick)
+        if (tryStartEatGrass(nowTick)) return true
+        if (ai.fox && tickFox(nowTick)) return true
+        if (ai.bee && tickBee(nowTick)) return true
+        return false
+    }
+
+    private fun tryStartEatGrass(nowTick: Long): Boolean {
+        if (!ai.eatsGrass) return false
+        if (nowTick < recentlyAteUntil) return false
+        if (random.nextFloat() > EAT_GRASS_CHANCE) return false
+        if (!pokemon.hasFlagFeature(FEATURE_SHEARED)) return false
+        if (path.isNotEmpty()) return false
+        val bp = blockPosition()
+        val feetGrass = world.blockMatches(bp.x, bp.y, bp.z, "minecraft:grass_block")
+        val belowGrass = world.blockMatches(bp.x, bp.y - 1, bp.z, "minecraft:grass_block")
+        if (!feetGrass && !belowGrass) return false
+        clearPath()
+        grassEatingTicks = 40
+        world.playAnimation("eat")
+        return true
+    }
+
+    private fun tickEatGrass(nowTick: Long): Boolean {
+        if (grassEatingTicks < 0) return false
+        grassEatingTicks--
+        if (grassEatingTicks >= 0) return true
+        grassEatingTicks = -1
+        val bp = blockPosition()
+        if (world.blockMatches(bp.x, bp.y, bp.z, "minecraft:grass_block")) {
+            if (world.mobGriefing()) world.destroyBlock(bp.x, bp.y, bp.z)
+            ate()
+            recentlyAteUntil = nowTick + EAT_GRASS_COOLDOWN_TICKS
+        } else if (world.blockMatches(bp.x, bp.y - 1, bp.z, "minecraft:grass_block")) {
+            if (world.mobGriefing()) {
+                world.playSound(
+                    bp.x + 0.5,
+                    bp.y - 0.5,
+                    bp.z + 0.5,
+                    "minecraft:block.grass.break",
+                    1F,
+                    1F,
+                )
+                world.setBlock(bp.x, bp.y - 1, bp.z, "minecraft:dirt")
+            }
+            ate()
+            recentlyAteUntil = nowTick + EAT_GRASS_COOLDOWN_TICKS
+        }
+        activity = if (activity == WildActivity.HERD) WildActivity.HERD else WildActivity.IDLE
+        return true
+    }
+
+    /** Original `PokemonEntity.ate`: eating regrows sheared wool. */
+    fun ate() {
+        pokemon.setFlagFeature(FEATURE_SHEARED, false)
+    }
+
+    /** Original `readyForShearing` for species with the `sheared` flag feature. */
+    fun readyForShearing(): Boolean {
+        if (inBattle || pokemon.isFainted) return false
+        if (!pokemon.hasFeature(FEATURE_SHEARED)) return false
+        return !pokemon.hasFlagFeature(FEATURE_SHEARED)
+    }
+
+    /**
+     * Original `PokemonEntity.shear`: enables `sheared`, plays the sheep shear
+     * sound and drops 2–4 wool items colored by the original `color` feature.
+     */
+    fun shear(): Boolean {
+        if (!readyForShearing()) return false
+        if (!pokemon.setFlagFeature(FEATURE_SHEARED, true)) return false
+        world.playSound(x, y + 0.5, z, "minecraft:entity.sheep.shear", 1F, 1F)
+        val color = pokemon.stringProperties["color"]?.lowercase(Locale.ROOT) ?: "white"
+        val wool = when (color) {
+            "black", "blue", "brown", "cyan", "gray", "green", "light_blue", "light_gray",
+            "lime", "magenta", "orange", "pink", "purple", "red", "yellow" -> color
+            else -> "white"
+        }
+        val rolls = random.nextInt(3) + 1
+        for (i in 0..rolls) {
+            world.dropItem(x, y + 0.5, z, "minecraft:${wool}_wool", 1)
+        }
+        return true
+    }
+
+    private fun tickFox(nowTick: Long): Boolean {
+        if (nowTick >= nextSweetBerryScanTick) {
+            nextSweetBerryScanTick = nowTick + SWEET_BERRY_SCAN_INTERVAL
+            if (nowTick >= foxBushDisabledUntil) {
+                foxBush = findNearestBerryBush()
+                if (foxBush == null) foxTimeTrying = -1
+            } else {
+                foxBush = null
+            }
+        }
+        if (nowTick < foxBushDisabledUntil) return false
+        val bush = foxBush ?: return false
+        if (!isBerryBush(bush)) {
+            foxBush = null
+            foxTimeTrying = -1
+            foxHarvestTicks = -1
+            return false
+        }
+        if (pathPurpose == PathPurpose.FORAGE && path.isNotEmpty()) {
+            followPath(nowTick)
+            activity = WildActivity.IDLE
+            if (path.isNotEmpty()) return true
+        }
+        if (isAtBerryBush(bush)) {
+            if (path.isNotEmpty()) clearPath()
+            if (foxHarvestTicks < 0) {
+                foxHarvestTicks = 0
+            } else {
+                foxHarvestTicks++
+                if (foxHarvestTicks >= BERRY_HARVEST_WAIT_TICKS) {
+                    harvestBerryBush(bush, nowTick)
+                }
+            }
+            activity = WildActivity.IDLE
+            return true
+        }
+        foxHarvestTicks = -1
+        if (distanceSqToBlock(bush) > BERRY_MOVE_RANGE * BERRY_MOVE_RANGE) {
+            return false
+        }
+        if (foxTimeTrying < 0) foxTimeTrying = 0
+        if (foxTimeTrying > BERRY_STOP_TRYING_TICKS) {
+            foxBush = null
+            foxTimeTrying = -1
+            foxBushDisabledUntil = nowTick + BERRY_DISABLE_TICKS
+            if (pathPurpose == PathPurpose.FORAGE) clearPath()
+            activity = WildActivity.IDLE
+            return true
+        }
+        foxTimeTrying++
+        if (pathPurpose != PathPurpose.FORAGE || path.isEmpty()) {
+            val spot = FollowerPlacement.findSafeSpot(
+                profile,
+                world,
+                bush.x + 0.5,
+                bush.y.toDouble(),
+                bush.z + 0.5,
+                radius = 1,
+                verticalRange = 2,
+                includeCenter = true,
+            )
+            if (spot != null) setPathTo(spot.position, BERRY_MOVE_SPEED, PathPurpose.FORAGE, nowTick)
+        }
+        if (pathPurpose == PathPurpose.FORAGE && path.isNotEmpty()) {
+            followPath(nowTick)
+        }
+        activity = WildActivity.IDLE
+        return true
+    }
+
+    private fun isBerryBush(pos: BlockPosition): Boolean {
+        val x = pos.x
+        val y = pos.y
+        val z = pos.z
+        if (world.blockMatches(x, y, z, "minecraft:sweet_berry_bush")) {
+            return world.blockAge(x, y, z) >= 2
+        }
+        val caveVines = world.blockMatches(x, y, z, "minecraft:cave_vines") ||
+            world.blockMatches(x, y, z, "minecraft:cave_vines_plant")
+        return caveVines && world.blockHasGlowBerries(x, y, z)
+    }
+
+    private fun findNearestBerryBush(): BlockPosition? {
+        val origin = blockPosition()
+        var best: BlockPosition? = null
+        var bestDistance = Double.MAX_VALUE
+        for (dx in -SWEET_BERRY_SCAN_RADIUS..SWEET_BERRY_SCAN_RADIUS) {
+            for (dz in -SWEET_BERRY_SCAN_RADIUS..SWEET_BERRY_SCAN_RADIUS) {
+                val x = origin.x + dx
+                val z = origin.z + dz
+                if (!world.isChunkLoaded(x, z)) continue
+                val pos = BlockPosition(x, origin.y, z)
+                if (!isBerryBush(pos)) continue
+                val distance = (dx * dx + dz * dz).toDouble()
+                if (distance < bestDistance) {
+                    bestDistance = distance
+                    best = pos
+                }
+            }
+        }
+        return best
+    }
+
+    private fun isAtBerryBush(bush: BlockPosition): Boolean {
+        if (blockPosition() == bush) return true
+        return distanceSqToBlock(bush) <= 1.01
+    }
+
+    private fun harvestBerryBush(bush: BlockPosition, nowTick: Long) {
+        foxHarvestTicks = -1
+        if (!world.mobGriefing()) return
+        val x = bush.x
+        val y = bush.y
+        val z = bush.z
+        if (world.blockHasGlowBerries(x, y, z)) {
+            world.clearGlowBerries(x, y, z)
+            world.dropItem(x, y, z, "minecraft:glow_berries", 1)
+            world.playSound(x + 0.5, y + 0.5, z + 0.5, "minecraft:block.cave_vines.pick_berries", 1F, 1F)
+        } else if (world.blockMatches(x, y, z, "minecraft:sweet_berry_bush")) {
+            val oldAge = world.blockAge(x, y, z)
+            world.setBlockAge(x, y, z, 1)
+            var count = 1 + random.nextInt(2) + if (oldAge == 3) 1 else 0
+            if (pokemon.heldItem == null) {
+                pokemon.heldItem = Identifier("minecraft", "sweet_berries")
+                count--
+            }
+            if (count > 0) world.dropItem(x, y, z, "minecraft:sweet_berries", count)
+            world.playSound(
+                x + 0.5,
+                y + 0.5,
+                z + 0.5,
+                "minecraft:block.sweet_berry_bush.pick_berries",
+                1F,
+                1F,
+            )
+        }
+        foxTimeTrying = -1
+        foxBush = null
+        if (pathPurpose == PathPurpose.FORAGE) clearPath()
+        activity = WildActivity.IDLE
+    }
+
+    private fun tickBee(nowTick: Long): Boolean {
+        updateBeeSenses(nowTick)
+        val hasNectar = pokemon.hasFlagFeature(FEATURE_HAS_NECTAR)
+        val hiveCooldown = nowTick < hiveCooldownUntil
+        if (!beePollinating) {
+            if ((saccLeavesLocation != null || hiveLocation != null) && !hiveCooldown) {
+                beePollinating = true
+            } else {
+                return false
+            }
+        }
+        val night = isBeeNight()
+        val raining = world.isRaining()
+        val overworld = world.biomeMatches(
+            floor(x).toInt(),
+            floor(y).toInt(),
+            floor(z).toInt(),
+            "#minecraft:is_overworld",
+        )
+        val exit = (!hasNectar && flowerLocation == null) ||
+            (hasNectar && saccLeavesLocation == null && hiveLocation == null) ||
+            hiveCooldown ||
+            (overworld && (night || raining) && hiveLocation == null)
+        if (exit) {
+            finishActiveBeePollination(nowTick)
+            finishActiveBeeSaccLeaves(nowTick)
+            beePollinating = false
+            activity = WildActivity.IDLE
+            if (pathPurpose == PathPurpose.FORAGE) clearPath()
+            return false
+        }
+        activity = WildActivity.POLLINATION
+
+        if (pathPurpose == PathPurpose.FORAGE && path.isNotEmpty()) {
+            followPath(nowTick)
+            if (path.isNotEmpty()) return true
+        }
+        if (beePollinateUntil != Long.MIN_VALUE) return tickBeePollination(nowTick)
+        if (beeSaccUntil != Long.MIN_VALUE) return tickBeeSaccLeaves(nowTick)
+
+        val hive = hiveLocation
+        if (hive != null && wantsToEnterHive(nowTick) && distanceSqToBlock(hive) > 1.0) {
+            if (beePathStartedTick == Long.MIN_VALUE) beePathStartedTick = nowTick
+            if (nowTick - beePathStartedTick > HIVE_PATH_TIMEOUT_TICKS) {
+                blacklistHive(hive)
+                hiveLocation = null
+                hiveCooldownUntil = nowTick + HIVE_TIMEOUT_COOLDOWN_TICKS
+                if (pathPurpose == PathPurpose.FORAGE) clearPath()
+                beePathStartedTick = Long.MIN_VALUE
+                return true
+            }
+            if (pathPurpose != PathPurpose.FORAGE || path.isEmpty()) {
+                val side = openHiveSide(hive)
+                if (side == null || !setPathTo(side, BEE_HIVE_SPEED, PathPurpose.FORAGE, nowTick)) {
+                    blacklistHive(hive)
+                    hiveLocation = null
+                    beePathStartedTick = Long.MIN_VALUE
+                    return true
+                }
+            }
+            if (path.isNotEmpty()) {
+                followPath(nowTick)
+                return true
+            }
+        }
+
+        if (hasNectar) {
+            if (hive != null && wantsToEnterHive(nowTick) && distanceSqToBlock(hive) <= 2.0) {
+                if (world.hiveHasSpace(hive.x, hive.y, hive.z) &&
+                    world.hiveAddOccupant(hive.x, hive.y, hive.z, hasNectar = true)
+                ) {
+                    pokemon.setFlagFeature(FEATURE_HAS_NECTAR, false)
+                    hiveCooldownUntil = nowTick + HIVE_COOLDOWN_TICKS
+                    clearPath()
+                    return true
+                }
+                hiveLocation = null
+                if (pathPurpose == PathPurpose.FORAGE) clearPath()
+            }
+            val leaves = saccLeavesLocation
+            if (leaves != null && !night && !raining && distanceSqToBlock(leaves) <= 0.36) {
+                beeSaccTicks = 0
+                beeSaccUntil = nowTick + SACC_MIN_DURATION_TICKS +
+                    random.nextInt((SACC_MAX_DURATION_TICKS - SACC_MIN_DURATION_TICKS + 1).coerceAtLeast(1))
+                if (pathPurpose == PathPurpose.FORAGE) clearPath()
+                return true
+            }
+            if (leaves != null && !night && !raining) {
+                if (pathPurpose != PathPurpose.FORAGE || path.isEmpty()) {
+                    setPathTo(leaves, BEE_SACC_SPEED, PathPurpose.FORAGE, nowTick)
+                }
+                if (pathPurpose == PathPurpose.FORAGE && path.isNotEmpty()) {
+                    followPath(nowTick)
+                    return true
+                }
+            }
+            return true
+        }
+
+        val flower = flowerLocation
+        if (flower != null && !night && !raining && nowTick >= flowerCooldownUntil) {
+            if (distanceSqToBlock(flower) <= 1.0) {
+                beePollinateTicks = 0
+                beeLastSoundTick = 0
+                beePollinateUntil = nowTick + POLLINATE_MIN_DURATION_TICKS +
+                    random.nextInt((POLLINATE_MAX_DURATION_TICKS - POLLINATE_MIN_DURATION_TICKS + 1).coerceAtLeast(1))
+                if (pathPurpose == PathPurpose.FORAGE) clearPath()
+                return true
+            }
+            if (pathPurpose != PathPurpose.FORAGE || path.isEmpty()) {
+                setPathTo(flower, BEE_FLOWER_SPEED, PathPurpose.FORAGE, nowTick)
+            }
+            if (pathPurpose == PathPurpose.FORAGE && path.isNotEmpty()) {
+                followPath(nowTick)
+                return true
+            }
+        }
+        return true
+    }
+
+    private fun updateBeeSenses(nowTick: Long) {
+        val origin = blockPosition()
+        if (nowTick >= nextFlowerScanTick) {
+            nextFlowerScanTick = nowTick + FLOWER_SCAN_INTERVAL_TICKS
+            val current = flowerLocation
+            val keep = current != null &&
+                world.isFlower(current.x, current.y, current.z) &&
+                distanceSqToBlock(current) <= 32.0 * 32.0
+            if (!keep) {
+                var best: BlockPosition? = null
+                var bestDistance = Double.MAX_VALUE
+                for (dx in -FLOWER_SCAN_RADIUS..FLOWER_SCAN_RADIUS) {
+                    for (dz in -FLOWER_SCAN_RADIUS..FLOWER_SCAN_RADIUS) {
+                        val tx = origin.x + dx
+                        val tz = origin.z + dz
+                        if (!world.isChunkLoaded(tx, tz)) continue
+                        for (dy in -2..2) {
+                            val ty = origin.y + dy
+                            if (!world.isFlower(tx, ty, tz)) continue
+                            val distance = (dx * dx + dy * dy + dz * dz).toDouble()
+                            if (distance < bestDistance) {
+                                bestDistance = distance
+                                best = BlockPosition(tx, ty, tz)
+                            }
+                        }
+                    }
+                }
+                flowerLocation = best
+            }
+        }
+        if (nowTick >= nextSaccLeavesScanTick) {
+            nextSaccLeavesScanTick = nowTick + SACC_SCAN_INTERVAL_TICKS
+            val current = saccLeavesLocation
+            if (current != null) {
+                val valid = isValidSaccLeaves(current)
+                val distance = if (valid) distanceSqToBlock(current) else Double.MAX_VALUE
+                if (valid && distance <= 30.0 * 30.0) {
+                    // Keep the current leaves until they stop being valid or become too far.
+                } else {
+                    if (!valid || distance > 64.0 * 64.0) saccLeavesLocation = null
+                }
+            }
+            if (saccLeavesLocation == null) {
+                var best: BlockPosition? = null
+                var bestDistance = Double.MAX_VALUE
+                for (dx in -SACC_SCAN_RADIUS..SACC_SCAN_RADIUS) {
+                    for (dz in -SACC_SCAN_RADIUS..SACC_SCAN_RADIUS) {
+                        val tx = origin.x + dx
+                        val tz = origin.z + dz
+                        if (!world.isChunkLoaded(tx, tz)) continue
+                        for (dy in -2..SACC_SCAN_RADIUS) {
+                            val ty = origin.y + dy
+                            val pos = BlockPosition(tx, ty, tz)
+                            if (!isValidSaccLeaves(pos)) continue
+                            val distance = (dx * dx + dy * dy + dz * dz).toDouble()
+                            if (distance < bestDistance) {
+                                bestDistance = distance
+                                best = pos
+                            }
+                        }
+                    }
+                }
+                saccLeavesLocation = best
+            }
+        }
+        if (nowTick >= nextHiveScanTick) {
+            nextHiveScanTick = nowTick + HIVE_SCAN_INTERVAL_TICKS
+            val current = hiveLocation
+            if (current != null) {
+                if (!isHive(current) || !hasReachableAdjacentSide(current)) {
+                    hiveLocation = null
+                }
+            }
+            if (hiveLocation == null) {
+                val hives = world.nearbyHives(origin.x, origin.y, origin.z, HIVE_SCAN_RADIUS)
+                    .filter { world.hiveHasSpace(it.x, it.y, it.z) }
+                    .sortedBy { blockDistanceSq(origin, it) }
+                var chosen: BlockPosition? = null
+                for (hive in hives) {
+                    if (hive in hiveBlacklist) continue
+                    if (hasReachableAdjacentSide(hive)) {
+                        chosen = hive
+                        break
+                    }
+                }
+                if (chosen == null && hives.isNotEmpty()) {
+                    hiveBlacklist.clear()
+                    chosen = hives.first()
+                }
+                hiveLocation = chosen
+            }
+        }
+    }
+
+    private fun isValidSaccLeaves(pos: BlockPosition): Boolean =
+        world.isSaccharineLeaves(pos.x, pos.y, pos.z) && world.blockAge(pos.x, pos.y, pos.z) < 2
+
+    private fun isHive(pos: BlockPosition): Boolean =
+        world.blockMatches(pos.x, pos.y, pos.z, "minecraft:beehive") ||
+            world.blockMatches(pos.x, pos.y, pos.z, "minecraft:bee_nest")
+
+    private fun hasReachableAdjacentSide(pos: BlockPosition): Boolean =
+        world.isAir(pos.x + 1, pos.y, pos.z) ||
+            world.isAir(pos.x - 1, pos.y, pos.z) ||
+            world.isAir(pos.x, pos.y, pos.z + 1) ||
+            world.isAir(pos.x, pos.y, pos.z - 1) ||
+            world.isAir(pos.x, pos.y + 1, pos.z) ||
+            world.isAir(pos.x, pos.y - 1, pos.z)
+
+    private fun openHiveSide(hive: BlockPosition): BlockPosition? {
+        val sides = listOf(
+            BlockPosition(hive.x, hive.y, hive.z - 1),
+            BlockPosition(hive.x, hive.y, hive.z + 1),
+            BlockPosition(hive.x + 1, hive.y, hive.z),
+            BlockPosition(hive.x - 1, hive.y, hive.z),
+        ).sortedBy { blockDistanceSq(blockPosition(), it) }
+        for (side in sides) {
+            if (world.isAir(side.x, side.y, side.z)) return side
+        }
+        val above = BlockPosition(hive.x, hive.y + 1, hive.z)
+        if (world.isAir(above.x, above.y, above.z)) return above
+        val below = BlockPosition(hive.x, hive.y - 1, hive.z)
+        if (world.isAir(below.x, below.y, below.z)) return below
+        return null
+    }
+
+    private fun wantsToEnterHive(nowTick: Long): Boolean {
+        if (nowTick < hiveCooldownUntil) return false
+        val hive = hiveLocation ?: return false
+        if (!(world.isRaining() || isBeeNight() || pokemon.hasFlagFeature(FEATURE_HAS_NECTAR))) return false
+        return !world.hiveIsFireNearby(hive.x, hive.y, hive.z)
+    }
+
+    private fun blacklistHive(hive: BlockPosition) {
+        if (hive in hiveBlacklist) return
+        hiveBlacklist.addLast(hive)
+        while (hiveBlacklist.size > HIVE_BLACKLIST_LIMIT) hiveBlacklist.removeFirst()
+    }
+
+    private fun tickBeePollination(nowTick: Long): Boolean {
+        val flower = flowerLocation
+        val valid = !pokemon.hasFlagFeature(FEATURE_HAS_NECTAR) &&
+            flower != null &&
+            world.isFlower(flower.x, flower.y, flower.z) &&
+            !isBeeNight() &&
+            !world.isRaining() &&
+            nowTick >= flowerCooldownUntil &&
+            distanceSqToBlock(flower) <= 1.0
+        if (!valid || nowTick >= beePollinateUntil) {
+            finishActiveBeePollination(nowTick)
+            return true
+        }
+        beePollinateTicks++
+        if (random.nextFloat() < 0.05F && beePollinateTicks > beeLastSoundTick + 60) {
+            beeLastSoundTick = beePollinateTicks
+            world.playSound(x, y + 0.5, z, "minecraft:entity.bee.pollinate", 1F, 1F)
+        }
+        return true
+    }
+
+    private fun finishActiveBeePollination(nowTick: Long) {
+        if (beePollinateUntil == Long.MIN_VALUE) return
+        if (beePollinateTicks > POLLINATE_REQUIRED_TICKS) {
+            pokemon.setFlagFeature(FEATURE_HAS_NECTAR, true)
+        }
+        beePollinateTicks = 0
+        beePollinateUntil = Long.MIN_VALUE
+        beeLastSoundTick = 0
+        flowerCooldownUntil = nowTick + FLOWER_COOLDOWN_TICKS
+        if (pathPurpose == PathPurpose.FORAGE) clearPath()
+    }
+
+    private fun tickBeeSaccLeaves(nowTick: Long): Boolean {
+        val leaves = saccLeavesLocation
+        val valid = pokemon.hasFlagFeature(FEATURE_HAS_NECTAR) &&
+            leaves != null &&
+            isValidSaccLeaves(leaves) &&
+            !isBeeNight() &&
+            !world.isRaining() &&
+            distanceSqToBlock(leaves) <= 0.36
+        if (!valid || nowTick >= beeSaccUntil) {
+            finishActiveBeeSaccLeaves(nowTick)
+            return true
+        }
+        beeSaccTicks++
+        if (random.nextFloat() < 0.05F && beeSaccTicks > beeLastSoundTick + 60) {
+            beeLastSoundTick = beeSaccTicks
+            world.playSound(x, y + 0.5, z, "minecraft:block.beehive.drip", 1F, 1F)
+        }
+        return true
+    }
+
+    private fun finishActiveBeeSaccLeaves(nowTick: Long) {
+        if (beeSaccUntil == Long.MIN_VALUE) return
+        if (beeSaccTicks > SACC_REQUIRED_TICKS) {
+            val leaves = saccLeavesLocation
+            if (leaves != null && isValidSaccLeaves(leaves)) {
+                val age = world.blockAge(leaves.x, leaves.y, leaves.z)
+                if (age < SACC_MAX_AGE) {
+                    pokemon.setFlagFeature(FEATURE_HAS_NECTAR, false)
+                    world.setBlockAge(leaves.x, leaves.y, leaves.z, age + 1)
+                }
+            }
+        }
+        beeSaccTicks = 0
+        beeSaccUntil = Long.MIN_VALUE
+        beeLastSoundTick = 0
+        if (pathPurpose == PathPurpose.FORAGE) clearPath()
+    }
+
+    private fun isBeeNight(): Boolean {
+        val time = world.timeOfDay()
+        return time in 13000..23000
+    }
+
+    private fun blockPosition(): BlockPosition =
+        BlockPosition(floor(x).toInt(), floor(y).toInt(), floor(z).toInt())
+
+    private fun distanceSqToBlock(pos: BlockPosition): Double {
+        val dx = pos.x + 0.5 - x
+        val dy = pos.y + 0.5 - y
+        val dz = pos.z + 0.5 - z
+        return dx * dx + dy * dy + dz * dz
+    }
+
+    private fun blockDistanceSq(a: BlockPosition, b: BlockPosition): Double {
+        val dx = (a.x - b.x).toDouble()
+        val dy = (a.y - b.y).toDouble()
+        val dz = (a.z - b.z).toDouble()
+        return dx * dx + dy * dy + dz * dz
     }
 
     /** Advances one server tick. The caller runs this on the main server thread. */
@@ -312,6 +991,10 @@ class WildController(
         }
         val players = world.nearbyPlayers()
         val pokemonTargets = world.nearbyPokemon()
+        if (angryAtUntil != Long.MIN_VALUE && nowTick > angryAtUntil && target == null) {
+            angryAt = null
+            angryAtUntil = Long.MIN_VALUE
+        }
         refreshTarget(players, pokemonTargets)
         refreshAvoid(nowTick, players, pokemonTargets)
         refreshHerd(pokemonTargets)
@@ -356,7 +1039,7 @@ class WildController(
             acquireSpeciesTarget(pokemonTargets)
             if (target != null) {
                 pursue(nowTick)
-            } else {
+            } else if (!tickForaging(nowTick)) {
                 if (herdLeader == null) acquireHerdLeader(nowTick, pokemonTargets)
                 if (herdLeader != null) {
                     followHerd(nowTick)
@@ -1191,6 +1874,39 @@ class WildController(
         const val JUMP_VERTICAL_SPEED = 0.35
         const val DROP_VERTICAL_SPEED = 0.4
         const val YAW_STEP_DEGREES = 25F
+        const val FEATURE_SHEARED = "sheared"
+        const val FEATURE_HAS_NECTAR = "has_nectar"
+        const val POKEBALL_ANGER_TICKS = 20L * 30L
+        const val EAT_GRASS_CHANCE = 1F / (20F * 20F)
+        const val EAT_GRASS_COOLDOWN_TICKS = 400L
+        const val SWEET_BERRY_SCAN_INTERVAL = 40L
+        const val SWEET_BERRY_SCAN_RADIUS = 10
+        const val BERRY_HARVEST_WAIT_TICKS = 40
+        const val BERRY_MOVE_RANGE = 11.0
+        const val BERRY_MOVE_SPEED = 0.6
+        const val BERRY_STOP_TRYING_TICKS = 100
+        const val BERRY_DISABLE_TICKS = 300L
+        const val FLOWER_SCAN_INTERVAL_TICKS = 120L
+        const val FLOWER_SCAN_RADIUS = 5
+        const val SACC_SCAN_INTERVAL_TICKS = 120L
+        const val SACC_SCAN_RADIUS = 7
+        const val HIVE_SCAN_INTERVAL_TICKS = 300L
+        const val HIVE_SCAN_RADIUS = 20
+        const val HIVE_BLACKLIST_LIMIT = 3
+        const val HIVE_COOLDOWN_TICKS = 400L
+        const val HIVE_TIMEOUT_COOLDOWN_TICKS = 100L
+        const val HIVE_PATH_TIMEOUT_TICKS = 400L
+        const val BEE_FLOWER_SPEED = 0.3
+        const val BEE_HIVE_SPEED = 0.35
+        const val BEE_SACC_SPEED = 0.35
+        const val POLLINATE_MIN_DURATION_TICKS = 600
+        const val POLLINATE_MAX_DURATION_TICKS = 625
+        const val POLLINATE_REQUIRED_TICKS = 400
+        const val FLOWER_COOLDOWN_TICKS = 200L
+        const val SACC_MIN_DURATION_TICKS = 300
+        const val SACC_MAX_DURATION_TICKS = 400
+        const val SACC_REQUIRED_TICKS = 250
+        const val SACC_MAX_AGE = 2
         private val FLEE_ANGLES = doubleArrayOf(0.0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2)
     }
 }

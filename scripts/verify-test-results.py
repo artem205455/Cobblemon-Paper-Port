@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 EXPECTED = {
     "engine": {
         "com.cobblemon.paper.engine.stats.StatsTest": 3,
-        "com.cobblemon.paper.engine.data.PokemonJsonCodecTest": 10,
+        "com.cobblemon.paper.engine.data.PokemonJsonCodecTest": 11,
         "com.cobblemon.paper.engine.storage.PlayerStoresTest": 7,
         "com.cobblemon.paper.engine.storage.PokemonProgressTest": 3,
         "com.cobblemon.paper.engine.storage.FilePokemonStoreRepositoryTest": 4,
@@ -36,6 +36,8 @@ EXPECTED = {
         "com.cobblemon.paper.engine.data.LegacyStoreImporterTest": 5,
         "com.cobblemon.paper.engine.behaviour.WildDataTest": 4,
         "com.cobblemon.paper.engine.behaviour.WildControllerTest": 6,
+        "com.cobblemon.paper.engine.behaviour.WildForagingTest": 9,
+        "com.cobblemon.paper.engine.behaviour.AlphaLevelMatchingTest": 3,
     },
     "storage-mysql": {
         "com.cobblemon.paper.storage.mysql.MysqlConfigTest": 4,

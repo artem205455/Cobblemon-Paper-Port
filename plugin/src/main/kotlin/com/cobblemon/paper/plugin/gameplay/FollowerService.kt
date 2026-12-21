@@ -547,9 +547,7 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
             Material.AIR
         }
         val standingOnSand = below == Material.SAND || below == Material.RED_SAND
-        val sheared = pokemon.form.aspects.any {
-            it.equals("sheared", ignoreCase = true) || it.contains("sheared", ignoreCase = true)
-        }
+        val sheared = pokemon.hasFlagFeature("sheared")
         val values = linkedMapOf<String, Double>()
         values["q.is_standing_on_blocks"] = if (standingOnSand) 1.0 else 0.0
         values["query.is_standing_on_blocks"] = values["q.is_standing_on_blocks"] ?: 0.0

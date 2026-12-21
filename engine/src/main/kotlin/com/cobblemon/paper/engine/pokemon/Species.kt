@@ -59,6 +59,13 @@ class Species(
     val behaviour: WildBehaviour = WildBehaviour.DEFAULT,
     /** Original species `ai` task list. */
     val ai: SpeciesAi = SpeciesAi.EMPTY,
+    /**
+     * Original top-level species `features` list. These are the species feature
+     * keys whose values may be stored on a Pokémon (for example `sheared` and
+     * `has_nectar`); their defaults and aspect names come from the original
+     * species feature definitions.
+     */
+    val features: Set<String> = emptySet(),
 ) {
     /**
      * Mirrors the original Species.initialize: when a species declares forms,

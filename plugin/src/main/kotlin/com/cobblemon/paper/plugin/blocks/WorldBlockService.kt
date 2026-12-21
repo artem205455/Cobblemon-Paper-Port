@@ -28,9 +28,10 @@ object WorldBlockService {
     const val PASTURE_KEY = "pasture_pokemon"
     const val POT_INGREDIENTS_KEY = "pot_ingredients"
     const val POT_SEASONINGS_KEY = "pot_seasonings"
-    val PERSISTED_KEYS = listOf(PASTURE_KEY, POT_INGREDIENTS_KEY, POT_SEASONINGS_KEY)
+    const val SACCHARINE_AGE_KEY = "saccharine_age"
+    val PERSISTED_KEYS = listOf(PASTURE_KEY, POT_INGREDIENTS_KEY, POT_SEASONINGS_KEY, SACCHARINE_AGE_KEY)
 
-    enum class Kind { PC, HEALING_MACHINE, PASTURE, TM_MACHINE, CAMPFIRE_POT }
+    enum class Kind { PC, HEALING_MACHINE, PASTURE, TM_MACHINE, CAMPFIRE_POT, SACCHARINE_LEAVES }
 
     data class BlockDefinition(
         val id: String,
@@ -48,6 +49,12 @@ object WorldBlockService {
         "tm_machine" to BlockDefinition("tm_machine", Material.FURNACE, "TM Machine", Kind.TM_MACHINE),
         "campfire_pot" to BlockDefinition(
             "campfire_pot", Material.CAMPFIRE, "Campfire Pot", Kind.CAMPFIRE_POT,
+        ),
+        // The original SaccharineLeafBlock is a custom block. A vanilla tile
+        // state carrier stores its AGE in PDC while the original block model
+        // is displayed through the resource pack.
+        "saccharine_leaves" to BlockDefinition(
+            "saccharine_leaves", Material.CHISELED_BOOKSHELF, "Saccharine Leaves", Kind.SACCHARINE_LEAVES,
         ),
     )
 
@@ -147,6 +154,9 @@ object WorldBlockService {
                     campfireData.setLit(true)
                     event.blockPlaced.setBlockData(campfireData)
                 }
+            }
+            Kind.SACCHARINE_LEAVES -> {
+                setSaccharineAge(plugin, event.blockPlaced, 0)
             }
         }
         attachDisplay(plugin, event.blockPlaced, id)
@@ -283,6 +293,116 @@ object WorldBlockService {
                     sneaking = player.isSneaking,
                 )
             }
+            Kind.SACCHARINE_LEAVES -> {
+                val stack = event.item?.takeIf { !it.type.isAir }
+                    ?: player.inventory.itemInMainHand
+                interactSaccharineLeaves(
+                    plugin,
+                    player,
+                    block,
+                    stack,
+                    event.hand ?: EquipmentSlot.HAND,
+                )
+            }
+        }
+    }
+
+    fun saccharineAge(plugin: CobblemonPaperPlugin, block: Block): Int {
+        val state = block.state as? TileState ?: return 0
+        return state.persistentDataContainer
+            .get(key(plugin, SACCHARINE_AGE_KEY), PersistentDataType.INTEGER) ?: 0
+    }
+
+    fun setSaccharineAge(plugin: CobblemonPaperPlugin, block: Block, age: Int): Boolean {
+        val state = block.state as? TileState ?: return false
+        state.persistentDataContainer.set(
+            key(plugin, SACCHARINE_AGE_KEY),
+            PersistentDataType.INTEGER,
+            age.coerceIn(0, 2),
+        )
+        state.update()
+        return true
+    }
+
+    private fun interactSaccharineLeaves(
+        plugin: CobblemonPaperPlugin,
+        player: org.bukkit.entity.Player,
+        block: Block,
+        stack: ItemStack,
+        hand: EquipmentSlot,
+    ) {
+        val age = saccharineAge(plugin, block)
+        if (stack.type == Material.GLASS_BOTTLE && age == 2) {
+            if (player.gameMode != org.bukkit.GameMode.CREATIVE) stack.amount = stack.amount - 1
+            if (stack.amount <= 0) {
+                replaceHand(player, hand, ItemStack(Material.HONEY_BOTTLE))
+            } else {
+                giveOrDrop(player, ItemStack(Material.HONEY_BOTTLE))
+            }
+            playBlockSound(block, "minecraft:item.bottle.fill")
+            setSaccharineAge(plugin, block, 0)
+        } else if (stack.type == Material.HONEY_BOTTLE && age < 2) {
+            if (player.gameMode != org.bukkit.GameMode.CREATIVE) {
+                stack.amount = stack.amount - 1
+                if (stack.amount <= 0) {
+                    replaceHand(player, hand, ItemStack(Material.GLASS_BOTTLE))
+                } else {
+                    giveOrDrop(player, ItemStack(Material.GLASS_BOTTLE))
+                }
+            }
+            playBlockSound(block, "minecraft:block.honey_block.place")
+            setSaccharineAge(plugin, block, 2)
+        } else if (stack.type == Material.BONE_MEAL && age < 2) {
+            if (player.gameMode != org.bukkit.GameMode.CREATIVE) stack.amount = stack.amount - 1
+            setSaccharineAge(plugin, block, age + 1)
+            playBlockSound(block, "minecraft:item.bone_meal.use")
+            block.world.spawnParticle(
+                org.bukkit.Particle.HAPPY_VILLAGER,
+                block.location.add(0.5, 0.7, 0.5),
+                12,
+                0.35,
+                0.35,
+                0.35,
+            )
+        }
+    }
+
+    private fun playBlockSound(block: Block, sound: String) {
+        val location = block.location.clone().add(0.5, 0.5, 0.5)
+        val key = if (sound.contains(':')) sound else "minecraft:$sound"
+        val event = net.kyori.adventure.sound.Sound.sound(
+            net.kyori.adventure.key.Key.key(key),
+            net.kyori.adventure.sound.Sound.Source.BLOCK,
+            1F,
+            1F,
+        )
+        try {
+            for (player in block.world.players) {
+                if (player.location.distanceSquared(location) <= 64.0 * 64.0) {
+                    player.playSound(event, location.x, location.y, location.z)
+                }
+            }
+        } catch (_: RuntimeException) {
+            // The world may be unloading.
+        }
+    }
+
+    private fun replaceHand(
+        player: org.bukkit.entity.Player,
+        hand: EquipmentSlot,
+        item: ItemStack,
+    ) {
+        if (hand == EquipmentSlot.OFF_HAND) {
+            player.inventory.setItemInOffHand(item)
+        } else {
+            player.inventory.setItemInMainHand(item)
+        }
+    }
+
+    private fun giveOrDrop(player: org.bukkit.entity.Player, item: ItemStack) {
+        val leftovers = player.inventory.addItem(item)
+        for (leftover in leftovers.values) {
+            player.world.dropItemNaturally(player.location, leftover)
         }
     }
 

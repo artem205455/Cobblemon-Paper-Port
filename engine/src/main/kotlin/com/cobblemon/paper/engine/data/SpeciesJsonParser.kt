@@ -32,6 +32,7 @@ import com.cobblemon.paper.engine.stats.Stats
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import java.util.Locale
 
 object SpeciesJsonParser {
     fun parse(id: Identifier, json: JsonObject): Species {
@@ -72,6 +73,7 @@ object SpeciesJsonParser {
             moving = parseMoveBehaviour(json.obj("behaviour")?.obj("moving")) ?: MoveBehaviour(),
             behaviour = WildBehaviour.parse(json.obj("behaviour")) ?: WildBehaviour.DEFAULT,
             ai = SpeciesAiParser.parse(json.get("ai")) ?: SpeciesAi.EMPTY,
+            features = json.stringArray("features").map { it.lowercase(Locale.ROOT) }.toSet(),
         )
 
         val formsJson = json.array("forms")
@@ -112,6 +114,11 @@ object SpeciesJsonParser {
             moving = json.obj("behaviour")?.obj("moving")?.let { parseMoveBehaviour(it) },
             behaviour = WildBehaviour.parseForm(json.obj("behaviour"), species.behaviour),
             ai = SpeciesAiParser.parse(json.get("ai")),
+            features = if (json.has("features")) {
+                json.stringArray("features").map { it.lowercase(Locale.ROOT) }.toSet()
+            } else {
+                null
+            },
         )
         return FormData(json.string("name") ?: "Normal", species, override)
     }

@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import java.util.UUID
+import kotlin.random.Random
 
 class PokemonJsonCodecTest {
     companion object {
@@ -201,6 +202,28 @@ class PokemonJsonCodecTest {
             assertEquals(pokemon.getStat(stat), decoded.getStat(stat), "stat $stat")
         }
         assertEquals(encoded, codec.encode(decoded), "encoding must be canonical")
+    }
+
+    @Test
+    fun `flag species features round trip without changing numeric features`() {
+        val mareep = PokemonFactory.create(registry.require("mareep"), level = 20, random = Random(7))
+        mareep.features["blocks_traveled"] = 128
+        assertTrue(mareep.setFlagFeature("sheared", true))
+        val encoded = codec.encode(mareep)
+        val decoded = codec.decode(encoded)
+        assertTrue(decoded.hasFlagFeature("sheared"))
+        assertFalse(decoded.hasFlagFeature("has_nectar"))
+        assertEquals(128, decoded.features["blocks_traveled"])
+        assertEquals(mareep.activeAspects, decoded.activeAspects)
+        assertTrue(encoded.getAsJsonObject("flags").get("sheared").asBoolean)
+        assertEquals(encoded, codec.encode(decoded))
+        assertThrows(IllegalArgumentException::class.java) {
+            codec.decode(
+                encoded.deepCopy().apply {
+                    getAsJsonObject("flags").addProperty("sheared", "yes")
+                }
+            )
+        }
     }
 
     @Test

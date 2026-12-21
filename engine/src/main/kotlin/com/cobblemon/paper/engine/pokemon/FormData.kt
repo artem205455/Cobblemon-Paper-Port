@@ -56,6 +56,7 @@ class FormData(
         val moving: MoveBehaviour? = null,
         val behaviour: WildBehaviour? = null,
         val ai: SpeciesAi? = null,
+        val features: Set<String>? = null,
     )
 
     val baseStats: Map<Stat, Int> get() = overrides.baseStats ?: species.baseStats
@@ -96,6 +97,7 @@ class FormData(
     val moving: MoveBehaviour get() = overrides.moving ?: species.moving
     val behaviour: WildBehaviour get() = overrides.behaviour ?: species.behaviour
     val ai: SpeciesAi get() = overrides.ai ?: species.ai
+    val features: Set<String> get() = overrides.features ?: species.features
     val drops: DropTable get() = overrides.drops ?: species.drops
     val aspects: Set<String> get() = overrides.aspects
 

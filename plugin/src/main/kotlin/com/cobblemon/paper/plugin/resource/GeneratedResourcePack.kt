@@ -49,6 +49,7 @@ object GeneratedResourcePack {
         "pasture" to "minecraft:block/barrel",
         "tm_machine" to "minecraft:block/furnace",
         "campfire_pot" to "minecraft:block/campfire_off",
+        "saccharine_leaves" to "minecraft:block/cherry_leaves",
     )
 
     private val originalEntries: List<String> by lazy {

@@ -25,6 +25,7 @@ import com.cobblemon.paper.engine.stats.Nature
 import com.cobblemon.paper.engine.stats.Natures
 import com.cobblemon.paper.engine.stats.Stat
 import com.cobblemon.paper.engine.stats.Stats
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.ceil
 
@@ -70,6 +71,12 @@ class Pokemon(
     val stringProperties: MutableMap<String, String> = mutableMapOf(),
     /** Riding stat boosts from aprijuice, in stat points. */
     val rideBoosts: MutableMap<RidingStat, Float> = mutableMapOf(),
+    /**
+     * Values of original flag species features such as `sheared` and
+     * `has_nectar`. Absent or false both mean disabled; only species/form
+     * features may be enabled.
+     */
+    val flagFeatures: MutableMap<String, Boolean> = mutableMapOf(),
 ) {
     var level: Int = level.coerceIn(1, maxLevel)
         private set
@@ -129,6 +136,50 @@ class Pokemon(
 
     val isFainted: Boolean get() = currentHealth <= 0
     val experienceGroup get() = form.experienceGroup
+
+    fun hasFeature(name: String): Boolean = normalizeFeatureName(name) in form.features
+
+    fun hasFlagFeature(name: String): Boolean {
+        val key = normalizeFeatureName(name)
+        return key in form.features && flagFeatures[key] == true
+    }
+
+    /**
+     * Enables or disables a flag species feature on this Pokémon. Returns
+     * false when the current species/form does not declare that feature, just
+     * like the original FlagSpeciesFeature.apply.
+     */
+    fun setFlagFeature(name: String, enabled: Boolean): Boolean {
+        val key = normalizeFeatureName(name)
+        if (key !in form.features) return false
+        if (enabled) flagFeatures[key] = true else flagFeatures.remove(key)
+        return true
+    }
+
+    /**
+     * Effective aspects used by Molang/visual queries. Form aspects, enabled
+     * flag features and the original built-in alpha/shiny/gender aspects are
+     * combined here; the form selector still uses [FormData.aspects] alone.
+     */
+    val activeAspects: Set<String>
+        get() = buildSet {
+            addAll(form.aspects)
+            for ((key, enabled) in flagFeatures) {
+                if (enabled && key in form.features) add(key)
+            }
+            if (isAlpha) add("alpha")
+            if (shiny) add("shiny")
+            add(
+                when (gender) {
+                    Gender.MALE -> "male"
+                    Gender.FEMALE -> "female"
+                    Gender.GENDERLESS -> "genderless"
+                },
+            )
+        }
+
+    private fun normalizeFeatureName(name: String): String =
+        name.trim().lowercase(Locale.ROOT)
 
     fun getStat(stat: Stat): Int = CobblemonStatProvider.getStatForPokemon(this, stat)
 

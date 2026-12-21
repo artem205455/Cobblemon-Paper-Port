@@ -1,5 +1,6 @@
 package com.cobblemon.paper.plugin.gameplay
 
+import com.cobblemon.paper.engine.behaviour.AlphaLevelMatching
 import com.cobblemon.paper.engine.behaviour.WildActivity
 import com.cobblemon.paper.engine.behaviour.WildCombat
 import com.cobblemon.paper.engine.behaviour.WildController
@@ -8,17 +9,25 @@ import com.cobblemon.paper.engine.behaviour.WildState
 import com.cobblemon.paper.engine.behaviour.WildTarget
 import com.cobblemon.paper.engine.behaviour.WildWorld
 import com.cobblemon.paper.engine.battles.BattleManager
+import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.movement.BlockPosition
 import com.cobblemon.paper.engine.movement.FollowerTerrain
 import com.cobblemon.paper.engine.movement.MoveMedium
 import com.cobblemon.paper.engine.pokemon.Pokemon
 import com.cobblemon.paper.engine.visual.PoseState
 import com.cobblemon.paper.plugin.CobblemonPaperPlugin
+import com.cobblemon.paper.plugin.audio.CobblemonSounds
+import com.cobblemon.paper.plugin.blocks.WorldBlockService
+import com.cobblemon.paper.plugin.game.GameItemStacks
 import com.cobblemon.paper.plugin.game.PokemonDisplay
+import com.cobblemon.paper.plugin.game.SnowstormEffects
 import org.bukkit.Difficulty
 import org.bukkit.GameMode
 import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.NamespacedKey
 import org.bukkit.World
+import org.bukkit.block.TileState
 import org.bukkit.entity.ArmorStand
 import org.bukkit.entity.Creeper
 import org.bukkit.entity.Enemy
@@ -28,6 +37,7 @@ import org.bukkit.entity.Piglin
 import org.bukkit.entity.PiglinBrute
 import org.bukkit.entity.Player
 import org.bukkit.entity.Slime
+import org.bukkit.persistence.PersistentDataType
 import org.bukkit.scheduler.BukkitTask
 import java.util.UUID
 import java.util.logging.Level
@@ -42,6 +52,10 @@ internal class ActiveWild(
     var worldName: String,
     var health: Int,
     var lastPose: PoseState? = null,
+    var lastAspects: Set<String> = pokemon.activeAspects,
+    var lastHeldItem: Identifier? = pokemon.heldItem,
+    var lastLevel: Int = pokemon.level,
+    var lastMatchingPlayerId: UUID? = null,
 )
 
 /**
@@ -124,6 +138,9 @@ class WildBehaviourService(private val plugin: CobblemonPaperPlugin) {
             lastLocation = stand.location.clone(),
             worldName = world.name,
             health = WildCombat.maxHealth(pokemon.maxHealth),
+            lastAspects = pokemon.activeAspects,
+            lastHeldItem = pokemon.heldItem,
+            lastLevel = pokemon.level,
         )
         active[stand.uniqueId] = entry
     }
@@ -139,6 +156,9 @@ class WildBehaviourService(private val plugin: CobblemonPaperPlugin) {
         val entry = active.values.firstOrNull { it.pokemon.uuid == pokemon.uuid } ?: return
         entry.pokemon = pokemon
         entry.controller.pokemon = pokemon
+        entry.lastAspects = pokemon.activeAspects
+        entry.lastHeldItem = pokemon.heldItem
+        entry.lastLevel = pokemon.level
     }
 
     fun pauseForBattle(standId: UUID) {
@@ -165,6 +185,33 @@ class WildBehaviourService(private val plugin: CobblemonPaperPlugin) {
         if (reaction == WildReaction.RETALIATE && damager is Player) {
             maybeStartAggressiveBattle(damager, wild, stand)
         }
+    }
+
+    /** Original `hit_by_pokeball` callback: a wild Pokémon remembers its thrower. */
+    fun onPokeballHit(stand: ArmorStand, wild: Pokemon, thrower: Player) {
+        val entry = active[stand.uniqueId] ?: run {
+            register(stand, wild)
+            active[stand.uniqueId]
+        } ?: return
+        entry.controller.onPokeballHit(thrower.uniqueId, tickCounter)
+    }
+
+    /**
+     * Handles the original shears interaction with a wild Pokémon. Returns
+     * true when the Pokémon was shearable and the interaction was consumed.
+     */
+    fun shear(stand: ArmorStand, wild: Pokemon, player: Player): Boolean {
+        val entry = active[stand.uniqueId] ?: run {
+            register(stand, wild)
+            active[stand.uniqueId]
+        } ?: return false
+        if (!entry.controller.readyForShearing()) return false
+        if (!entry.controller.shear()) return false
+        entry.lastAspects = entry.pokemon.activeAspects
+        entry.lastHeldItem = entry.pokemon.heldItem
+        entry.lastLevel = entry.pokemon.level
+        plugin.games?.updateWildEntity(entry.pokemon)
+        return true
     }
 
     private fun maybeStartAggressiveBattle(player: Player, wild: Pokemon, stand: ArmorStand) {
@@ -277,6 +324,77 @@ class WildBehaviourService(private val plugin: CobblemonPaperPlugin) {
             applyMovement(entry, stand, state)
             applyPose(entry, stand, state)
             state.attackTarget?.let { handleAttack(entry, stand, it) }
+            syncChangedState(entry, stand)
+        }
+        tickAlphaLevelMatching(now)
+    }
+
+    private fun syncChangedState(entry: ActiveWild, stand: ArmorStand) {
+        val aspects = entry.pokemon.activeAspects
+        val heldItem = entry.pokemon.heldItem
+        val level = entry.pokemon.level
+        if (entry.lastAspects == aspects && entry.lastHeldItem == heldItem && entry.lastLevel == level) return
+        entry.lastAspects = aspects
+        entry.lastHeldItem = heldItem
+        entry.lastLevel = level
+        plugin.games?.updateWildEntity(entry.pokemon)
+    }
+
+    private fun tickAlphaLevelMatching(now: Long) {
+        if (now % ALPHA_SENSOR_INTERVAL_TICKS != 0L) return
+        val game = plugin.games ?: return
+        val registry = plugin.species ?: return
+        if (!plugin.isEngineReady) return
+        for (entry in active.values.toList()) {
+            val pokemon = entry.pokemon
+            if (!pokemon.isAlpha || entry.controller.inBattle) {
+                entry.lastMatchingPlayerId = null
+                continue
+            }
+            val stand = findStand(entry.standId) ?: continue
+            val world = stand.world
+            val nearestPlayer = try {
+                world.players
+                    .filter { it.isOnline && !it.isDead && it.world === world }
+                    .minByOrNull { it.location.distanceSquared(stand.location) }
+            } catch (_: RuntimeException) {
+                null
+            }
+            if (nearestPlayer == null ||
+                nearestPlayer.location.distanceSquared(stand.location) > AlphaLevelMatching.RADIUS_SQR
+            ) {
+                entry.lastMatchingPlayerId = null
+                continue
+            }
+            if (entry.lastMatchingPlayerId != nearestPlayer.uniqueId) {
+                entry.lastMatchingPlayerId = nearestPlayer.uniqueId
+                CobblemonSounds.playCry(
+                    stand.location,
+                    pokemon.species.id.path,
+                    pokemon.form.name,
+                    0.8F,
+                )
+                SnowstormEffects.playParticle(
+                    plugin,
+                    "cobblemon:statup_actor",
+                    stand.location,
+                )
+            }
+            val session = plugin.sessions?.session(nearestPlayer.uniqueId) ?: continue
+            val strongest = session.partyPokemon().maxOfOrNull { it.level } ?: continue
+            val oldMax = WildCombat.maxHealth(pokemon.maxHealth)
+            val newLevel = AlphaLevelMatching.applyLevelMatching(pokemon, strongest) { id ->
+                registry.get(id)
+            } ?: continue
+            val newMax = WildCombat.maxHealth(pokemon.maxHealth)
+            if (oldMax > 0 && newMax > 0) {
+                val ratio = entry.health.toDouble() / oldMax
+                entry.health = kotlin.math.ceil(ratio * newMax).toInt().coerceAtLeast(1)
+            }
+            entry.controller.pokemon = pokemon
+            entry.lastLevel = newLevel
+            entry.lastAspects = pokemon.activeAspects
+            game.updateWildEntity(pokemon)
         }
     }
 
@@ -559,6 +677,241 @@ internal class BukkitWildWorld(
         }
     }
 
+    override fun mobGriefing(): Boolean =
+        world?.getGameRuleValue(org.bukkit.GameRules.MOB_GRIEFING) ?: true
+
+    override fun isFlower(x: Int, y: Int, z: Int): Boolean {
+        val block = blockAt(x, y, z) ?: return false
+        val material = block.type
+        if (material.isAir) return false
+        return try {
+            val data = block.blockData
+            if (data is org.bukkit.block.data.Waterlogged && data.isWaterlogged) return false
+            if (!org.bukkit.Tag.FLOWERS.isTagged(material)) return false
+            if (material == Material.SUNFLOWER) {
+                return (data as? org.bukkit.block.data.Bisected)?.half ==
+                    org.bukkit.block.data.Bisected.Half.UPPER
+            }
+            true
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    override fun blockAge(x: Int, y: Int, z: Int): Int {
+        val block = blockAt(x, y, z) ?: return 0
+        if (isSaccharineLeaves(x, y, z)) return WorldBlockService.saccharineAge(plugin, block)
+        return try {
+            (block.blockData as? org.bukkit.block.data.Ageable)?.age ?: 0
+        } catch (_: RuntimeException) {
+            0
+        }
+    }
+
+    override fun blockHasGlowBerries(x: Int, y: Int, z: Int): Boolean {
+        val block = blockAt(x, y, z) ?: return false
+        return try {
+            (block.blockData as? org.bukkit.block.data.type.CaveVinesPlant)?.hasBerries == true
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    override fun clearGlowBerries(x: Int, y: Int, z: Int): Boolean {
+        val block = blockAt(x, y, z) ?: return false
+        return try {
+            val data = block.blockData as? org.bukkit.block.data.type.CaveVinesPlant ?: return false
+            data.setBerries(false)
+            block.setBlockData(data)
+            true
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    override fun setBlockAge(x: Int, y: Int, z: Int, age: Int): Boolean {
+        val block = blockAt(x, y, z) ?: return false
+        if (isSaccharineLeaves(x, y, z)) return WorldBlockService.setSaccharineAge(plugin, block, age)
+        return try {
+            val data = block.blockData as? org.bukkit.block.data.Ageable ?: return false
+            data.age = age.coerceIn(0, data.maximumAge)
+            block.setBlockData(data)
+            true
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    override fun setBlock(x: Int, y: Int, z: Int, spec: String): Boolean {
+        val block = blockAt(x, y, z) ?: return false
+        val material = Material.matchMaterial(spec) ?: return false
+        return try {
+            block.setType(material, false)
+            true
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    override fun destroyBlock(x: Int, y: Int, z: Int): Boolean {
+        val block = blockAt(x, y, z) ?: return false
+        return try {
+            block.setType(Material.AIR, false)
+            true
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    override fun dropItem(x: Int, y: Int, z: Int, item: String, count: Int): Boolean {
+        val world = world ?: return false
+        if (count <= 0) return false
+        val stack = Material.matchMaterial(item)?.let { material ->
+            if (material.isAir) null else org.bukkit.inventory.ItemStack(material, count.coerceAtMost(64))
+        } ?: GameItemStacks.create(plugin, item, count) ?: return false
+        return try {
+            world.dropItemNaturally(Location(world, x + 0.5, y + 0.5, z + 0.5), stack)
+            true
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    override fun playSound(
+        x: Double,
+        y: Double,
+        z: Double,
+        sound: String,
+        volume: Float,
+        pitch: Float,
+    ): Boolean {
+        val world = world ?: return false
+        val key = if (sound.contains(':')) sound else "minecraft:$sound"
+        val event = net.kyori.adventure.sound.Sound.sound(
+            net.kyori.adventure.key.Key.key(key),
+            net.kyori.adventure.sound.Sound.Source.NEUTRAL,
+            volume,
+            pitch,
+        )
+        return try {
+            for (player in world.players) {
+                if (player.location.distanceSquared(Location(world, x, y, z)) <= 64.0 * 64.0) {
+                    player.playSound(event, x, y, z)
+                }
+            }
+            true
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    override fun playAnimation(name: String): Boolean =
+        PokemonDisplay.playNamedAnimation(plugin, standId, listOf(name), 1.0)
+
+    override fun isSaccharineLeaves(x: Int, y: Int, z: Int): Boolean {
+        val block = blockAt(x, y, z) ?: return false
+        return WorldBlockService.identify(plugin, block) == "saccharine_leaves"
+    }
+
+    override fun nearbyHives(x: Int, y: Int, z: Int, radius: Int): List<BlockPosition> {
+        val world = world ?: return emptyList()
+        val result = mutableListOf<BlockPosition>()
+        val r = radius.coerceIn(1, 32)
+        for (dx in -r..r) {
+            for (dz in -r..r) {
+                val tx = x + dx
+                val tz = z + dz
+                if (!isChunkLoaded(tx, tz)) continue
+                for (dy in -4..4) {
+                    val ty = y + dy
+                    if (!isHive(tx, ty, tz)) continue
+                    result.add(BlockPosition(tx, ty, tz))
+                }
+            }
+        }
+        return result
+    }
+
+    override fun hiveHasSpace(x: Int, y: Int, z: Int): Boolean {
+        val block = blockAt(x, y, z) ?: return false
+        val state = block.state
+        if (state is org.bukkit.block.Beehive && state.isFull) return false
+        return hiveEntries(block).size < HIVE_CAPACITY
+    }
+
+    override fun hiveIsFireNearby(x: Int, y: Int, z: Int): Boolean {
+        for (dx in -2..2) {
+            for (dy in -1..1) {
+                for (dz in -2..2) {
+                    val material = typeAt(x + dx, y + dy, z + dz)
+                    if (material == Material.FIRE || material == Material.SOUL_FIRE) return true
+                }
+            }
+        }
+        return false
+    }
+
+    override fun hiveAddOccupant(x: Int, y: Int, z: Int, hasNectar: Boolean): Boolean {
+        val block = blockAt(x, y, z) ?: return false
+        if (!hiveHasSpace(x, y, z)) return false
+        val state = block.state as? TileState ?: return false
+        val entries = hiveEntries(block)
+        val world = world ?: return false
+        entries.add(world.fullTime + if (hasNectar) HIVE_NECTAR_DURATION_TICKS else HIVE_EMPTY_DURATION_TICKS)
+        state.persistentDataContainer.set(
+            hiveEntriesKey(),
+            PersistentDataType.STRING,
+            entries.joinToString(","),
+        )
+        state.update()
+        if (hasNectar) {
+            val increment = if (world.random.nextInt(100) == 0) 2 else 1
+            val current = hiveHoneyLevel(x, y, z)
+            hiveSetHoneyLevel(x, y, z, current + increment)
+        }
+        return true
+    }
+
+    override fun hiveHoneyLevel(x: Int, y: Int, z: Int): Int {
+        val block = blockAt(x, y, z) ?: return 0
+        return try {
+            (block.blockData as? org.bukkit.block.data.type.Beehive)?.honeyLevel ?: 0
+        } catch (_: RuntimeException) {
+            0
+        }
+    }
+
+    override fun hiveSetHoneyLevel(x: Int, y: Int, z: Int, level: Int): Boolean {
+        val block = blockAt(x, y, z) ?: return false
+        return try {
+            val data = block.blockData as? org.bukkit.block.data.type.Beehive ?: return false
+            data.honeyLevel = level.coerceIn(0, data.maximumHoneyLevel)
+            block.setBlockData(data)
+            true
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    private fun isHive(x: Int, y: Int, z: Int): Boolean {
+        val material = typeAt(x, y, z)
+        return material == Material.BEEHIVE || material == Material.BEE_NEST
+    }
+
+    private fun hiveEntriesKey(): NamespacedKey = NamespacedKey(plugin, "wild_hive_entries")
+
+    private fun hiveEntries(block: org.bukkit.block.Block): MutableList<Long> {
+        val state = block.state as? TileState ?: return mutableListOf()
+        val now = world?.fullTime ?: 0L
+        val raw = state.persistentDataContainer
+            .get(hiveEntriesKey(), PersistentDataType.STRING)
+            ?: return mutableListOf()
+        return raw.split(',')
+            .mapNotNull { it.trim().toLongOrNull() }
+            .filter { it > now }
+            .toMutableList()
+    }
+
     override fun worldSpawn(): com.cobblemon.paper.engine.movement.BlockPosition? {
         val world = world ?: return null
         return try {
@@ -582,6 +935,10 @@ internal class BukkitWildWorld(
     companion object {
         private const val NEARBY_RADIUS = 24.0
         private const val HOSTILE_RANGE = 8.0
+        private const val ALPHA_SENSOR_INTERVAL_TICKS = 20L
+        private const val HIVE_CAPACITY = 3
+        private const val HIVE_NECTAR_DURATION_TICKS = 2400L
+        private const val HIVE_EMPTY_DURATION_TICKS = 600L
         private val HAZARDS = setOf(
             Material.FIRE,
             Material.SOUL_FIRE,

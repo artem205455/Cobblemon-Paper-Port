@@ -32,6 +32,7 @@ import com.cobblemon.paper.engine.storage.StoredStore
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -115,6 +116,13 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 }
             })
         }
+        if (pokemon.flagFeatures.isNotEmpty()) {
+            add("flags", JsonObject().apply {
+                pokemon.flagFeatures.toSortedMap().forEach { (key, value) ->
+                    addProperty(key, value)
+                }
+            })
+        }
         if (pokemon.rideBoosts.isNotEmpty()) {
             add("rideBoosts", JsonObject().apply {
                 pokemon.rideBoosts.toSortedMap().forEach { (stat, value) ->
@@ -173,6 +181,7 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             val defeatedPokemon = decodeCounters(json.obj("defeatedPokemon"), "defeatedPokemon")
             val features = decodeFeatures(json.obj("features"))
             val stringProperties = decodeStringProperties(json.obj("properties"))
+            val flagFeatures = decodeFlagFeatures(json.obj("flags"))
             val rideBoosts = decodeRideBoosts(json.obj("rideBoosts"))
 
             val pokemon = Pokemon(
@@ -209,6 +218,7 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 features = features,
                 stringProperties = stringProperties,
                 rideBoosts = rideBoosts,
+                flagFeatures = flagFeatures,
             )
             if (storedHealth == null) {
                 // Legacy payloads predate the health field: restore them at full health.
@@ -413,6 +423,18 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             } else {
                 throw IllegalArgumentException("properties '$key' must be a string")
             }
+        }
+        return result
+    }
+
+    private fun decodeFlagFeatures(json: JsonObject?): MutableMap<String, Boolean> {
+        val result = linkedMapOf<String, Boolean>()
+        json?.entrySet()?.forEach { (key, element) ->
+            require(key.isNotBlank()) { "flags contains a blank key" }
+            require(element.isJsonPrimitive && element.asJsonPrimitive.isBoolean) {
+                "flags '$key' must be a boolean"
+            }
+            result[key.trim().lowercase(Locale.ROOT)] = element.asBoolean
         }
         return result
     }

@@ -816,6 +816,10 @@ object PokemonRigRuntime {
         put("is_standing_on_sand_or_red_sand", if (sand || redSand) 1.0 else 0.0)
         put("is_battle", if (state.inBattle) 1.0 else 0.0)
         put("is_ridden", if (state.standId == null) 1.0 else 0.0)
+        put("has_aspect", if (state.pokemon.hasFlagFeature("sheared")) 1.0 else 0.0)
+        put("has_nectar", if (state.pokemon.hasFlagFeature("has_nectar")) 1.0 else 0.0)
+        put("is_alpha", if (state.pokemon.isAlpha) 1.0 else 0.0)
+        put("is_shiny", if (state.pokemon.shiny) 1.0 else 0.0)
         return values
     }
 

@@ -18,6 +18,7 @@ interface FollowerTerrain {
     fun isLava(x: Int, y: Int, z: Int): Boolean
     fun isHazard(x: Int, y: Int, z: Int): Boolean = false
     fun isPassable(x: Int, y: Int, z: Int): Boolean = !isSolid(x, y, z) && !isHazard(x, y, z)
+    fun isSaccharineLeaves(x: Int, y: Int, z: Int): Boolean = false
     fun isChunkLoaded(x: Int, z: Int): Boolean = true
     fun minY(): Int = -64
     fun maxY(): Int = 320
@@ -42,7 +43,8 @@ object FollowerPlacement {
         for (dy in 0 until profile.bodyBlocks) {
             val cy = y + dy
             if (cy >= maxY) return false
-            if (terrain.isSolid(x, cy, z) || terrain.isHazard(x, cy, z)) return false
+            val leaves = profile.passThroughSaccharineLeaves && terrain.isSaccharineLeaves(x, cy, z)
+            if ((terrain.isSolid(x, cy, z) && !leaves) || terrain.isHazard(x, cy, z)) return false
             if (terrain.isLava(x, cy, z) && !profile.canSwimInLava && !profile.canWalkOnLava) return false
             if (terrain.isWater(x, cy, z) && !profile.canSwimInWater && !profile.canWalkOnWater) return false
         }
@@ -436,6 +438,10 @@ class FollowerPathfinder(
             MoveMedium.LAND -> cost += if (profile.avoidsLand) 4.0 else 0.0
             MoveMedium.AIR -> cost += AIR_EXTRA_COST
             MoveMedium.LAVA -> cost += 0.8
+        }
+        if (profile.passThroughSaccharineLeaves && terrain.isSaccharineLeaves(nx, ny, nz)) {
+            // Original bee properties apply a pathfinding malus of 4 to leaves.
+            cost += 4.0
         }
         result.add(Triple(BlockPosition(nx, ny, nz), cost, medium))
     }

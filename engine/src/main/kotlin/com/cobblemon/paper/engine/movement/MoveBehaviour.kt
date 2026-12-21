@@ -124,6 +124,7 @@ data class MoveBehaviour(
             walkSpeed = speedFor(MoveMedium.LAND, scale, variables),
             swimSpeed = speedFor(MoveMedium.WATER, scale, variables),
             flySpeed = speedFor(MoveMedium.AIR, scale, variables),
+            passThroughSaccharineLeaves = pokemon.form.ai.bee,
         )
     }
 
@@ -170,6 +171,8 @@ data class MoveProfile(
     val walkSpeed: Double = 0.245,
     val swimSpeed: Double = 0.21,
     val flySpeed: Double = 0.21,
+    /** Original `pokemon_bee` config: bees may path through saccharine leaves. */
+    val passThroughSaccharineLeaves: Boolean = false,
 ) {
     val canMove: Boolean
         get() = canWalk || canSwimInWater || canSwimInLava || canFly

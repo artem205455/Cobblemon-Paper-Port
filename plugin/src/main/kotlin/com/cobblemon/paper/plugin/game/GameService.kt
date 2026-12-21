@@ -885,6 +885,9 @@ class GameService private constructor(
         val result = CaptureCalculator.calculate(attempt, Random.Default)
         val targetLocation = entity?.location?.clone()
             ?: player.location.clone().add(player.location.direction.clone().multiply(4.0))
+        (entity as? ArmorStand)?.let { stand ->
+            plugin.wildBehaviour?.onPokeballHit(stand, pokemon, player)
+        }
         VisualEffects.throwBall(plugin, player, targetLocation, id)
         VisualEffects.capture(plugin, targetLocation, id, result.shakes, result.success, delayTicks = 8L)
         if (result.success) {
