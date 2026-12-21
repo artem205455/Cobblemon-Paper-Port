@@ -797,7 +797,7 @@ object PokemonRigRuntime {
                 underWater = feet == Material.WATER && eye == Material.WATER
                 sand = below == Material.SAND
                 redSand = below == Material.RED_SAND
-                val time = world.time % 24000
+                val time = (world.time % 24000L).toInt()
                 put("is_dusk", if (time in 12000..13000) 1.0 else 0.0)
                 put("is_in_rain", if (world.hasStorm()) 1.0 else 0.0)
                 put(

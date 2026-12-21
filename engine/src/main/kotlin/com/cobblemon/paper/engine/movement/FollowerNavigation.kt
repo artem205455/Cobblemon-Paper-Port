@@ -174,7 +174,7 @@ object FollowerPlacement {
                     if (medium == MoveMedium.AIR) return MoveNode(x, y, z, medium)
                 }
             }
-            val y = findStandableY(profile, terrain, x, z, cy, maxUp = 2, maxDown = verticalRange) ?: continue
+            val y = findStandableY(terrain, profile, x, z, cy, maxUp = 2, maxDown = verticalRange) ?: continue
             val medium = supportMedium(profile, terrain, x, y, z) ?: continue
             return MoveNode(x, y, z, medium)
         }
@@ -219,7 +219,7 @@ object FollowerPlacement {
                     if (medium == MoveMedium.AIR) return MoveNode(x, y, z, medium)
                 }
             }
-            val y = findStandableY(profile, terrain, x, z, cy, maxUp = 1, maxDown = 4) ?: continue
+            val y = findStandableY(terrain, profile, x, z, cy, maxUp = 1, maxDown = 4) ?: continue
             val medium = supportMedium(profile, terrain, x, y, z) ?: continue
             return MoveNode(x, y, z, medium)
         }
