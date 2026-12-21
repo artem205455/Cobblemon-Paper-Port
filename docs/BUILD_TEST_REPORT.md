@@ -8,15 +8,16 @@ MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50820652787
-- Коммит проверки: `1d9af27`
-- Job: `Build, test and verify JAR` (`156842036695`)
-- Результат: **success** за 7m 22s (сборка/192 теста, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50824294309
+- Коммит проверки: `7e31b02`
+- Job: `Build, test and verify JAR` (`156854640318`)
+- Результат: **success** за 6m 53s (сборка/192 теста, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
   Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0, shearing/
   eats-grass/fox berry harvest/bee pollination/Alpha level matching,
   follower send/follow/recall с маркером и ItemDisplay, wild-маркер
-  `cobblemonpaper_wild`, блок `saccharine_leaves` и проверкой перезапуска)
+  `cobblemonpaper_wild`, сгенерированный pack с моделью блока
+  `saccharine_leaves` и проверкой перезапуска)
 
 Локально на телефоне нет shell/JDK/Docker, поэтому проверка выполнялась
 в CI на Ubuntu runner с JDK 21, Node.js 22 и Docker. Артефакты CI
@@ -225,7 +226,7 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `156842036695`, run `50820652787` — 7m 22s).
+Результат smoke test: **PASSED** (job `156854640318`, run `50824294309` — 6m 53s).
 Артефакты при этом не загружались и не публиковались. Размер и SHA-256
 сгенерированного пака: `169234642` байт,
 `4e152660822a0f2b3d3ef2397ebe5ec97c60cddc5d9c2bd0fbf43c6d811d9f80`;
@@ -369,7 +370,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=1f4b8cef281d170576bf35a5ca159204037b5df18d225161f5375d50628a535d`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=f5e4c70fe10e0c3fa1ad1befcceac804659f7cb10af6953012ac14b3e831a499`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`
@@ -653,9 +654,16 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   побег/ответную агрессию, melee-damage/cooldown, оригинальные правила
   Zangoose/Seviper и Pidgeotto/Magikarp; wild-маркер помечается
   `cobblemonpaper_wild` и ставится на паузу в Showdown-бою с возвратом
-  после него. Это серверный A* контроллер по сетке, а не полная физика
-  `OmniPathNavigation`; изменение блоков для `pokemon_eats_grass`, fox
-  berry harvesting и bee pollination/hive не симулируются, Alpha level
-  matching с партией игрока и полный brain-editor/MoLang scripting не
-  исполняются; внешний вид анимаций wild-покемонов не проверялся в
-  графическом клиенте.
+  после него. Дополнительно реализованы species `features`/`sheared`/
+  `has_nectar`, стрижка с цветной шерстью, `pokemon_eats_grass` (уничтожение
+  травы/замена на dirt и отращивание шерсти), fox berry harvesting, bee
+  pollination/hive/saccharine leaves, Alpha level matching с партией игрока
+  и `minEvolutionLevel`, `hit_by_pokeball` anger-memory и блок
+  `saccharine_leaves` с PDC `AGE`. Это серверный A* контроллер по сетке,
+  а не полная физика `OmniPathNavigation`; hive occupancy истекает по
+  таймерам и повышает honey level, но не пересоздаёт сохранённых wild
+  покемонов; `saccharine_leaves` не симулирует waterlogging/random-tick/
+  ambient drip; fox item pickup, `pokemon_owned`/pasture AI и полный
+  brain-editor/MoLang event scripting не исполняются; Java pose-кастомизации
+  моделей (скрытие wool-костей при `sheared`) не применяются к JSON rig;
+  внешний вид анимаций wild-покемонов не проверялся в графическом клиенте.

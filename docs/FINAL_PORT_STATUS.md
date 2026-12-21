@@ -160,8 +160,10 @@ GUI, поиск/drag/detail, doubles, приглашение/принятие/д
   покемонов как release-сущности; `saccharine_leaves` не симулирует
   waterlogging, random-tick перемещение мёда и ambient drip-частицы;
   fox item pickup, `pokemon_owned`/pasture AI и полный оригинальный
-  brain-editor/MoLang event scripting не исполняются. Графический рендер
-  анимаций wild-покемонов не проверялся (только протокольный бот/тесты).
+  brain-editor/MoLang event scripting не исполняются; Java pose-кастомизации
+  моделей (скрытие wool-костей Mareep/Wooloo/Dubwool при `sheared`) не
+  применяются к сконвертированному JSON rig; графический рендер анимаций
+  wild-покемонов не проверялся (только протокольный бот/тесты).
 
 Это всё ещё **не полный автономный порт Cobblemon**: для покемонов с
 оригинальными poser/клипами реализован серверный скелетный rig (по одному
@@ -210,22 +212,23 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50820652787
-  (job `156842036695`, коммит `1d9af27`, 192 теста, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50824294309
+  (job `156854640318`, коммит `7e31b02`, 192 теста, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
   test на JDK 25 с GraalJS 25.0.0, реальный клиентский бот включая
   стартовый покебол, меню яиц призыва, модели покеболов, follower
   `send/follow/recall` с носителем и видимым ItemDisplay, движение маркера
-  к владельцу после телепорта на 10 блоков, wild-поведение with shearing/
-  eats-grass/fox/bee/Alpha, блок `saccharine_leaves`, wild-маркер
-  `cobblemonpaper_wild`, оригинальные скелетные rig-анимации с
+  к владельцу после телепорта на 10 блоков, wild-поведение
+  (shearing/eats-grass/fox/bee/Alpha), сгенерированный pack с моделью блока
+  `saccharine_leaves`, wild-маркер `cobblemonpaper_wild`, оригинальные
+  скелетные rig-анимации с
   исправленным масштабом, locator-позициями, pose-условиями и
   quirk-клипами, throttling дальних rig, Snowstorm-частицы/action effects,
   extra-cube модели и зеркальные кубы, приглашение/два клика/экран
-  ожидания/отсчёт `/duel` и проверка перезапуска — success, 7m 22s).
+  ожидания/отсчёт `/duel` и проверка перезапуска — success, 6m 53s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `1f4b8cef281d170576bf35a5ca159204037b5df18d225161f5375d50628a535d`;
+  `f5e4c70fe10e0c3fa1ad1befcceac804659f7cb10af6953012ac14b3e831a499`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
 - Итоговый Velocity JAR в CI:
@@ -867,8 +870,8 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50820652787`, коммит
-      `1d9af27`).
+- [x] Модули компилируются в реальном CI (run `50824294309`, коммит
+      `7e31b02`).
 - [x] Обязательные написанные тесты выполняются и проходят (192 теста,
       engine 133 / storage-mysql 16 / plugin 21 / duel-protocol 14 /
       velocity 8), включая `StarterSelectorTest`, `ConfigTextTest`,
@@ -878,12 +881,12 @@ PC GUI, а не полным фоном; часть условий спавна/
       `behaviour.moving` Pikachu/Yanma/Noctowl/Haxorus) и
       `GeneratedResourcePackTest` для яиц призыва, locator'ов и per-bone
       моделей rig.
-- [x] CI успешно завершён (run `50820652787`, job `156842036695`, 7m 22s,
+- [x] CI успешно завершён (run `50824294309`, job `156854640318`, 6m 53s,
       включая Paper runtime smoke на JDK 25 и wild-поведение).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`1f4b8cef281d170576bf35a5ca159204037b5df18d225161f5375d50628a535d`)
+      (`f5e4c70fe10e0c3fa1ad1befcceac804659f7cb10af6953012ac14b3e831a499`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
       `scripts/verify-velocity-jar.sh`. 
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.

@@ -707,12 +707,13 @@ including starter ball, spawn egg menu, Poké Ball models, caught Pokémon
 follower send/follow/10-block owner teleport/recall with persistent carrier
 and visible ItemDisplay, original skeletal rig animation with rig-scale
 correction, locator origins, pose conditions and quirk playback/far-rig
-throttling, saccharine leaves block model, `cobblemonpaper_wild` wild
-behaviour marker, `/duel` invitation, two-click selection, waiting screen
-and shared countdown, and restart persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50820652787
-(job `156842036695`, commit `1d9af27`, success 7m 22s; Paper JAR SHA-256
-`1f4b8cef281d170576bf35a5ca159204037b5df18d225161f5375d50628a535d`;
+throttling, `cobblemonpaper_wild` wild behaviour marker, `/duel`
+invitation, two-click selection, waiting screen and shared countdown, and
+restart persistence; the generated pack includes the saccharine leaves
+block item model):
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50824294309
+(job `156854640318`, commit `7e31b02`, success 6m 53s; Paper JAR SHA-256
+`f5e4c70fe10e0c3fa1ad1befcceac804659f7cb10af6953012ac14b3e831a499`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
 generated pack `169234642` bytes, SHA-256
@@ -801,7 +802,9 @@ generated pack `169234642` bytes, SHA-256
   entities; saccharine leaves use a TileState carrier and do not simulate
   waterlogging, random-tick honey movement or ambient drip particles, and
   fox item pickup/owner/pasture AI and full original brain-editor/MoLang
-  event scripts are not executed. Wild AI still needs a graphical client
+  event scripts are not executed, and original Java model pose customizations
+  (such as hiding Mareep/Wooloo/Dubwool wool bones when `sheared`) are not
+  applied to the converted JSON rig. Wild AI still needs a graphical client
   check for animation appearance and smoothness.
 - Riding mounts are real controlled entities (`Horse`, `OakBoat`,
   `HappyGhast`) that are invisible themselves and show a separate Pokémon
