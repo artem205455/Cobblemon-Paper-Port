@@ -977,7 +977,7 @@ object SnowstormParticles {
         variables: Map<String, Double>,
         random: Random?,
     ): Int {
-        val uv = effect.particle.uv as? UV.Animated ?: return 0
+        val uv = (effect.particle.uv as? UV.Animated)?.value ?: return 0
         val rawMax = Molang.tryEval(uv.maxFrame, variables, random).toInt()
         val maxFrame = max(0, rawMax - 1).coerceAtMost(MAX_FLIPBOOK_FRAMES - 1)
         if (maxFrame <= 0) return 0
