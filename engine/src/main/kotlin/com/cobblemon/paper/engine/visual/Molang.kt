@@ -284,6 +284,7 @@ object Molang {
                 "log" -> if (args.size >= 2) log(arg(0), arg(1)) else kotlin.math.log10(max(1e-12, arg(0)))
                 "min" -> args.minOrNull() ?: 0.0
                 "max" -> args.maxOrNull() ?: 0.0
+                "length" -> arg(0)
                 "clamp" -> min(max(arg(0), arg(1)), arg(2))
                 "lerp" -> arg(0) + (arg(1) - arg(0)) * arg(2)
                 "mod" -> if (abs(arg(1)) < 1e-12) 0.0 else arg(0) % arg(1)
@@ -344,6 +345,7 @@ object Molang {
 
     private val constants = mapOf(
         "math.pi" to Math.PI,
+        "math.e" to Math.E,
         "pi" to Math.PI,
         "true" to 1.0,
         "false" to 0.0,

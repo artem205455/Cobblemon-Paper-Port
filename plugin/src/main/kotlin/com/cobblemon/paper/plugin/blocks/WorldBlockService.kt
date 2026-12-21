@@ -265,7 +265,7 @@ object WorldBlockService {
 
     private fun axisForPlacement(event: BlockPlaceEvent): String {
         val face = try {
-            event.block.getFace(event.blockAgainst())
+            event.block.getFace(event.blockAgainst)
         } catch (_: RuntimeException) {
             null
         }

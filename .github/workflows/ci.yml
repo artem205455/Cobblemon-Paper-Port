@@ -99,6 +99,11 @@ jobs:
           common/src/main/resources/assets/cobblemon/textures/npcs/
           common/src/main/resources/assets/cobblemon/textures/gui/pc/wallpaper/
           common/src/main/resources/data/cobblemon/action_effects/
+          common/src/main/resources/data/cobblemon/behaviours/
+          common/src/main/resources/data/cobblemon/molang/
+          common/src/main/resources/data/cobblemon/species_features/
+          common/src/main/resources/data/cobblemon/species_feature_assignments/
+          common/src/main/resources/data/cobblemon/global_species_features/
           EOF
           git fetch --depth 1 --filter=blob:none origin "$COBBLEMON_COMMIT"
           git checkout --detach FETCH_HEAD
@@ -132,6 +137,12 @@ jobs:
           particle_texture_count="$(find "$assets/textures/particle" -name '*.png' | wc -l)"
           action_effect_count="$(find "$data/action_effects" -name '*.json' | wc -l)"
           move_action_effect_count="$(find "$data/action_effects/moves" -name '*.json' | wc -l)"
+          behaviour_count="$(find "$data/behaviours" -name '*.json' | wc -l)"
+          molang_count="$(find "$data/molang" -name '*.molang' | wc -l)"
+          species_feature_count="$(find "$data/species_features" -name '*.json' | wc -l)"
+          species_feature_assignment_count="$(find "$data/species_feature_assignments" -name '*.json' | wc -l)"
+          global_species_feature_count="$(find "$data/global_species_features" -name '*.json' | wc -l)"
+          echo "Fetched behaviour data at $COBBLEMON_COMMIT: $behaviour_count behaviours, $molang_count MoLang scripts, $species_feature_count species features, $species_feature_assignment_count feature assignments, $global_species_feature_count global species features"
           echo "Fetched original assets at $COBBLEMON_COMMIT: $item_model_count item models, $block_model_count block models, $item_texture_count item textures, $block_texture_count block textures, $sound_count sounds, $pokemon_model_count Pokémon models, $pokemon_texture_count Pokémon textures, $particle_count particle effects, $particle_texture_count particle textures, $action_effect_count action effects ($move_action_effect_count move action effects)"
           test "$item_model_count" -ge 200
           test "$block_model_count" -ge 50
@@ -144,6 +155,11 @@ jobs:
           test "$particle_texture_count" -ge 400
           test "$action_effect_count" -ge 150
           test "$move_action_effect_count" -ge 130
+          test "$behaviour_count" -ge 20
+          test "$molang_count" -ge 1
+          test "$species_feature_count" -ge 1
+          test "$species_feature_assignment_count" -ge 1
+          test "$global_species_feature_count" -ge 1
           test -s "$assets/sounds.json"
           test -f "$assets/bedrock/particles/activates/protect/protect-block.particle.json"
           test -f "$assets/textures/particle/moves/protect_block.png"

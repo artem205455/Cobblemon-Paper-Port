@@ -827,7 +827,7 @@ object PastureService {
     private fun dropHeldItem(marker: ArmorStand, id: String) {
         val material = materialOf(normalizeItemId(id)) ?: return
         val world = marker.world
-        val item = world.dropItem(marker.location.clone().add(0, 0.8, 0), ItemStack(material))
+        val item = world.dropItem(marker.location.clone().add(0.0, 0.8, 0.0), ItemStack(material))
         item.pickupDelay = PickupRules.DROPPED_ITEM_PICKUP_DELAY_TICKS
         item.velocity = marker.location.direction.multiply(0.25).setY(0.2)
         playSound(marker, Sound.ENTITY_FOX_SPIT, 1.0F, 1.0F)
@@ -842,7 +842,7 @@ object PastureService {
         creature.lastEatSoundTick = tickCounter
         val world = marker.world
         world.playSound(
-            marker.location.clone().add(0, 0.7, 0),
+            marker.location.clone().add(0.0, 0.7, 0.0),
             Sound.ENTITY_GENERIC_EAT,
             org.bukkit.SoundCategory.NEUTRAL,
             0.7F,
@@ -851,7 +851,7 @@ object PastureService {
         try {
             world.spawnParticle(
                 org.bukkit.Particle.CRIT,
-                marker.location.clone().add(0, 0.8, 0),
+                marker.location.clone().add(0.0, 0.8, 0.0),
                 5,
                 0.15,
                 0.15,
@@ -894,10 +894,11 @@ object PastureService {
         creature.eatingItem = null
         creature.eatUntilTick = 0L
         updateStoredPokemon(plugin, block, creature, marker, pokemon)
-        if (result.dropItem && result.itemId != null) {
+        val resultItemId = result.itemId
+        if (result.dropItem && resultItemId != null) {
             pokemon.heldItem = null
             updateStoredPokemon(plugin, block, creature, marker, pokemon)
-            dropHeldItem(marker, result.itemId)
+            dropHeldItem(marker, resultItemId)
         }
         if (result.fullness > 0) {
             creature.eatCooldownUntil = tickCounter + OwnedBehaviour.EAT_COOLDOWN_TICKS
@@ -1113,7 +1114,7 @@ object PastureService {
     }
 
     private fun playSound(marker: ArmorStand, sound: Sound, volume: Float, pitch: Float) {
-        playSound(marker.location.clone().add(0, 0.8, 0), sound, volume, pitch)
+        playSound(marker.location.clone().add(0.0, 0.8, 0.0), sound, volume, pitch)
     }
 
     private val HAZARDS = setOf(

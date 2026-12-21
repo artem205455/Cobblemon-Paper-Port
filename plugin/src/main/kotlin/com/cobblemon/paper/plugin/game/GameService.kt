@@ -14,6 +14,7 @@ import com.cobblemon.paper.engine.battles.CaptureResolution
 import com.cobblemon.paper.engine.battles.PokemonBattle
 import com.cobblemon.paper.engine.battles.showdown.GraalShowdownService
 import com.cobblemon.paper.engine.battles.showdown.ShowdownArchive
+import com.cobblemon.paper.engine.behaviour.BehaviourRegistry
 import com.cobblemon.paper.engine.catching.CaptureAttempt
 import com.cobblemon.paper.engine.catching.CaptureCalculator
 import com.cobblemon.paper.engine.cooking.CookingRegistry
@@ -74,6 +75,7 @@ class GameService private constructor(
     val pokedex: PokedexRegistry,
     val spawnRegistry: SpawnRegistry,
     val tags: TagRegistry,
+    val behaviours: BehaviourRegistry = BehaviourRegistry.loadFromClasspath(),
     val npcs: NpcRegistry = NpcRegistry.loadFromClasspath(),
     val rideSettings: RideSettingsRegistry = RideSettingsRegistry.loadFromClasspath(),
     val cooking: CookingRegistry = CookingRegistry.loadFromClasspath(GameItems.berries.all()),

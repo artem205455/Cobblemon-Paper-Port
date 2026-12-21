@@ -87,6 +87,11 @@ val copiedDataDirectories = listOf(
     "seasonings" to "data/cobblemon/seasonings",
     "recipe/campfire_pot" to "data/cobblemon/recipe/campfire_pot",
     "action_effects" to "data/cobblemon/action_effects",
+    "behaviours" to "data/cobblemon/behaviours",
+    "molang" to "data/cobblemon/molang",
+    "species_features" to "data/cobblemon/species_features",
+    "species_feature_assignments" to "data/cobblemon/species_feature_assignments",
+    "global_species_features" to "data/cobblemon/global_species_features",
 )
 val copiedDataFiles = listOf("showdown.zip", "showdown.json")
 
@@ -225,7 +230,7 @@ fun registerIndexTask(
         directories.forEach { (source, indexName) ->
             val root = originalData.resolve(source).toPath()
             val entries = originalData.resolve(source).walkTopDown()
-                .filter { it.isFile && it.extension == "json" }
+                .filter { it.isFile && (it.extension == "json" || it.extension == "molang") }
                 .map { root.relativize(it.toPath()).toString().replace(File.separatorChar, '/') }
                 .sorted()
                 .toList()
@@ -347,6 +352,11 @@ val generateGameDataIndexes = registerIndexTask(
         "ride_settings" to "ride-settings-files.txt",
         "seasonings" to "seasoning-files.txt",
         "action_effects" to "action-effect-files.txt",
+        "behaviours" to "behaviour-files.txt",
+        "molang" to "molang-files.txt",
+        "species_features" to "species-feature-files.txt",
+        "species_feature_assignments" to "species-feature-assignment-files.txt",
+        "global_species_features" to "global-species-feature-files.txt",
     ),
     files = listOf(
         "showdown.zip" to "showdown-zip.txt",
