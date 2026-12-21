@@ -155,7 +155,7 @@ def run_restart_check(env: dict[str, str]) -> tuple[bool, str, str]:
             engine_ready = True
         if "Showdown ready:" in line:
             showdown_ready = True
-        if "Built-in resource pack host started" in line:
+        if "Built-in resource pack host started at " in line:
             host_started = True
         if "Reusing generated resource pack" in line:
             reused = True
@@ -534,7 +534,7 @@ def run_server() -> int:
             done = True
         if "Showdown ready:" in line:
             showdown_ready = True
-        if "Built-in resource pack host started" in line:
+        if "Built-in resource pack host started at " in line:
             host_started = True
         if "Configuration reloaded." in line:
             reloaded = True
@@ -631,7 +631,7 @@ def run_server() -> int:
     if "Configuration reloaded." not in output:
         print("ERROR: /pokemon reload did not execute on Paper", file=sys.stderr)
         failed = True
-    if "Built-in resource pack host started" not in output:
+    if "Built-in resource pack host started at " not in output:
         print("ERROR: the built-in resource pack host did not start", file=sys.stderr)
         failed = True
     if not started_client:
