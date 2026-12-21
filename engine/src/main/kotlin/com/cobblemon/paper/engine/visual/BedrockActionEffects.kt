@@ -80,8 +80,8 @@ object BedrockActionEffects {
         val steps: List<Step>,
         val condition: String? = null,
     ) {
-        fun entityParticleEffects(): List<EntityParticles> {
-            val result = mutableListOf<EntityParticles>()
+        fun entityParticleEffects(): List<Step.EntityParticles> {
+            val result = mutableListOf<Step.EntityParticles>()
             fun visit(step: Step) {
                 when (step) {
                     is Step.EntityParticles -> result.add(step)

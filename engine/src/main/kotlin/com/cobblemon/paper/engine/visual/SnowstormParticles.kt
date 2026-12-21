@@ -134,10 +134,10 @@ object SnowstormParticles {
                         val end = sorted[pairIndex + 1]
                         val span = (end.key - start.key).let { if (abs(it) < 1e-9) 1.0 else it }
                         val t = (position - start.key) / span
-                        val n1 = start.value
-                        val n2 = start.value + start.value.slope / 3.0
-                        val n3 = end.value - end.value.slope / 3.0
-                        val n4 = end.value
+                        val n1 = start.value.value
+                        val n2 = start.value.value + start.value.slope / 3.0
+                        val n3 = end.value.value - end.value.slope / 3.0
+                        val n4 = end.value.value
                         cubicBezier(n1, n2, n3, n4, t)
                     }
                 }
