@@ -10,8 +10,6 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.min
-import org.joml.Quaternionf
-import org.joml.Vector3f
 
 /**
  * Converts the original Cobblemon bedrock geometry (Pokémon and NPC models)
@@ -1077,17 +1075,15 @@ object PokemonModels {
             any = true
         }
         if (!any) return
-        val quaternion = Quaternionf().rotationXYZ(
-            Math.toRadians(rotation[0]).toFloat(),
-            Math.toRadians(rotation[1]).toFloat(),
-            Math.toRadians(rotation[2]).toFloat(),
-        )
-        val min = doubleArrayOf(
+        val rx = rotation[0]
+        val ry = rotation[1]
+        val rz = rotation[2]
+        val lower = doubleArrayOf(
             Double.POSITIVE_INFINITY,
             Double.POSITIVE_INFINITY,
             Double.POSITIVE_INFINITY,
         )
-        val max = doubleArrayOf(
+        val upper = doubleArrayOf(
             Double.NEGATIVE_INFINITY,
             Double.NEGATIVE_INFINITY,
             Double.NEGATIVE_INFINITY,
@@ -1096,25 +1092,50 @@ object PokemonModels {
             val x = if ((corner and 1) == 0) from[0] else to[0]
             val y = if ((corner and 2) == 0) from[1] else to[1]
             val z = if ((corner and 4) == 0) from[2] else to[2]
-            val vector = Vector3f(
-                (x - pivot[0]).toFloat(),
-                (y - pivot[1]).toFloat(),
-                (z - pivot[2]).toFloat(),
-            ).rotate(quaternion)
-            val wx = vector.x + pivot[0].toFloat()
-            val wy = vector.y + pivot[1].toFloat()
-            val wz = vector.z + pivot[2].toFloat()
-            min[0] = min(min[0], wx.toDouble())
-            min[1] = min(min[1], wy.toDouble())
-            min[2] = min(min[2], wz.toDouble())
-            max[0] = max(max[0], wx.toDouble())
-            max[1] = max(max[1], wy.toDouble())
-            max[2] = max(max[2], wz.toDouble())
+            var vector = doubleArrayOf(x - pivot[0], y - pivot[1], z - pivot[2])
+            vector = rotateQuarterTurn(vector, 0, rx)
+            vector = rotateQuarterTurn(vector, 1, ry)
+            vector = rotateQuarterTurn(vector, 2, rz)
+            val wx = vector[0] + pivot[0]
+            val wy = vector[1] + pivot[1]
+            val wz = vector[2] + pivot[2]
+            lower[0] = min(lower[0], wx)
+            lower[1] = min(lower[1], wy)
+            lower[2] = min(lower[2], wz)
+            upper[0] = max(upper[0], wx)
+            upper[1] = max(upper[1], wy)
+            upper[2] = max(upper[2], wz)
         }
         for (axis in 0..2) {
-            from[axis] = min[axis]
-            to[axis] = max[axis]
+            from[axis] = lower[axis]
+            to[axis] = upper[axis]
             rotation[axis] = 0.0
+        }
+    }
+
+    /** Rotates a vector around an axis by a multiple of 90 degrees (X then Y then Z). */
+    private fun rotateQuarterTurn(vector: DoubleArray, axis: Int, degrees: Double): DoubleArray {
+        val quarter = ((Math.round(degrees / 90.0) % 4) + 4) % 4
+        if (quarter == 0) return vector
+        val x = vector[0]
+        val y = vector[1]
+        val z = vector[2]
+        return when (axis) {
+            0 -> when (quarter) {
+                1 -> doubleArrayOf(x, -z, y)
+                2 -> doubleArrayOf(x, -y, -z)
+                else -> doubleArrayOf(x, z, -y)
+            }
+            1 -> when (quarter) {
+                1 -> doubleArrayOf(z, y, -x)
+                2 -> doubleArrayOf(-x, y, -z)
+                else -> doubleArrayOf(-z, y, x)
+            }
+            else -> when (quarter) {
+                1 -> doubleArrayOf(-y, x, z)
+                2 -> doubleArrayOf(-x, -y, z)
+                else -> doubleArrayOf(y, -x, z)
+            }
         }
     }
 
