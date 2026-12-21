@@ -167,7 +167,12 @@ features.
   per-bone models/definitions
   (`models/poke/<model>__bone_<bone>.json`,
   `items/poke_<model>__bone_<bone>.json`) for every cube-bearing bone,
-  including form and shiny variants. The original
+  including form and shiny variants. Cubes whose rotation cannot be expressed
+  by one Java model element (multiple axes or beyond ±45°) are emitted as
+  separate per-cube models (`__cube_<bone>_<index>`) and rendered by extra
+  server-composed `ItemDisplay` transforms; Bedrock `mirror` flags are baked
+  into mirrored geometry/UVs, and representable cube rotations use Java element
+  rotations. The original
   `bedrock/pokemon/animations` and `bedrock/pokemon/posers` JSON trees are
   copied into the JAR under `data/cobblemon/animation-assets/...` and indexed
   in `META-INF/cobblemon/paper/pokemon-animation-files.txt`.
@@ -177,15 +182,20 @@ features.
   `PokemonDisplay` and `PokemonRigRuntime` render wild, pasture, riding mount
   and NPC models with vanilla `ItemDisplay` entities. For every Pokémon with
   original poser/animation data one `ItemDisplay` is created per cube-bearing
-  bone; every server tick the original poser selects pose clips and
+  bone plus extra displays for non-representable cube rotations; every server
+  tick the original poser selects pose clips and
   `q.look` bones, the original Bedrock animation clips are sampled with
   Molang (keyframes, `pre`/`post`, `lerp_mode`, `q.anim_time`), bind and
   animated rotations/positions/scales are composed through the original bone
   hierarchy, and each display receives the resulting transformation matrix.
   Idle, walk, run (walk fallback), sleep, attack and faint states, look-at,
   send-out/cry and form/shiny scaling work this way without procedural
-  bobbing; species without an original rig fall back to the converted static
-  model, while marker ArmorStands stay the invisible hitboxes/payload holders.
+  bobbing; action effect animation names (`ember`, `physical`, `special`, …)
+  are resolved to the first matching original clip (`PosableState.addFirstAnimation`
+  order), falling back to the attack pose. Species without an original rig
+  fall back to the converted static model (representable cube rotations and
+  mirror flags are baked; hierarchical bind pose is applied by the rig),
+  while marker ArmorStands stay the invisible hitboxes/payload holders.
   `WorldBlockService` shows the original
   `cobblemon:block/<id>` model over each placed machine block.
   `CobblemonSounds` plays the original `sounds.json` events
@@ -194,13 +204,31 @@ features.
   `poke_ball.throw/hit/open/shut/shake/capture_succeeded/break/send_out/recall`,
   species `pokemon.<species>.cry`/`ambient`, move `move.<id>.actor*`/
   `.target*`, `gui.click`, `ride.loop.*`) as `cobblemon:<event>` sound
-  events. Poké Ball throws/shakes/captures/openings and battle move/hit/
-  status/faint events also spawn vanilla particles synchronized to the
-  Showdown messages (the original Snowstorm particle definitions are
-  client-side and are not shipped by Paper).
+  events. Poké Ball throws, send-out (`sendflash` → `ballsparks`/
+  `ballsendsparkle` → `ballsparkle`), capture success (`capturesparks`/
+  `capturestar`/`afterspark` and Hisuian variants), battle move action
+  effect timelines (`data/cobblemon/action_effects`), status timelines and the
+  generic damage effect are played by `SnowstormEffects`: the original
+  Snowstorm JSON (`data/cobblemon/particle-assets/...`) is simulated
+  server-side (emitter lifetime, instant/steady rates, shapes, directions,
+  dynamic/parametric motion, rotation, flipbook UVs and random/age UV, tint,
+  collision, particle/emitter events) and drawn with the original particle
+  textures through generated billboard item models on `ItemDisplay` entities.
+  `entity_sound`/`q.sound` and `q.particle` expressions trigger the original
+  sounds and effects; action effects without an original file fall back to the
+  old vanilla bursts (original Snowstorm JSON and particle textures are
+  copied into the JAR/indexed by the build at
+  `data/cobblemon/particle-assets/...`, `data/cobblemon/action_effects/...`
+  and `data/cobblemon/port-assets/assets/cobblemon/textures/particle/...`).
+  Material alpha blending, per-pixel shaders, entity model locator matrices
+  and moving-emitter travel-distance events are approximated as documented
+  below.
 - **Generated resource pack and built-in host** — `/cobblemon resourcepack`
   builds `cobblemon-paper-generated.zip` from the original assets, converted
-  original Pokémon/NPC/form/shiny models and textures, item model definitions
+  original Pokémon/NPC/form/shiny models and textures, generated particle
+  region models/definitions (flat billboard quads with the original particle
+  textures, UV rectangles, `tintindex: 0` and `custom_model_data` tints),
+  item model definitions
   (`assets/cobblemonpaper/items/<id>.json`), generated 16×16 PNG fallback
   icons, JSON models, wallpaper previews and `pack.mcmeta` for every original
   game item (TMs, berries, fossils, Poké Rods, medicines, TM recipe
@@ -561,7 +589,7 @@ the pinned Cobblemon data (including `ride_settings`, `seasonings` and
 scripts`), builds all modules with the Gradle Wrapper, runs engine tests
 (including real Showdown battles in GraalJS), MySQL Testcontainers tests,
 plugin tests, duel protocol tests and Velocity router tests, verifies that
-the mandatory suites actually executed (**160 tests**: engine 101,
+the mandatory suites actually executed (**161 tests**: engine 102,
 storage-mysql 16, plugin 21, duel-protocol 14, velocity 8), and verifies the
 resulting Shadow JAR (relocations, original data resources and indexes,
 converted Pokémon/NPC geometry index, Showdown archive, no
@@ -586,50 +614,68 @@ checks `RESTART_SMOKE_RESULT PASSED` (reused pack fingerprint, restored
 party, PC, nickname, Pokédex progress, healing and no load errors). CI does
 not upload artifacts or create releases.
 
-Latest green run (160 tests, Shadow JAR and Velocity plugin JAR, resource
+Latest green run (161 tests, Shadow JAR and Velocity plugin JAR, resource
 integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test on JDK 25 with
 GraalJS 25.0.0, real client bot including starter ball, spawn egg menu,
 Poké Ball models, original skeletal rig animation with quirk playback and
 far-rig throttling, `/duel` invitation, two-click selection, waiting screen
 and shared countdown, and restart persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50662127688
-(job `156336078139`, commit `0593c86`, rerun success 4m 19s; Paper JAR
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50760895218
+(job `156639913178`, commit `d0bfadd`, success 6m 48s; Paper JAR
 SHA-256
-`529016e07047fd6dbf7039c4350e359815ac2244b8ea3d5d65bf97335a8f1e8f`;
+`61825aca3af43e156c600608c9bcfa8e197516247ba9aec7b83f7fb18bb20a6b`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
-generated pack `161718300` bytes, SHA-256
-`cf1cb1487f3dc60beac54984b4e3efc371fb0674f623fb560e8d75405fe6f6f4`,
-`files=235767 item_definitions=111869 models=111327`).
+generated pack `169234350` bytes, SHA-256
+`2b7daa8a5508da445c15de2ee8040334171bfdc515cf5b97df23f560a2e46e54`,
+`files=248807 item_definitions=118179 models=117637`).
 
 ## Known remaining work
 
 - Original Cobblemon item/block models, textures, sounds, Pokémon/NPC
   geometry, `sounds.json`, native animation clips and posers are copied or
-  converted from the pinned data at build time. Wild/pasture/riding Pokémon
-  render with a server-side skeletal rig: one vanilla `ItemDisplay` per
-  cube-bearing bone, per-bone converted item models, and transformation
-  matrices computed each tick from the original poser controllers
-  (`IDLE`/`WALK`/`RUN`/`SLEEP`/`ATTACK`/`FAINT`, `q.look`) and Bedrock
-  Molang animation clips. No client mod is required for this, and unit tests
-  parse/sample the real Slowpoke/Slaking/Bulbasaur/Chikorita/Garchomp
-  posers/clips and verify the generated per-bone pack entries. Limitations:
-  the original Snowstorm battle/ambient particle JSONs are client-side and
-  are not shipped/rendered by Paper, so battle/status/faint/ball effects use
-  vanilla particles plus the original sound events and rig states; animation
-  quirks (`q.bedrock_quirk` such as blink) are scheduled on their own
-  timeline (3 s first delay, ~7 s interval); vanilla Java item models cannot express a
-  single cube rotation with more than one axis or beyond ±45°, so such rare
-  cube rotations stay unrotated inside their bone (the bone animation itself
-  is still applied); bedrock mirror flags are not baked; form/shiny
-  selection is a token-based resolver over the original geometry/texture
-  names, so a form without matching tokens can fall back to the closest
-  original model; species without an original poser/animation fall back to a
-  static bind-pose model. Box wallpapers are visually previewed in the
-  box-info slot of the PC GUI, not rendered as the full box background.
-  Final visual positioning/scale, bone rotations and textures still need a
-  check in a graphical Minecraft client (CI's client bot verifies the pack
-  and that the display entities exist, not the rendered pixels).
+  converted from the pinned data at build time. The original Snowstorm
+  particle JSON, action effect JSON and particle textures are copied into the
+  JAR and played by `SnowstormEffects` through generated `ItemDisplay` region
+  models. Wild/pasture/riding Pokémon render with a server-side skeletal rig:
+  one vanilla `ItemDisplay` per cube-bearing bone plus separate displays for
+  cubes whose rotation cannot be represented by one Java element, per-bone
+  converted item models, and transformation matrices computed each tick from
+  the original poser controllers (`IDLE`/`WALK`/`RUN`/`SLEEP`/`ATTACK`/`FAINT`,
+  `q.look`), original Bedrock Molang animation clips and resolve-first named
+  animations. No client mod is required for this, and unit tests parse/sample
+  the real Slowpoke/Slaking/Bulbasaur/Chikorita/Garchomp posers/clips,
+  verify the generated per-bone/extra-cube pack entries and verify the
+  generated Snowstorm particle region models and mirror adaptation.
+  Remaining limitations: the original Snowstorm renderer is client-side, so
+  the standalone server runtime approximates what vanilla `ItemDisplay` and
+  item models cannot express — material `ADD`/`BLEND` alpha blending and
+  per-pixel shaders, alpha in tints (vanilla item model tints are RGB only),
+  exact model-locator orientations (locators are mapped to entity-height
+  offsets by name), full voxel/AABB collision (a point collision check with
+  bounce/friction/expire is used), source velocity transfer for
+  `particle_with_velocity` events, moving-emitter travel-distance event
+  triggers (stationary anchor emitters are used), and the stale original
+  action-effect references that have no particle JSON (`cobblemon:anger`,
+  `cobblemon:anger_steaming`, `cobblemon:bubble_target`,
+  `cobblemon:intestation_targetsmallhits`, `cobblemon:leechlife_targetdrain`)
+  are skipped just as on the original client. Two original particle textures
+  (`textures/particle/flash`, `cobblemon:textures/particle/charge_orb`) are
+  missing in the pinned data and use the original generic fallback texture.
+  Animation quirks (`q.bedrock_quirk` such as blink) are scheduled on their
+  own timeline (3 s first delay, ~7 s interval). Static GUI/fallback item
+  models can only express one Java element rotation (one axis within ±45°):
+  exact quarter turns are baked into geometry and other non-representable
+  cube rotations are approximated there, while rigged Pokémon render the full
+  three-axis rotation exactly on separate displays. Static fallback models do
+  not bake the hierarchical bone bind pose (rigs do); form/shiny selection is
+  a token-based resolver over the original geometry/texture names, so a form
+  without matching tokens can fall back to the closest original model. Box
+  wallpapers are visually previewed in the box-info slot of the PC GUI, not
+  rendered as the full box background. Final visual positioning/scale, bone
+  rotations, particle timing and textures still need a check in a graphical
+  Minecraft client (CI's client bot verifies the pack and that the display
+  entities exist, not the rendered pixels).
 - Riding mounts are real controlled entities (`Horse`, `OakBoat`,
   `HappyGhast`) that are invisible themselves and show a separate Pokémon
   `ItemDisplay` model; world NPC trainers show a converted original NPC

@@ -24,7 +24,7 @@ Cobblemon в resource pack (геометрия покемонов, форм, shi
 конвертируется в Java-модели и отображается ItemDisplay) и встроенным
 HTTP-хостингом этого пака с переиспользованием по fingerprint.
 
-Всё это подтверждено зелёным CI (сборка, **160 тестов**, Shadow JAR,
+Всё это подтверждено зелёным CI (сборка, **161 тест**, Shadow JAR,
 проверка целостности ресурсов и SHA-256, smoke-запуск на реальном Paper
 1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, встроенный
 pack host и подключённым клиентским ботом, который прошёл загрузку пака,
@@ -36,15 +36,37 @@ GUI, поиск/drag/detail, doubles, приглашение/принятие/д
 
 Это всё ещё **не полный автономный порт Cobblemon**: для покемонов с
 оригинальными poser/клипами реализован серверный скелетный rig (по одному
-`ItemDisplay` на кость с кубами, оригинальные per-bone модели, оригинальные
-Bedrock-клипы с Molang и иерархией костей, состояния IDLE/WALK/RUN/SLEEP/
-ATTACK/FAINT и `q.look`); виды без оригинального rig используют статичную
-bind-pose модель. Оригинальные Snowstorm-частицы клиентские и заменены
-vanilla-частицами; quirk-анимации (blink и т.п.) разбираются и
-планируются отдельным таймлайном (первый запуск через 3 с, далее ~7 с);
-повороты отдельных кубов >45° или по
-нескольким осям не выражаются vanilla Java-моделью (анимация кости при этом
-работает); зеркальные флаги bedrock не запекаются; выбор формы/shiny
+`ItemDisplay` на кость с кубами плюс отдельные `ItemDisplay` для кубов с
+поворотом по нескольким осям/>45°, оригинальные per-bone/extra-cube модели,
+оригинальные Bedrock-клипы с Molang и иерархией костей, состояния
+IDLE/WALK/RUN/SLEEP/ATTACK/FAINT, `q.look` и resolve-first именованные
+анимации); виды без оригинального rig используют статичную bind-pose модель
+(с представимыми поворотами кубов и mirror-флагами). Оригинальные
+Snowstorm-частицы и action effect таймлайны (`data/cobblemon/particle-assets`,
+`data/cobblemon/action_effects`) загружаются и воспроизводятся серверно
+(`SnowstormEffects`): эмиттеры, lifetime/rate, формы, направления,
+dynamic/parametric motion, вращение, flipbook UV, tint, коллизия и события
+частиц/эмиттеров; оригинальные текстуры частиц рисуются через
+сгенерированные billboard item-модели на `ItemDisplay` (move/status/damage
+action effects, send-out и capture-эффекты покеболов, звуки `q.sound` и
+`q.particle`). Ограничения без клиентского мода: alpha-смешивание
+`ADD`/`BLEND` и пиксельные шейдеры, alpha в tint (ванильный item tint только
+RGB), точные матрицы locator'ов модели (приближаются смещением по высоте
+сущности), полная AABB/voxel-коллизия (используется точечная проверка с
+bounce/friction/expire), перенос скорости источника для
+`particle_with_velocity`, события travel-distance движущихся эмиттеров
+(эмиттеры привязаны к позиции-якорю), две отсутствующие в закреплённых данных
+текстуры
+(`textures/particle/flash`, `cobblemon:textures/particle/charge_orb`) и пять
+устаревших ссылок action effect без JSON частиц (`anger`, `anger_steaming`,
+`bubble_target`, `intestation_targetsmallhits`, `leechlife_targetdrain`)
+пропускаются так же, как в оригинале; quirk-анимации (blink и т.п.)
+разбираются и планируются отдельным таймлайном (первый запуск через 3 с, далее
+~7 с); в статичных Java-моделях возможен только один поворот элемента (одна
+ось в пределах ±45°, кратные 90° запекаются в геометрию), поэтому
+не-представимые повороты кубов в статичном GUI-fallback приближаются, а в
+rig отображаются точно отдельными `ItemDisplay`; иерархическая bind-поза
+применяется в rig, но не запекается в статичный fallback; выбор формы/shiny
 основан на сопоставлении токенов и может использовать ближайшую модель
 или fallback; маунты — невидимые
 реальные сущности с отдельной видимой моделью покемона, NPC — невидимый
@@ -57,29 +79,30 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50662127688
-  (job `156336078139`, коммит `0593c86`, 160 тестов, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50760895218
+  (job `156639913178`, коммит `d0bfadd`, 161 тест, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
   test на JDK 25 с GraalJS 25.0.0, реальный клиентский бот включая
   стартовый покебол, меню яиц призыва, модели покеболов, оригинальные
   скелетные rig-анимации с quirk-клипами, throttling дальних rig,
+  Snowstorm-частицы/action effects, extra-cube модели и зеркальные кубы,
   приглашение/два клика/экран ожидания/отсчёт `/duel` и проверка
-  перезапуска — success, 4m 19s).
+  перезапуска — success, 6m 48s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `529016e07047fd6dbf7039c4350e359815ac2244b8ea3d5d65bf97335a8f1e8f`;
+  `61825aca3af43e156c600608c9bcfa8e197516247ba9aec7b83f7fb18bb20a6b`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
 - Итоговый Velocity JAR в CI:
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar` (SHA-256
   `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
   проверен `scripts/verify-velocity-jar.sh`).
-- Сгенерированный resource pack в CI: `161718300` байт, SHA-256
-  `cf1cb1487f3dc60beac54984b4e3efc371fb0674f623fb560e8d75405fe6f6f4`
-  (`Resource pack integrity verified: files=235767 item_definitions=111869
-  models=111327`; проверены `testzip`, уникальность имён, обязательные записи
+- Сгенерированный resource pack в CI: `169234350` байт, SHA-256
+  `2b7daa8a5508da445c15de2ee8040334171bfdc515cf5b97df23f560a2e46e54`
+  (`Resource pack integrity verified: files=248807 item_definitions=118179
+  models=117637`; проверены `testzip`, уникальность имён, обязательные записи
   и ссылки моделей/родителей/текстур).
-- Обязательные проверки CI: **160 тестов** (engine 101, storage-mysql 16,
+- Обязательные проверки CI: **161 тест** (engine 102, storage-mysql 16,
   plugin 21, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/
   NPC/NPC preset/mechanics/ride settings/seasonings/cooking recipe
@@ -640,14 +663,20 @@ PC GUI, а не полным фоном; часть условий спавна/
   display-сущностей). Однако проверка шла через mineflayer-бота (протокол
   1.21.11), а не через графический Minecraft-клиент: экранный рендер,
   точное позиционирование/масштаб и звук не проверялись вручную.
-  Оригинальные скелетные анимации исполняются серверно через per-bone
-  `ItemDisplay` и матрицы преобразований по оригинальным poser/клипам
-  (IDLE/WALK/RUN/SLEEP/ATTACK/FAINT и `q.look`), quirk-клипы (blink и др.)
-  планируются отдельным таймлайном (3 с / ~7 с), дальние rig обновляются с
-  throttling и не считаются без игроков в 48 блоках; при этом Snowstorm-частицы,
-  повороты отдельных кубов >45°/по нескольким
-  осям и зеркальные флаги bedrock требуют ограничений или клиентского мода
-  для полного совпадения; выбор формы/shiny основан на токенах имён и может
+  Оригинальные скелетные анимации исполняются серверно через per-bone и
+  extra-cube `ItemDisplay` и матрицы преобразований по оригинальным
+  poser/клипам (IDLE/WALK/RUN/SLEEP/ATTACK/FAINT, `q.look` и resolve-first
+  именованные анимации), quirk-клипы (blink и др.) планируются отдельным
+  таймлайном (3 с / ~7 с), дальние rig обновляются с throttling и не
+  считаются без игроков в 48 блоках; Snowstorm-частицы и action effect
+  таймлайны теперь воспроизводятся серверно (`SnowstormEffects`) с
+  оригинальными текстурами через сгенерированные billboard-модели и
+  `ItemDisplay`-сущности, с лимитами (64 action effect, 192 эмиттера, 512
+  частиц, 160 на эмиттер), обновлением transformation только при изменении и
+  остановкой тика при простое; при этом alpha-смешивание/шейдеры, точные
+  locator-матрицы, полная коллизия, `particle_with_velocity` и статичные
+  не-представимые повороты кубов остаются приближениями/ограничениями без
+  клиентского мода; выбор формы/shiny основан на токенах имён и может
   выбрать ближайшую оригинальную модель или fallback; обои боксов
   показываются превью-иконкой в слоте информации о боксе PC GUI, а не
   полным фоном.
@@ -703,10 +732,10 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50662127688`, коммит
-      `0593c86`).
-- [x] Обязательные написанные тесты выполняются и проходят (160 тестов,
-      engine 101 / storage-mysql 16 / plugin 21 / duel-protocol 14 /
+- [x] Модули компилируются в реальном CI (run `50760895218`, коммит
+      `d0bfadd`).
+- [x] Обязательные написанные тесты выполняются и проходят (161 тест,
+      engine 102 / storage-mysql 16 / plugin 21 / duel-protocol 14 /
       velocity 8), включая `StarterSelectorTest`, `ConfigTextTest`,
       `VisualAnimationTest` (реальные poser/клипы Slowpoke/Slaking/Bulbasaur
       и Molang) и `GeneratedResourcePackTest` для яиц призыва и per-bone

@@ -2,16 +2,16 @@
 
 ## Статус
 
-**РЕАЛЬНАЯ СБОРКА, 160 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
+**РЕАЛЬНАЯ СБОРКА, 161 ТЕСТ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
 MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ (ВКЛЮЧАЯ ПРИГЛАШЕНИЕ, ДВА КЛИКА, ЭКРАН ОЖИДАНИЯ И ОТСЧЁТ /duel)
 И ПЕРЕЗАПУСК СЕРВЕРА ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50662127688
-- Коммит проверки: `0593c86`
-- Job: `Build, test and verify JAR` (`156336078139`)
-- Результат: **success** за 4m 19s (rerun после временного HTTP 429 Maven Central; сборка/тесты, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50760895218
+- Коммит проверки: `d0bfadd`
+- Job: `Build, test and verify JAR` (`156639913178`)
+- Результат: **success** за 6m 48s (сборка/тесты, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
   Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0 и проверкой
   перезапуска)
@@ -219,12 +219,12 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `156336078139` — 4m 19s).
+Результат smoke test: **PASSED** (job `156639913178` — 6m 48s).
 Артефакты при этом не загружались и не публиковались. Размер и SHA-256
-сгенерированного пака: `161718300` байт,
-`cf1cb1487f3dc60beac54984b4e3efc371fb0674f623fb560e8d75405fe6f6f4`;
-`Resource pack integrity verified: files=235767 item_definitions=111869
-models=111327`.
+сгенерированного пака: `169234350` байт,
+`2b7daa8a5508da445c15de2ee8040334171bfdc515cf5b97df23f560a2e46e54`;
+`Resource pack integrity verified: files=248807 item_definitions=118179
+models=117637`.
 
 ## Результаты тестов
 
@@ -233,12 +233,12 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
-| `engine` | 101 | Все прошли |
+| `engine` | 102 | Все прошли |
 | `storage-mysql` | 16 | Все прошли, MySQL 8.4 Testcontainers |
 | `plugin` | 21 | Все прошли |
 | `duel-protocol` | 14 | Все прошли |
 | `velocity` | 8 | Все прошли |
-| **Итого** | **160** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **161** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
@@ -274,7 +274,10 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   детерминированный ZIP; сконвертированные `poke_*` модели/текстуры
   покемонов и выбор male/female/shiny, Partner и Gigantamax формы,
   `__shiny`-модели, NPC-модель тренера, оригинальные модели PC/TM
-  Machine/Pasture/Campfire Pot), `DuelPayloadsTest` (3: канонический
+  Machine/Pasture/Campfire Pot; Snowstorm-модели регионов частиц с
+  оригинальной текстурой/UV/`tintindex` и `custom_model_data`, а также
+  extra-cube модели для не-представимых поворотов кубов и запечённые
+  зеркальные геометрия/UV), `DuelPayloadsTest` (3: канонический
   JSON выбранного и целевого покемона и summary в `REQUEST`, round-trip
   протокола, сохранение PC-слота 899, декодирование обоих выборов, отказ
   при невалидном JSON любого из них, финальный `REQUEST` из состояния
@@ -335,7 +338,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=529016e07047fd6dbf7039c4350e359815ac2244b8ea3d5d65bf97335a8f1e8f`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=61825aca3af43e156c600608c9bcfa8e197516247ba9aec7b83f7fb18bb20a6b`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`
@@ -512,22 +515,46 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   с проверкой ссылок, наличие `ItemDisplay`-сущностей и sound-пакеты, но
   экранный рендер и точное позиционирование/масштаб не проверялись
   вручную. Для покемонов с оригинальными poser/клипами сервер теперь
-  создаёт скелетный rig: по одному `ItemDisplay` на каждую кость с кубами,
-  отдельные сгенерированные модели/определения костей, а каждый тик
-  вычисляет матрицу преобразования из оригинального poser (IDLE/WALK/RUN/
-  SLEEP/ATTACK/FAINT, `q.look`) и Bedrock-клипов с Molang (keyframes,
-  `pre`/`post`, `lerp_mode`, `q.anim_time`) по иерархии костей. Ограничения:
-  оригинальные Snowstorm-частицы клиентские и не отдаются Paper (в бою/
-  захвате используются vanilla-частицы, оригинальные звуки и состояния
-  rig); quirk-анимации (`q.bedrock_quirk`, например blink) разбираются и
+  создаёт скелетный rig: по одному `ItemDisplay` на каждую кость с кубами
+  плюс отдельные `ItemDisplay` для кубов с поворотом по нескольким осям или
+  больше ±45°, отдельные сгенерированные модели/определения костей и
+  extra-cube моделей, а каждый тик вычисляет матрицу преобразования из
+  оригинального poser (IDLE/WALK/RUN/SLEEP/ATTACK/FAINT, `q.look`),
+  resolve-first именованных анимаций (`PosableState.addFirstAnimation`) и
+  Bedrock-клипов с Molang (keyframes, `pre`/`post`, `lerp_mode`,
+  `q.anim_time`) по иерархии костей. Оригинальные Snowstorm-частицы,
+  action effect таймлайны и текстуры частиц копируются в JAR; `SnowstormEffects`
+  серверно воспроизводит move/status/damage action effects, send-out и
+  capture-эффекты покеболов, эмиттеры/частицы (lifetime, instant/steady
+  rate, формы, направления, dynamic/parametric motion, вращение, flipbook
+  и random/age UV, tint, точечная коллизия, события частиц/эмиттеров) и
+  рисует оригинальные текстуры через сгенерированные billboard-модели на
+  `ItemDisplay` с лимитами (64 action effect, 192 эмиттера, 512 частиц,
+  160 на эмиттер), обновлением transformation только при изменении и
+  остановкой тика при простое. Ограничения без клиентского мода:
+  alpha-смешивание `ADD`/`BLEND` и пиксельные шейдеры, alpha в tint
+  (ванильный item tint только RGB), точные locator-матрицы модели
+  (приближаются смещением по высоте сущности), полная AABB/voxel-коллизия
+  (используется точечная проверка с bounce/friction/expire), перенос
+  скорости источника для `particle_with_velocity`, события travel-distance
+  движущихся эмиттеров (эмиттеры привязаны к позиции-якорю), две
+  отсутствующие в закреплённых данных текстуры (`textures/particle/flash`,
+  `cobblemon:textures/particle/charge_orb`) и пять устаревших ссылок
+  action effect без JSON частиц (`anger`, `anger_steaming`,
+  `bubble_target`, `intestation_targetsmallhits`,
+  `leechlife_targetdrain`) пропускаются так же, как в оригинале;
+  quirk-анимации (`q.bedrock_quirk`, например blink) разбираются и
   планируются сервером отдельным таймлайном (первый запуск через 3 с, далее
-  интервал ~7 с), поверх pose-клипов; vanilla Java-модель не
-  выражает поворот одного куба более чем по одной оси или больше ±45°, поэтому
-  такие редкие повороты кубов остаются без вращения внутри кости (анимация
-  самой кости применяется); зеркальные флаги bedrock не запекаются; выбор
-  формы/shiny основан на сопоставлении токенов имён геометрии/текстур и
-  может выбрать ближайшую оригинальную модель или fallback; виды без
-  оригинального poser/анимации используют статичную bind-pose модель; блоки-машины
+  интервал ~7 с), поверх pose-клипов; vanilla Java-модель не выражает
+  поворот одного куба более чем по одной оси или больше ±45°, поэтому в
+  статичном GUI-fallback такие повороты приближаются (кратные 90°
+  запекаются в геометрию), а в rig отображаются точно отдельными
+  `ItemDisplay`; зеркальные флаги bedrock запекаются в зеркальную
+  геометрию/UV; иерархическая bind-поза применяется в rig, но не
+  запекается в статичный fallback; выбор формы/shiny основан на
+  сопоставлении токенов имён геометрии/текстур и может выбрать ближайшую
+  оригинальную модель или fallback; виды без оригинального
+  poser/анимации используют статичную bind-pose модель; блоки-машины
   остаются ванильными блоками с PDC и коллизией, поверх которых показан
   `ItemDisplay` с оригинальной блочной моделью; обои боксов показываются
   иконкой-превью в слоте информации о боксе PC GUI, а не полным фоном.
