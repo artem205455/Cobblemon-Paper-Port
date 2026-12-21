@@ -324,7 +324,7 @@ class WildForagingTest {
     @Test
     fun `bee deposits nectar in a reachable hive`() {
         val world = ForagingWorld()
-        val hive = BlockPosition(0, 64, 0)
+        val hive = BlockPosition(1, 64, 0)
         world.place(hive.x, hive.y, hive.z, "beehive")
         val combee = registry.require("combee")
         val pokemon = PokemonFactory.create(combee, level = 20, random = Random(6))

@@ -667,7 +667,7 @@ class WildController(
         if (beeSaccUntil != Long.MIN_VALUE) return tickBeeSaccLeaves(nowTick)
 
         val hive = hiveLocation
-        if (hive != null && wantsToEnterHive(nowTick) && distanceSqToBlock(hive) > 1.0) {
+        if (hive != null && wantsToEnterHive(nowTick) && distanceSqToBlock(hive) > 2.0) {
             if (beePathStartedTick == Long.MIN_VALUE) beePathStartedTick = nowTick
             if (nowTick - beePathStartedTick > HIVE_PATH_TIMEOUT_TICKS) {
                 blacklistHive(hive)
@@ -699,6 +699,7 @@ class WildController(
                 ) {
                     pokemon.setFlagFeature(FEATURE_HAS_NECTAR, false)
                     hiveCooldownUntil = nowTick + HIVE_COOLDOWN_TICKS
+                    beePathStartedTick = Long.MIN_VALUE
                     clearPath()
                     return true
                 }
@@ -817,6 +818,7 @@ class WildController(
             if (current != null) {
                 if (!isHive(current) || !hasReachableAdjacentSide(current)) {
                     hiveLocation = null
+                    beePathStartedTick = Long.MIN_VALUE
                 }
             }
             if (hiveLocation == null) {
