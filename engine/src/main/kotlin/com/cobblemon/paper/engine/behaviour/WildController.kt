@@ -785,7 +785,7 @@ class WildController(
                 if (valid && distance <= 30.0 * 30.0) {
                     // Keep the current leaves until they stop being valid or become too far.
                 } else {
-                    if (!valid || distance > 64.0 * 64.0) saccLeavesLocation = null
+                    saccLeavesLocation = null
                 }
             }
             if (saccLeavesLocation == null) {

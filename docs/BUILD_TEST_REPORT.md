@@ -2,20 +2,21 @@
 
 ## Статус
 
-**РЕАЛЬНАЯ СБОРКА, 179 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
+**РЕАЛЬНАЯ СБОРКА, 192 ТЕСТА, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
 MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ (ВКЛЮЧАЯ ПРИГЛАШЕНИЕ, ДВА КЛИКА, ЭКРАН ОЖИДАНИЯ И ОТСЧЁТ /duel, WILD-ПОВЕДЕНИЕ)
 И ПЕРЕЗАПУСК СЕРВЕРА ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50801409625
-- Коммит проверки: `46768d5`
-- Job: `Build, test and verify JAR` (`156776188978`)
-- Результат: **success** за 7m 7s (сборка/179 тестов, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50820652787
+- Коммит проверки: `1d9af27`
+- Job: `Build, test and verify JAR` (`156842036695`)
+- Результат: **success** за 7m 22s (сборка/192 теста, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
-  Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0, follower
-  send/follow/recall с маркером и ItemDisplay, wild-маркер
-  `cobblemonpaper_wild` и проверкой перезапуска)
+  Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0, shearing/
+  eats-grass/fox berry harvest/bee pollination/Alpha level matching,
+  follower send/follow/recall с маркером и ItemDisplay, wild-маркер
+  `cobblemonpaper_wild`, блок `saccharine_leaves` и проверкой перезапуска)
 
 Локально на телефоне нет shell/JDK/Docker, поэтому проверка выполнялась
 в CI на Ubuntu runner с JDK 21, Node.js 22 и Docker. Артефакты CI
@@ -224,11 +225,11 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `156776188978`, run `50801409625` — 7m 7s).
+Результат smoke test: **PASSED** (job `156842036695`, run `50820652787` — 7m 22s).
 Артефакты при этом не загружались и не публиковались. Размер и SHA-256
-сгенерированного пака: `169234350` байт,
-`2b7daa8a5508da445c15de2ee8040334171bfdc515cf5b97df23f560a2e46e54`;
-`Resource pack integrity verified: files=248807 item_definitions=118179
+сгенерированного пака: `169234642` байт,
+`4e152660822a0f2b3d3ef2397ebe5ec97c60cddc5d9c2bd0fbf43c6d811d9f80`;
+`Resource pack integrity verified: files=248808 item_definitions=118180
 models=117637`.
 
 ## Результаты тестов
@@ -238,18 +239,19 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
-| `engine` | 120 | Все прошли |
+| `engine` | 133 | Все прошли |
 | `storage-mysql` | 16 | Все прошли, MySQL 8.4 Testcontainers |
 | `plugin` | 21 | Все прошли |
 | `duel-protocol` | 14 | Все прошли |
 | `velocity` | 8 | Все прошли |
-| **Итого** | **179** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **192** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
-- `engine`: `StatsTest` (3), `PokemonJsonCodecTest` (10, включая
-  восстановление legacy payload без `health` в полное HP и отказ при
-  `health > maxHealth`),
+- `engine`: `StatsTest` (3), `PokemonJsonCodecTest` (11, включая
+  восстановление legacy payload без `health` в полное HP, отказ при
+  `health > maxHealth` и round-trip flag species features `sheared`/
+  `has_nectar` в `flags` без изменения числовых `features`),
   `PlayerStoresTest` (7), `PokemonProgressTest` (3),
   `FilePokemonStoreRepositoryTest` (4: пустое хранилище с revision 0,
   round-trip party/PC/покедекса/PC-боксов через локальные JSON-файлы,
@@ -276,7 +278,17 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   поверхности, побег пассивного вида и возврат после 600 тиков, ответ
   агрессивного вида с 20-тиковым cooldown и остановкой при потере цели,
   нейтральный вид и полёт Yanma, выбор Seviper-цели Zangoose, сон ночью/
-  пробуждение от игрока), `CookingTest` (3), `LegacyPokemonImportTest` (4),
+  пробуждение от игрока), `WildForagingTest` (9: species `features`/
+  `sheared` и стрижка с цветной шерстью, поедание grass_block после
+  40-тикового таймера с очисткой `sheared`, запрет еды без стрижки,
+  fox harvest sweet berry bush с дропом/held item/AGE=1, bee pollination
+  цветка с `has_nectar`, hive-депозит с occupancy/honey, saccharine
+  leaves `AGE 0→1` с `has_nectar`, оригинальные Molang walkSpeed
+  `q.has_aspect('sheared')`/`q.is_standing_on_blocks(...)` для Mareep/
+  Sandile и 600-тиковая `angry_at` память после Poké Ball),
+  `AlphaLevelMatchingTest` (3: диапазоны силы партии, минимальный
+  уровень эволюции Butterfree из Metapod и сохранение доли здоровья),
+  `CookingTest` (3), `LegacyPokemonImportTest` (4),
   `LegacyStoreImporterTest` (5: старый party JSON, старый PC store,
   SNBT + NDJSON Mongo, Mongo-документ с party+pc массивами, бинарный
   gzip-NBT Pokémon-файл).
@@ -357,7 +369,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=a31ed278bd9539c305791f81a94819d90572a9096b596db92aaf050650648a36`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=1f4b8cef281d170576bf35a5ca159204037b5df18d225161f5375d50628a535d`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`

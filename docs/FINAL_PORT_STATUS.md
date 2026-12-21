@@ -15,22 +15,23 @@ Pokédex-данными, спавн-пулами, тегами, настоящи
 кулинарией (84 сезонности + 70 ягод + 116 рецептов campfire pot),
 импортом старых NBT/JSON/Mongo и бинарного NBT (`.dat`/`.nbt`, gzip/raw)
 с командами миграции, мировыми блоками
-(PC, Healing Machine, Pasture, TM Machine, Campfire Pot) с оригинальными
+(PC, Healing Machine, Pasture, TM Machine, Campfire Pot, Saccharine Leaves) с оригинальными
 блочными моделями через ItemDisplay, мировыми NPC-сущностями с видимыми
 моделями, реальными управляемыми маунтами (лошадь/лодка/гаст),
 реальными follower-покемонами (выпуск из шара/возврат в
 шар, следование за владельцем, обход препятствий, шаг/прыжок/спуск,
 плавание/полёт по данным вида, телепорт только на большом расстоянии,
 сохранение в PDC носителя и восстановление после перезапуска), wild-покемонами
-(автономный wander/сон/herd/побег/агрессия по оригинальным combat/herd/
-resting и species ai данным), PC GUI с
+(автономный wander/сон/herd/побег/агрессия, shearing, eats-grass, fox
+berry harvest, bee pollination/hive/saccharine leaves и Alpha level
+matching по оригинальным combat/herd/resting, features и species ai данным), PC GUI с
 поиском/drag-and-drop/детальным экраном и
 превью обоев, doubles GUI, оригинальными моделями/текстурами/звуками
 Cobblemon в resource pack (геометрия покемонов, форм, shiny, Gmax и NPC
 конвертируется в Java-модели и отображается ItemDisplay) и встроенным
 HTTP-хостингом этого пака с переиспользованием по fingerprint.
 
-Всё это подтверждено зелёным CI (сборка, **179 тестов**, Shadow JAR,
+Всё это подтверждено зелёным CI (сборка, **192 теста**, Shadow JAR,
 проверка целостности ресурсов и SHA-256, smoke-запуск на реальном Paper
 1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, встроенный
 pack host и подключённым клиентским ботом, который прошёл загрузку пака,
@@ -117,13 +118,50 @@ GUI, поиск/drag/detail, doubles, приглашение/принятие/д
   damage-событий (левый клик перенаправляется в AI), восстанавливается
   при загрузке чанков/рестарте и удаляется при capture/поражении.
   Follower-система не изменена и продолжает работать независимо.
+- Оригинальные species `features` (`sheared`, `has_nectar` и др.) теперь
+  разбираются, а flag-признаки сохраняются в каноническом payload
+  (`flags`) и попадают в `Pokemon.activeAspects`/Molang-переменные.
+  Правый клик ножницами по wild-покемону с `sheared` включает флаг,
+  проигрывает оригинальный звук стрижки и дропает 2–4 шерсти по
+  `color` feature; поедание травы сбрасывает `sheared`, отращивая шерсть.
+- `pokemon_eats_grass`: только при включённом `sheared`, с оригинальной
+  вероятностью `1/(20*20)` за тик, 40-тиковым таймером, проверкой
+  `grass_block` под ногами/под блоком, `mobGriefing`, разрушением блока
+  или заменой на `dirt` со звуком, 400-тиковой памятью и анимацией
+  `eat`; работает и в idle, и в herd-активности.
+- `pokemon_fox`: сенсор каждые 40 тиков ищет mature sweet berry bush
+  (`AGE >= 2`) или cave vines с glow berries в радиусе 10, ведёт к кусту
+  со скоростью 0.6, ждёт 40 тиков, дропает оригинальное число ягод
+  (1–4, уменьшается на одну при складывании в пустой held-item слот),
+  ставит возраст куста 1, проигрывает звук сбора; таймеры остановки
+  100 тиков и отключения 300 тиков сохранены.
+- `pokemon_bee`: сенсоры цветов (`120` тиков, радиус `5/±2`), hive
+  (`300` тиков, радиус `20`, occupancy/blacklist/open side) и saccharine
+  leaves (`120` тиков, `7/-2..+7`); переход в `POLLINATION`, ход к
+  цветку/улью/листьям, pollinate flower `600–625` тиков (не менее 400
+  валидных даёт `has_nectar`), звуки `BEE_POLLINATE`/`BEEHIVE_DRIP`,
+  размещение мёда в улье (таймер occupancy 2400/600 тиков и увеличение
+  honey level) и в saccharine leaves (`AGE 0→1→2` после 300–400 тиков и
+  >250 валидных), ночь/дождь, cooldown/blacklist и оригинальные скорости.
+- Alpha level matching: сенсор каждые 20 тиков ищет ближайшего игрока в
+  32 блоках, при смене игрока проигрывает cry вида и `statup_actor`
+  particle, а уровень меняет по оригинальным диапазонам силы партии
+  (`<21 +4`, `21–30 +8`, `31–45 +12`, `46–65 +16`, иначе `+20`) с
+  ограничением `minEvolutionLevel` из pre-evolution и потолком 100,
+  сохраняя долю здоровья. Попадание брошенного Poké Ball записывает
+  `angry_at` на 600 тиков.
+- `saccharine_leaves` добавлен как мировой блок-предмет с оригинальной
+  моделью, PDC `AGE` и взаимодействиями: стеклянная бутылка при `AGE=2`
+  даёт honey bottle и сбрасывает возраст, honey bottle повышает возраст
+  до 2, bone meal растит на 1; поддерживаются сбор/установка блока.
 - Ограничения: wild-движение — серверный A* по сетке, а не полная
-  `OmniPathNavigation`/Mob-физика; `pokemon_eats_grass`, fox berry
-  harvesting и bee pollination/hive только разбираются из данных, но
-  изменения блоков не симулируются; Alpha level matching с партией
-  игрока и полный brain-editor/MoLang scripting не исполняются;
-  графический рендер анимаций wild-покемонов не проверялся (только
-  протокольный бот/тесты).
+  `OmniPathNavigation`/Mob-физика; hive хранит occupancy с истечением
+  таймеров и повышает honey level, но не пересоздаёт сохранённых wild
+  покемонов как release-сущности; `saccharine_leaves` не симулирует
+  waterlogging, random-tick перемещение мёда и ambient drip-частицы;
+  fox item pickup, `pokemon_owned`/pasture AI и полный оригинальный
+  brain-editor/MoLang event scripting не исполняются. Графический рендер
+  анимаций wild-покемонов не проверялся (только протокольный бот/тесты).
 
 Это всё ещё **не полный автономный порт Cobblemon**: для покемонов с
 оригинальными poser/клипами реализован серверный скелетный rig (по одному
@@ -172,33 +210,34 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50801409625
-  (job `156776188978`, коммит `46768d5`, 179 тестов, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50820652787
+  (job `156842036695`, коммит `1d9af27`, 192 теста, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
   test на JDK 25 с GraalJS 25.0.0, реальный клиентский бот включая
   стартовый покебол, меню яиц призыва, модели покеболов, follower
   `send/follow/recall` с носителем и видимым ItemDisplay, движение маркера
-  к владельцу после телепорта на 10 блоков, wild-маркер
+  к владельцу после телепорта на 10 блоков, wild-поведение with shearing/
+  eats-grass/fox/bee/Alpha, блок `saccharine_leaves`, wild-маркер
   `cobblemonpaper_wild`, оригинальные скелетные rig-анимации с
   исправленным масштабом, locator-позициями, pose-условиями и
   quirk-клипами, throttling дальних rig, Snowstorm-частицы/action effects,
   extra-cube модели и зеркальные кубы, приглашение/два клика/экран
-  ожидания/отсчёт `/duel` и проверка перезапуска — success, 7m 7s).
+  ожидания/отсчёт `/duel` и проверка перезапуска — success, 7m 22s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `a31ed278bd9539c305791f81a94819d90572a9096b596db92aaf050650648a36`;
+  `1f4b8cef281d170576bf35a5ca159204037b5df18d225161f5375d50628a535d`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
 - Итоговый Velocity JAR в CI:
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar` (SHA-256
   `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
   проверен `scripts/verify-velocity-jar.sh`).
-- Сгенерированный resource pack в CI: `169234350` байт, SHA-256
-  `2b7daa8a5508da445c15de2ee8040334171bfdc515cf5b97df23f560a2e46e54`
-  (`Resource pack integrity verified: files=248807 item_definitions=118179
+- Сгенерированный resource pack в CI: `169234642` байт, SHA-256
+  `4e152660822a0f2b3d3ef2397ebe5ec97c60cddc5d9c2bd0fbf43c6d811d9f80`
+  (`Resource pack integrity verified: files=248808 item_definitions=118180
   models=117637`; проверены `testzip`, уникальность имён, обязательные записи
   и ссылки моделей/родителей/текстур).
-- Обязательные проверки CI: **179 тестов** (engine 120, storage-mysql 16,
+- Обязательные проверки CI: **192 теста** (engine 133, storage-mysql 16,
   plugin 21, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/
   NPC/NPC preset/mechanics/ride settings/seasonings/cooking recipe
@@ -828,10 +867,10 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50801409625`, коммит
-      `46768d5`).
-- [x] Обязательные написанные тесты выполняются и проходят (179 тестов,
-      engine 120 / storage-mysql 16 / plugin 21 / duel-protocol 14 /
+- [x] Модули компилируются в реальном CI (run `50820652787`, коммит
+      `1d9af27`).
+- [x] Обязательные написанные тесты выполняются и проходят (192 теста,
+      engine 133 / storage-mysql 16 / plugin 21 / duel-protocol 14 /
       velocity 8), включая `StarterSelectorTest`, `ConfigTextTest`,
       `VisualAnimationTest` (реальные poser/клипы Slowpoke/Slaking/Bulbasaur
       и Molang), `FollowerNavigationTest` (7 тестов движения/препятствий/
@@ -839,12 +878,12 @@ PC GUI, а не полным фоном; часть условий спавна/
       `behaviour.moving` Pikachu/Yanma/Noctowl/Haxorus) и
       `GeneratedResourcePackTest` для яиц призыва, locator'ов и per-bone
       моделей rig.
-- [x] CI успешно завершён (run `50801409625`, job `156776188978`, 7m 7s,
+- [x] CI успешно завершён (run `50820652787`, job `156842036695`, 7m 22s,
       включая Paper runtime smoke на JDK 25 и wild-поведение).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`a31ed278bd9539c305791f81a94819d90572a9096b596db92aaf050650648a36`)
+      (`1f4b8cef281d170576bf35a5ca159204037b5df18d225161f5375d50628a535d`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
       `scripts/verify-velocity-jar.sh`. 
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
@@ -919,9 +958,21 @@ PC GUI, а не полным фоном; часть условий спавна/
   Pidgeotto/Magikarp, паузу/возврат Showdown-боя и восстановление
   wild-маркеров; проверено `WildDataTest` (4), `WildControllerTest` (6),
   тегом `cobblemonpaper_wild` и wild-шагом реального Paper smoke.
-- [ ] Изменения блоков для `pokemon_eats_grass`, fox berry harvesting и
-      bee pollination/hive, Alpha level matching с партией игрока и
-      полный brain-editor/MoLang scripting wild-покемонов.
+- [x] `pokemon_eats_grass`, fox berry harvesting, bee pollination/hive/
+      saccharine leaves, стрижка `sheared`/`color`, Alpha level
+      matching (20-тиковый сенсор, 32 блока, cry/`statup_actor`, диапазоны
+      партии и `minEvolutionLevel`), `has_nectar`/species `features`,
+      saccharine leaves block item и `hit_by_pokeball` anger-memory;
+      проверено `WildForagingTest` (9), `AlphaLevelMatchingTest` (3),
+      `PokemonJsonCodecTest` (11), `WildDataTest` (4) и `WildControllerTest`
+      (6).
+- [ ] Остаточные ограничения wild-механик: hive occupancy истекает по
+      таймерам и повышает honey level, но сохранённые wild покемоны не
+      пересоздаются как release-сущности; `saccharine_leaves` не симулирует
+      waterlogging/random-tick/ambient drip; fox item pickup,
+      `pokemon_owned`/pasture AI и полный brain-editor/MoLang event scripting
+      не исполняются; графический рендер анимаций wild-покемонов не
+      проверялся.
 
 **Вывод:** это рабочий серверный порт с движком, настоящими Showdown-боями
 (singles и doubles), захватом, эволюцией, Pokédex, спавном, MySQL, GUI,

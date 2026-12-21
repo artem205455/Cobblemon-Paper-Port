@@ -25,7 +25,7 @@ class GeneratedResourcePackTest {
         val pack = GeneratedResourcePack.generateForItems(
             output,
             listOf("tm_thunderbolt", "cheri_berry", "helix_fossil", "poke_rod", "potion"),
-            listOf("pc", "tm_machine", "campfire_pot"),
+            listOf("pc", "tm_machine", "campfire_pot", "saccharine_leaves"),
         )
         assertEquals(5, pack.items.size)
         assertTrue(Files.isRegularFile(output))
@@ -187,6 +187,10 @@ class GeneratedResourcePackTest {
                 zip.getEntry("assets/cobblemonpaper/items/block_pc.json"),
             ).readBytes().toString(Charsets.UTF_8)
             assertTrue(pcDefinition.contains("cobblemon:block/pc"))
+            val saccharineDefinition = zip.getInputStream(
+                zip.getEntry("assets/cobblemonpaper/items/block_saccharine_leaves.json"),
+            ).readBytes().toString(Charsets.UTF_8)
+            assertTrue(saccharineDefinition.contains("cobblemon:block/saccharine_leaves"))
 
             assertTrue(ParticlePackModels.modelCount() > 100, "Snowstorm particle region models must be generated")
             val protectRegion = SnowstormParticles.FrameRegion(

@@ -123,7 +123,36 @@ features.
   battles, spectator mode and peaceful difficulty), while non-aggressive
   species only start battles on interaction as before. Wild state is restored
   when chunks/entities reload, is removed with capture/defeat, and far-away
-  wild Pokémon skip AI work until a player is within 48 blocks.
+  wild Pokémon skip AI work until a player is within 48 blocks. The original
+  species `features` lists are parsed and flag species features (`sheared`,
+  `has_nectar`) are persisted as `flags` in the canonical Pokémon payload;
+  their enabled aspects feed movement expressions, rig queries and follower
+  speed variables. Right-clicking a shearable wild Pokémon with shears uses
+  the original `sheared` flag, shear sound, 2–4 wool drops and `color`
+  feature; eating grass clears `sheared` so wool regrows. Grazing species
+  (`pokemon_eats_grass`) eat valid grass at their feet or below after the
+  original 40-tick timer, destroying the block or replacing it with dirt,
+  with the 400-tick cooldown and `eat` animation. Foxes (`pokemon_fox`) scan
+  for mature sweet berry bushes/cave vines every 40 ticks, move to them,
+  wait 40 ticks, harvest the original 1–4 berry roll (one fewer when stored
+  in an empty held-item slot; glow berries replace the bush branch), put
+  sweet berries in an empty held-item slot and restore bush age 1, with the
+  original 100-tick stop/300-tick disable memory. Bees (`pokemon_bee`) scan
+  flowers/hives/saccharine leaves at their original intervals, change into
+  `POLLINATION`, path to flowers/hives/leaves, play the original pollination
+  and hive drip sounds, complete 600–625-tick flower pollination (>400 valid
+  ticks grants `has_nectar`), place honey in hive/leaves (hives track
+  timed occupants and increment honey level; saccharine leaves advance
+  age 0→1→2 after 300–400 ticks with >250 valid), respect night/rain,
+  hive cooldown/blacklist/open sides and the original speeds. Alpha wild
+  Pokémon run the 20-tick, 32-block level-matching sensor: a new nearby
+  player triggers the species cry and `statup_actor` particle, then the
+  strongest party level maps through the original brackets (or the
+  pre-evolution's minimum level requirement, capped at 100), preserving the
+  health ratio. Thrown Poké Ball hits set the original 600-tick thrower
+  anger memory. The saccharine leaves block item uses its original model and
+  persists age in TileState PDC, with glass-bottle honey collection,
+  honey-bottle application and bone-meal growth.
 - **Cooking** — original seasonings (84 files + the 70 berries sideloaded as
   seasonings), shape/shapeless campfire pot recipes (116) and
   `aprijuices.json` (`statPointFlavourThresholds`,
@@ -644,7 +673,7 @@ the pinned Cobblemon data (including `ride_settings`, `seasonings` and
 scripts`), builds all modules with the Gradle Wrapper, runs engine tests
 (including real Showdown battles in GraalJS), MySQL Testcontainers tests,
 plugin tests, duel protocol tests and Velocity router tests, verifies that
-the mandatory suites actually executed (**179 tests**: engine 120,
+the mandatory suites actually executed (**192 tests**: engine 133,
 storage-mysql 16, plugin 21, duel-protocol 14, velocity 8), and verifies the
 resulting Shadow JAR (relocations, original data resources and indexes,
 converted Pokémon/NPC geometry index, Showdown archive, no
@@ -670,24 +699,25 @@ checks `RESTART_SMOKE_RESULT PASSED` (reused pack fingerprint, restored
 party, PC, nickname, Pokédex progress, healing and no load errors). CI does
 not upload artifacts or create releases.
 
-Latest green run (179 tests, Stage 4 wild behaviour, Shadow JAR and Velocity
-plugin JAR, resource integrity/SHA-256 checks, Paper 1.21.11 runtime smoke
-test on JDK 25 with GraalJS 25.0.0, real client bot including starter ball,
-spawn egg menu, Poké Ball models, caught Pokémon follower
-send/follow/10-block owner teleport/recall with persistent carrier and
-visible ItemDisplay, original skeletal rig animation with rig-scale
+Latest green run (192 tests, Stage 4 wild behaviour including shearing/
+eats-grass/fox berry harvest/bee pollination/Alpha level matching, Shadow
+JAR and Velocity plugin JAR, resource integrity/SHA-256 checks, Paper
+1.21.11 runtime smoke test on JDK 25 with GraalJS 25.0.0, real client bot
+including starter ball, spawn egg menu, Poké Ball models, caught Pokémon
+follower send/follow/10-block owner teleport/recall with persistent carrier
+and visible ItemDisplay, original skeletal rig animation with rig-scale
 correction, locator origins, pose conditions and quirk playback/far-rig
-throttling, `cobblemonpaper_wild` wild behaviour marker, `/duel` invitation,
-two-click selection, waiting screen and shared countdown, and restart
-persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50801409625
-(job `156776188978`, commit `46768d5`, success 7m 7s; Paper JAR SHA-256
-`a31ed278bd9539c305791f81a94819d90572a9096b596db92aaf050650648a36`;
+throttling, saccharine leaves block model, `cobblemonpaper_wild` wild
+behaviour marker, `/duel` invitation, two-click selection, waiting screen
+and shared countdown, and restart persistence):
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50820652787
+(job `156842036695`, commit `1d9af27`, success 7m 22s; Paper JAR SHA-256
+`1f4b8cef281d170576bf35a5ca159204037b5df18d225161f5375d50628a535d`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
-generated pack `169234350` bytes, SHA-256
-`2b7daa8a5508da445c15de2ee8040334171bfdc515cf5b97df23f560a2e46e54`,
-`files=248807 item_definitions=118179 models=117637`).
+generated pack `169234642` bytes, SHA-256
+`4e152660822a0f2b3d3ef2397ebe5ec97c60cddc5d9c2bd0fbf43c6d811d9f80`,
+`files=248808 item_definitions=118180 models=117637`).
 
 ## Known remaining work
 
@@ -762,12 +792,17 @@ generated pack `169234350` bytes, SHA-256
   and herd following, not the original Minecraft `OmniPathNavigation`/Mob
   physics. Their `ai` runtime covers the original combat temperament, flee /
   retaliation / melee cooldown, official species hate/target rules, herds,
-  sleep/wake conditions, hover heights and `point_to_spawn`; grass eating
-  (`pokemon_eats_grass`), fox berry harvesting and bee pollination/hive
-  behaviours are parsed from the original data but their block changes are
-  not yet simulated. Alpha level matching with nearby parties and full
-  original brain-editor/MoLang scripting are not executed; wild AI still
-  needs a graphical client check for animation appearance and smoothness.
+  sleep/wake conditions, hover heights and `point_to_spawn`, plus shearing,
+  `pokemon_eats_grass` (block destruction/grass→dirt and `sheared`
+  regrowth), fox berry harvesting, bee flower/hive/saccharine leaves
+  pollination, Alpha party level matching and thrown-ball anger memory.
+  Hive occupants expire after the original 2400/600-tick timers and update
+  honey level, but stored wild Pokémon are not re-created as release
+  entities; saccharine leaves use a TileState carrier and do not simulate
+  waterlogging, random-tick honey movement or ambient drip particles, and
+  fox item pickup/owner/pasture AI and full original brain-editor/MoLang
+  event scripts are not executed. Wild AI still needs a graphical client
+  check for animation appearance and smoothness.
 - Riding mounts are real controlled entities (`Horse`, `OakBoat`,
   `HappyGhast`) that are invisible themselves and show a separate Pokémon
   `ItemDisplay` model; world NPC trainers show a converted original NPC
