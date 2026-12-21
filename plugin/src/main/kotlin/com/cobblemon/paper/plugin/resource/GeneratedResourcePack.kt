@@ -9,10 +9,14 @@ import java.awt.Color
 import java.awt.Graphics2D
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.CancellationException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import javax.imageio.ImageIO
@@ -22,6 +26,18 @@ data class GeneratedPack(
     val sha1: String,
     val fileCount: Int,
     val items: List<String>,
+)
+
+/**
+ * Normalized, immutable inputs for one resource pack build. Preparing this data
+ * is separate from model generation, archive packing and publication so the
+ * background service can do all heavy work without touching the server thread.
+ */
+data class PreparedPack(
+    val output: Path,
+    val itemIds: List<String>,
+    val blockIds: List<String>,
+    val useOriginal: Boolean,
 )
 
 /**
@@ -157,6 +173,26 @@ object GeneratedResourcePack {
     fun generate(output: Path, extraItems: Collection<String> = emptyList()): GeneratedPack =
         generateForItems(output, collectItemIds(extraItems), BLOCK_MODELS.keys)
 
+    /** Prepares all normalized inputs for a pack build without touching the ZIP. */
+    fun prepare(output: Path, extraItems: Collection<String> = emptyList()): PreparedPack =
+        prepareForItems(output, collectItemIds(extraItems), BLOCK_MODELS.keys)
+
+    fun prepareForItems(
+        output: Path,
+        itemIds: Collection<String>,
+        blockIds: Collection<String> = emptyList(),
+        includeOriginalAssets: Boolean = true,
+    ): PreparedPack = PreparedPack(
+        output = output,
+        itemIds = itemIds.map { it.trim().lowercase(Locale.ROOT) }
+            .filter { it.isNotEmpty() }
+            .distinct(),
+        blockIds = blockIds.map { it.trim().lowercase(Locale.ROOT) }
+            .filter { it.isNotEmpty() }
+            .distinct(),
+        useOriginal = includeOriginalAssets && originalEntries.isNotEmpty(),
+    )
+
     /** All generated item ids for the current original game data and [extraItems]. */
     fun collectItemIds(extraItems: Collection<String> = emptyList()): List<String> {
         val itemIds = linkedSetOf<String>()
@@ -196,10 +232,23 @@ object GeneratedResourcePack {
      * Identifies the pack contents so the built-in host can reuse an existing
      * ZIP across /pokemon reload and server restarts without regenerating it.
      */
-    fun fingerprint(extraItems: Collection<String> = emptyList()): String {
+    fun fingerprint(prepared: PreparedPack): String =
+        fingerprintForItems(prepared.itemIds, prepared.blockIds)
+
+    fun fingerprint(extraItems: Collection<String> = emptyList()): String =
+        fingerprintForItems(collectItemIds(extraItems), BLOCK_MODELS.keys)
+
+    private fun fingerprintForItems(
+        itemIds: Collection<String>,
+        blockIds: Collection<String>,
+    ): String {
         val payload = "v$PACK_VERSION|$ORIGINAL_COMMIT|" +
-            BLOCK_MODELS.keys.sorted().joinToString(",") + "|" +
-            collectItemIds(extraItems).sorted().joinToString(",")
+            blockIds.sorted().joinToString(",") + "|" +
+            itemIds.map { it.trim().lowercase(Locale.ROOT) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .sorted()
+                .joinToString(",")
         val digest = MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
     }
@@ -209,106 +258,162 @@ object GeneratedResourcePack {
         itemIds: Collection<String>,
         blockIds: Collection<String> = emptyList(),
         includeOriginalAssets: Boolean = true,
+        progress: ((Int) -> Unit)? = null,
+        cancelled: (() -> Boolean)? = null,
+    ): GeneratedPack = generatePrepared(
+        prepareForItems(output, itemIds, blockIds, includeOriginalAssets),
+        progress,
+        cancelled,
+    )
+
+    fun generatePrepared(
+        prepared: PreparedPack,
+        progress: ((Int) -> Unit)? = null,
+        cancelled: (() -> Boolean)? = null,
     ): GeneratedPack {
-        output.parent?.let { Files.createDirectories(it) }
-        val useOriginal = includeOriginalAssets && originalEntries.isNotEmpty()
-        val normalizedItems = itemIds.map { it.trim().lowercase(Locale.ROOT) }
-            .filter { it.isNotEmpty() }
-            .distinct()
+        val output = prepared.output
+        val target = output.toAbsolutePath().normalize()
+        val parent = target.parent
+            ?: throw IllegalArgumentException("Resource pack output has no parent directory: $output")
+        Files.createDirectories(parent)
+        val temp = parent.resolve(".${target.fileName}.${UUID.randomUUID()}.tmp")
+        val useOriginal = prepared.useOriginal
         var fileCount = 0
-        Files.newOutputStream(output).use { stream ->
-            ZipOutputStream(stream).use { zip ->
-                // PNGs are already compressed; fastest deflate keeps startup
-                // and CI pack generation short while still compressing JSON.
-                zip.setLevel(java.util.zip.Deflater.BEST_SPEED)
-                fun put(name: String, bytes: ByteArray) {
-                    zip.putNextEntry(ZipEntry(name).apply { time = 0L })
-                    zip.write(bytes)
-                    zip.closeEntry()
-                    fileCount++
-                }
-                fun putResource(name: String) {
-                    val resource = GeneratedResourcePack::class.java.classLoader
-                        .getResourceAsStream(ORIGINAL_RESOURCE_ROOT + name) ?: return
-                    zip.putNextEntry(ZipEntry(name).apply { time = 0L })
-                    resource.use { it.copyTo(zip) }
-                    zip.closeEntry()
-                    fileCount++
-                }
-                put(
-                    "pack.mcmeta",
-                    ("""{"pack":{"pack_format":$PACK_FORMAT,"supported_formats":[$PACK_FORMAT,99],""" +
-                        """"description":"Cobblemon Paper Port generated item pack"}}"""
-                        ).toByteArray(Charsets.UTF_8),
-                )
-                if (useOriginal) {
-                    // Stream original assets straight from the JAR into the ZIP
-                    // so the full 100+ MB pack never sits in memory twice.
-                    for (entry in originalEntries) putResource(entry)
-                    PokemonModels.generateModels { name, bytes -> put(name, bytes) }
-                    PokemonModels.generateNpcModels { name, bytes -> put(name, bytes) }
-                    ParticlePackModels.generate { name, bytes -> put(name, bytes) }
-                    generateWallpaperModels { name, bytes -> put(name, bytes) }
+        var published = false
+
+        fun checkCancelled() {
+            if (cancelled?.invoke() == true) {
+                throw CancellationException("Resource pack generation cancelled")
+            }
+        }
+
+        try {
+            checkCancelled()
+            Files.newOutputStream(temp).use { stream ->
+                ZipOutputStream(stream).use { zip ->
+                    // PNGs are already compressed; fastest deflate keeps pack
+                    // generation short while still compressing JSON.
+                    zip.setLevel(java.util.zip.Deflater.BEST_SPEED)
+                    fun report(files: Int) {
+                        if (progress != null && (files == 0 || files % 4096 == 0)) progress(files)
+                    }
+                    fun put(name: String, bytes: ByteArray) {
+                        checkCancelled()
+                        zip.putNextEntry(ZipEntry(name).apply { time = 0L })
+                        zip.write(bytes)
+                        zip.closeEntry()
+                        fileCount++
+                        report(fileCount)
+                    }
+                    fun putResource(name: String) {
+                        checkCancelled()
+                        val resource = GeneratedResourcePack::class.java.classLoader
+                            .getResourceAsStream(ORIGINAL_RESOURCE_ROOT + name) ?: return
+                        zip.putNextEntry(ZipEntry(name).apply { time = 0L })
+                        resource.use { input ->
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                checkCancelled()
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                zip.write(buffer, 0, read)
+                            }
+                        }
+                        zip.closeEntry()
+                        fileCount++
+                        report(fileCount)
+                    }
                     put(
-                        "COBBLEMON_PAPER_PORT_NOTICE.txt",
-                        (
-                            "Cobblemon Paper Port resource pack\n" +
-                                "Models, textures and sounds are copied at build time from the original\n" +
-                                "Cobblemon repository at commit $ORIGINAL_COMMIT\n" +
-                                "(https://gitlab.com/cable-mc/cobblemon/-/commit/$ORIGINAL_COMMIT).\n" +
-                                "Cobblemon code is licensed under MPL-2.0; individual model and animation\n" +
-                                "directories can carry their own license files (see THIRD_PARTY_NOTICES.md).\n"
+                        "pack.mcmeta",
+                        ("""{"pack":{"pack_format":$PACK_FORMAT,"supported_formats":[$PACK_FORMAT,99],""" +
+                            """"description":"Cobblemon Paper Port generated item pack"}}"""
                             ).toByteArray(Charsets.UTF_8),
                     )
-                }
-                for (item in normalizedItems) {
-                    val safe = safeId(item)
-                    val originalModel = if (useOriginal) originalModelForItem(item) else null
-                    val modelId = originalModel ?: "$NAMESPACE:item/$safe"
-                    // 1.21.4+ item model definition referenced by ItemMeta#setItemModel.
-                    val definition = """{"model":{"type":"minecraft:model","model":"$modelId"}}"""
-                    put("assets/$NAMESPACE/items/$safe.json", definition.toByteArray(Charsets.UTF_8))
-                    if (originalModel == null) {
-                        val model = """{"parent":"minecraft:item/generated","textures":{"layer0":"$NAMESPACE:item/$safe"}}"""
-                        put("assets/$NAMESPACE/models/item/$safe.json", model.toByteArray(Charsets.UTF_8))
-                        val texture = if (item.startsWith(SPAWN_EGG_PREFIX)) {
-                            spawnEggPng(item.removePrefix(SPAWN_EGG_PREFIX))
-                        } else {
-                            png(icon(safe))
-                        }
-                        put("assets/$NAMESPACE/textures/item/$safe.png", texture)
-                    }
-                }
-                for (block in blockIds.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct()) {
-                    val safe = safeId(block)
-                    val originalModel = if (useOriginal) originalModelForBlock(block) else null
-                    val parent = BLOCK_MODELS[block]
-                    if (originalModel == null && parent == null) continue
-                    val modelId = originalModel ?: "$NAMESPACE:item/block_$safe"
-                    put(
-                        "assets/$NAMESPACE/items/block_$safe.json",
-                        """{"model":{"type":"minecraft:model","model":"$modelId"}}""".toByteArray(Charsets.UTF_8),
-                    )
-                    if (originalModel == null && parent != null) {
+                    if (useOriginal) {
+                        // Stream original assets straight from the JAR into the
+                        // ZIP so the full 100+ MB pack never sits in memory twice.
+                        for (entry in originalEntries) putResource(entry)
+                        PokemonModels.generateModels { name, bytes -> put(name, bytes) }
+                        PokemonModels.generateNpcModels { name, bytes -> put(name, bytes) }
+                        ParticlePackModels.generate { name, bytes -> put(name, bytes) }
+                        generateWallpaperModels { name, bytes -> put(name, bytes) }
                         put(
-                            "assets/$NAMESPACE/models/item/block_$safe.json",
-                            """{"parent":"$parent"}""".toByteArray(Charsets.UTF_8),
+                            "COBBLEMON_PAPER_PORT_NOTICE.txt",
+                            (
+                                "Cobblemon Paper Port resource pack\n" +
+                                    "Models, textures and sounds are copied at build time from the original\n" +
+                                    "Cobblemon repository at commit $ORIGINAL_COMMIT\n" +
+                                    "(https://gitlab.com/cable-mc/cobblemon/-/commit/$ORIGINAL_COMMIT).\n" +
+                                    "Cobblemon code is licensed under MPL-2.0; individual model and animation\n" +
+                                    "directories can carry their own license files (see THIRD_PARTY_NOTICES.md).\n"
+                                ).toByteArray(Charsets.UTF_8),
                         )
                     }
+                    for (item in prepared.itemIds) {
+                        val safe = safeId(item)
+                        val originalModel = if (useOriginal) originalModelForItem(item) else null
+                        val modelId = originalModel ?: "$NAMESPACE:item/$safe"
+                        // 1.21.4+ item model definition referenced by ItemMeta#setItemModel.
+                        val definition = """{"model":{"type":"minecraft:model","model":"$modelId"}}"""
+                        put("assets/$NAMESPACE/items/$safe.json", definition.toByteArray(Charsets.UTF_8))
+                        if (originalModel == null) {
+                            val model = """{"parent":"minecraft:item/generated","textures":{"layer0":"$NAMESPACE:item/$safe"}}"""
+                            put("assets/$NAMESPACE/models/item/$safe.json", model.toByteArray(Charsets.UTF_8))
+                            val texture = if (item.startsWith(SPAWN_EGG_PREFIX)) {
+                                spawnEggPng(item.removePrefix(SPAWN_EGG_PREFIX))
+                            } else {
+                                png(icon(safe))
+                            }
+                            put("assets/$NAMESPACE/textures/item/$safe.png", texture)
+                        }
+                    }
+                    for (block in prepared.blockIds) {
+                        val safe = safeId(block)
+                        val originalModel = if (useOriginal) originalModelForBlock(block) else null
+                        val parentModel = BLOCK_MODELS[block]
+                        if (originalModel == null && parentModel == null) continue
+                        val modelId = originalModel ?: "$NAMESPACE:item/block_$safe"
+                        put(
+                            "assets/$NAMESPACE/items/block_$safe.json",
+                            """{"model":{"type":"minecraft:model","model":"$modelId"}}""".toByteArray(Charsets.UTF_8),
+                        )
+                        if (originalModel == null && parentModel != null) {
+                            put(
+                                "assets/$NAMESPACE/models/item/block_$safe.json",
+                                """{"parent":"$parentModel"}""".toByteArray(Charsets.UTF_8),
+                            )
+                        }
+                    }
+                }
+            }
+            checkCancelled()
+            val digest = MessageDigest.getInstance("SHA-1")
+            Files.newInputStream(temp).use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            val sha1 = digest.digest().joinToString("") { "%02x".format(it) }
+            checkCancelled()
+            // Publish the fully written ZIP atomically; a cancelled or failed
+            // build never replaces the previous archive and never leaves a
+            // partial file at the served path.
+            moveResourcePackAtomically(temp, target)
+            published = true
+            progress?.invoke(fileCount)
+            return GeneratedPack(output, sha1, fileCount, prepared.itemIds)
+        } finally {
+            if (!published) {
+                try {
+                    Files.deleteIfExists(temp)
+                } catch (_: Exception) {
+                    // Best effort cleanup of an unpublished staging file.
                 }
             }
         }
-        val digest = MessageDigest.getInstance("SHA-1")
-        Files.newInputStream(output).use { input ->
-            val buffer = ByteArray(8192)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        val sha1 = digest.digest().joinToString("") { "%02x".format(it) }
-        return GeneratedPack(output, sha1, fileCount, normalizedItems)
     }
 
     private const val WALLPAPER_PREFIX = "assets/cobblemon/textures/gui/pc/wallpaper/"
@@ -566,5 +671,19 @@ object GeneratedResourcePack {
         }
         g.dispose()
         return image
+    }
+}
+
+/** Replaces [target] only after [source] is completely written and closed. */
+internal fun moveResourcePackAtomically(source: Path, target: Path) {
+    try {
+        Files.move(
+            source,
+            target,
+            StandardCopyOption.REPLACE_EXISTING,
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+    } catch (_: AtomicMoveNotSupportedException) {
+        Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)
     }
 }

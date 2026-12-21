@@ -14,7 +14,6 @@ import com.cobblemon.paper.plugin.game.GameItemStacks
 import com.cobblemon.paper.plugin.game.PokeballItems
 import com.cobblemon.paper.plugin.game.PokemonEggItems
 import com.cobblemon.paper.plugin.gui.GameGuis
-import com.cobblemon.paper.plugin.resource.GeneratedResourcePack
 import com.cobblemon.paper.plugin.session.PlayerSession
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.arguments.IntegerArgumentType
@@ -565,26 +564,46 @@ object GameCommands {
                     .requires { it.sender.hasPermission(Permissions.COMMAND_ADMIN) }
                     .executes { context ->
                         val sender = context.source.sender
-                        val output = plugin.dataFolder.resolve("resourcepack/cobblemon-paper-generated.zip").toPath()
-                        val pack = try {
-                            GeneratedResourcePack.generate(output)
-                        } catch (e: RuntimeException) {
+                        val host = plugin.resourcePackHost
+                        if (host == null) {
                             sender.sendMessage(Component.text(
-                                "Could not generate the resource pack: ${e.message ?: e.javaClass.simpleName}",
+                                "The resource pack builder is not available.",
                                 NamedTextColor.RED,
                             ))
                             return@executes 0
                         }
                         sender.sendMessage(Component.text(
-                            "Generated ${pack.path} with ${pack.fileCount} files for ${pack.items.size} items. " +
-                                "SHA1 ${pack.sha1}",
-                            NamedTextColor.GREEN,
-                        ))
-                        sender.sendMessage(Component.text(
-                            "Host the ZIP and set its URL and SHA1 in config.yml resourcePack settings, " +
-                                "or set resourcePack.host.enabled: true to serve it from the built-in HTTP host.",
+                            "Generating the resource pack in the background...",
                             NamedTextColor.GRAY,
                         ))
+                        val accepted = host.regenerate { pack, error ->
+                            plugin.runMain {
+                                if (error != null) {
+                                    sender.sendMessage(Component.text(
+                                        "Could not generate the resource pack: " +
+                                            (error.message ?: error.javaClass.simpleName),
+                                        NamedTextColor.RED,
+                                    ))
+                                } else if (pack != null) {
+                                    sender.sendMessage(Component.text(
+                                        "Generated ${pack.path} with ${pack.fileCount} files for ${pack.items.size} items. " +
+                                            "SHA1 ${pack.sha1}",
+                                        NamedTextColor.GREEN,
+                                    ))
+                                    sender.sendMessage(Component.text(
+                                        "Host the ZIP and set its URL and SHA1 in config.yml resourcePack settings, " +
+                                            "or set resourcePack.host.enabled: true to serve it from the built-in HTTP host.",
+                                        NamedTextColor.GRAY,
+                                    ))
+                                }
+                            }
+                        }
+                        if (!accepted) {
+                            sender.sendMessage(Component.text(
+                                "Resource pack generation is already running; try again when it finishes.",
+                                NamedTextColor.YELLOW,
+                            ))
+                        }
                         Command.SINGLE_SUCCESS
                     }
             )

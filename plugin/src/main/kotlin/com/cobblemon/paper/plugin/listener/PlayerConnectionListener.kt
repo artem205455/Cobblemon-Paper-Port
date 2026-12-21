@@ -65,7 +65,7 @@ class PlayerConnectionListener(private val plugin: CobblemonPaperPlugin) : Liste
      * no URL is configured and the built-in host is running, its generated
      * ZIP URL and SHA1 are used for modern clients.
      */
-    private fun sendResourcePack(player: Player) {
+    fun sendResourcePack(player: Player) {
         val settings = plugin.resourcePackSettings
         val hostUrl = plugin.resourcePackHost?.takeIf { it.isRunning }?.urlFor(connectedHost(player))
             ?: plugin.resourcePackHostUrl

@@ -493,6 +493,7 @@ def run_server() -> int:
     client_deadline = None
     deadline = time.time() + 480
     engine_ready = False
+    host_started = False
     while time.time() < deadline:
         try:
             line = queue_lines.get(timeout=0.5)
@@ -533,6 +534,8 @@ def run_server() -> int:
             done = True
         if "Showdown ready:" in line:
             showdown_ready = True
+        if "Built-in resource pack host started" in line:
+            host_started = True
         if "Configuration reloaded." in line:
             reloaded = True
         if f"{CLIENT_USER} joined the game" in line and not sent_op:
@@ -552,7 +555,7 @@ def run_server() -> int:
                 log("Sent /pokemon reload to the live server")
             except Exception:
                 pass
-        if (done and engine_ready and showdown_ready and reloaded and
+        if (done and engine_ready and showdown_ready and reloaded and host_started and
                 not started_client and client_process is None):
             client_env = env.copy()
             client_env.update(

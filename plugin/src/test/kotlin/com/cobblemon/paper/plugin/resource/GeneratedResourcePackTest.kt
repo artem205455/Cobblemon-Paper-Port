@@ -7,11 +7,13 @@ import com.google.gson.JsonParser
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CancellationException
 import java.util.zip.ZipFile
 
 class GeneratedResourcePackTest {
@@ -414,5 +416,53 @@ class GeneratedResourcePackTest {
         assertEquals(expected, ids.count { it.startsWith("spawn_egg_") })
         assertTrue("spawn_egg_pikachu" in ids)
         assertTrue("spawn_egg_slowpoke" in ids)
+    }
+
+    @Test
+    fun `cancelled prepared build keeps the old archive and cleans staging files`() {
+        val output = tempDir.resolve("atomic.zip")
+        GeneratedResourcePack.generateForItems(
+            output,
+            listOf("cheri_berry"),
+            includeOriginalAssets = false,
+        )
+        val previous = Files.readAllBytes(output)
+
+        assertThrows(CancellationException::class.java) {
+            GeneratedResourcePack.generateForItems(
+                output,
+                listOf("poke_rod"),
+                includeOriginalAssets = false,
+                cancelled = { true },
+            )
+        }
+        assertArrayEquals(previous, Files.readAllBytes(output))
+
+        val leftovers = mutableListOf<String>()
+        Files.newDirectoryStream(tempDir).use { stream ->
+            for (path in stream) {
+                if (path.fileName.toString().endsWith(".tmp")) {
+                    leftovers.add(path.fileName.toString())
+                }
+            }
+        }
+        assertTrue(leftovers.isEmpty(), "staging files leaked: $leftovers")
+
+        val stagedOutput = tempDir.resolve("staged.zip")
+        val prepared = GeneratedResourcePack.prepareForItems(
+            stagedOutput,
+            listOf("Cheri_Berry"),
+            listOf("PC"),
+            includeOriginalAssets = false,
+        )
+        assertEquals(listOf("cheri_berry"), prepared.itemIds)
+        assertEquals(listOf("pc"), prepared.blockIds)
+        var lastProgress = -1
+        val generated = GeneratedResourcePack.generatePrepared(
+            prepared,
+            progress = { lastProgress = it },
+        )
+        assertEquals(generated.fileCount, lastProgress)
+        assertTrue(Files.isRegularFile(stagedOutput))
     }
 }

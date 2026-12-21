@@ -68,6 +68,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
     @Volatile private var followerService: FollowerService? = null
     @Volatile private var wildBehaviourService: WildBehaviourService? = null
     @Volatile private var packHost: ResourcePackHost? = null
+    @Volatile private var connectionListener: PlayerConnectionListener? = null
     @Volatile private var duelService: DuelService? = null
     @Volatile private var legacyMigration: LegacyMigrationService? = null
     @Volatile var migrationSettings: MigrationSettings = MigrationSettings()
@@ -114,6 +115,14 @@ class CobblemonPaperPlugin : JavaPlugin() {
     val resourcePackHost: ResourcePackHost? get() = packHost
     val resourcePackHostUrl: String get() = packHost?.takeIf { it.isRunning }?.url.orEmpty()
     val resourcePackHostSha1: String get() = packHost?.takeIf { it.isRunning }?.sha1.orEmpty()
+
+    /** Called on the server thread when a freshly published pack becomes ready. */
+    fun sendResourcePackToOnlinePlayers() {
+        val listener = connectionListener ?: return
+        for (player in server.onlinePlayers) {
+            listener.sendResourcePack(player)
+        }
+    }
     val duels: DuelService? get() = duelService
     val migration: LegacyMigrationService? get() = legacyMigration
 
@@ -135,7 +144,9 @@ class CobblemonPaperPlugin : JavaPlugin() {
         followerService = FollowerService(this)
         wildBehaviourService = WildBehaviourService(this)
         packHost = ResourcePackHost(this)
-        server.pluginManager.registerEvents(PlayerConnectionListener(this), this)
+        val connections = PlayerConnectionListener(this)
+        connectionListener = connections
+        server.pluginManager.registerEvents(connections, this)
         server.pluginManager.registerEvents(PokemonGuiListener(this), this)
         server.pluginManager.registerEvents(DuelGuiListener(this), this)
         server.pluginManager.registerEvents(WildEntityListener(this), this)
@@ -321,6 +332,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
             logger.log(Level.WARNING, "Failed to stop the resource pack host", e)
         }
         packHost = null
+        connectionListener = null
         legacyMigration = null
         try {
             worldNpcService?.save()
@@ -373,9 +385,8 @@ class CobblemonPaperPlugin : JavaPlugin() {
             val newConfig = PluginConfig.load(this)
             saveIntervalSeconds = newConfig.saveIntervalSeconds
             applyRuntimeConfig(newConfig)
-            packHost?.stop()
             if (isEngineReady) {
-                packHost?.start()
+                packHost?.reload()
                 schedulePeriodicSave()
             }
             logger.info(
@@ -566,6 +577,12 @@ class CobblemonPaperPlugin : JavaPlugin() {
             "Cobblemon engine ready: ${boot.registry.size} species loaded, " +
                 "${storageDescription(boot.repo)}, Showdown ready=${boot.game.isBattleReady}."
         )
+        if (packHost?.isRunning != true) {
+            logger.info(
+                "Resource pack generation continues in the background; " +
+                    "wait for 'Built-in resource pack host started' before clients download it."
+            )
+        }
         for (player in server.onlinePlayers) {
             service.onJoin(player)
         }
