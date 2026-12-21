@@ -7,6 +7,7 @@ import com.cobblemon.paper.engine.storage.PokemonStoreRepository
 import com.cobblemon.paper.engine.storage.StorageUnavailableException
 import com.cobblemon.paper.duel.protocol.DuelProtocol
 import com.cobblemon.paper.plugin.blocks.PastureService
+import com.cobblemon.paper.plugin.blocks.SaccharineLeavesService
 import com.cobblemon.paper.plugin.blocks.SaccharineLogService
 import com.cobblemon.paper.plugin.blocks.WorldBlockService
 import com.cobblemon.paper.plugin.command.DuelCommands
@@ -292,6 +293,11 @@ class CobblemonPaperPlugin : JavaPlugin() {
         } catch (e: RuntimeException) {
             logger.log(Level.WARNING, "Failed to stop saccharine log behaviour", e)
         }
+        try {
+            SaccharineLeavesService.shutdown()
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to stop saccharine leaves behaviour", e)
+        }
 
         try {
             wildBehaviourService?.shutdown()
@@ -520,6 +526,11 @@ class CobblemonPaperPlugin : JavaPlugin() {
             SaccharineLogService.start(this)
         } catch (e: RuntimeException) {
             logger.log(Level.WARNING, "Failed to start saccharine log behaviour", e)
+        }
+        try {
+            SaccharineLeavesService.start(this)
+        } catch (e: RuntimeException) {
+            logger.log(Level.WARNING, "Failed to start saccharine leaves behaviour", e)
         }
         displayAnimationTask?.cancel()
         displayAnimationTask = server.scheduler.runTaskTimer(

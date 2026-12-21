@@ -515,6 +515,59 @@ object SaccharineLogRules {
 }
 
 /**
+ * Original SaccharineLeafBlock random-tick, waterlogging and ambient-drip
+ * rules: honey moves one age level downward through adjacent leaf blocks,
+ * flowing water resets honey and emits destroy particles, and honey-bearing
+ * leaves drip ambient honey particles.
+ */
+object SaccharineLeafRules {
+    const val MAX_AGE = 2
+
+    data class Transfer(
+        val newAge: Int,
+        val belowAge: Int,
+        val belowLeafIndex: Int,
+    )
+
+    fun dripChancePerTick(age: Int): Double = when {
+        age >= MAX_AGE -> 0.05
+        age > 0 -> 0.025
+        else -> 0.0
+    }
+
+    fun destroyParticleAmount(age: Int): Int = when {
+        age >= MAX_AGE -> 30
+        age > 0 -> 10
+        else -> 0
+    }
+
+    fun waterlogged(age: Int): Pair<Boolean, Int> = (age > 0) to 0
+
+    /**
+     * Original randomTick scan: air blocks are skipped, the first non-air block
+     * stops the scan unless it is a leaf block with room below maximum age.
+     * [belowAges] uses null for air, -1 for a non-leaf block and 0..2 for a
+     * leaf block.
+     */
+    fun findTransfer(age: Int, belowAges: List<Int?>): Transfer? {
+        if (age <= 0) return null
+        var leafIndex = -1
+        for (below in belowAges.take(10)) {
+            if (below == null) continue
+            if (below < 0) return null
+            leafIndex++
+            if (below >= MAX_AGE) return null
+            return Transfer(
+                newAge = age - 1,
+                belowAge = below + 1,
+                belowLeafIndex = leafIndex,
+            )
+        }
+        return null
+    }
+}
+
+/**
  * Original Bedrock poser hide-bone rules for species whose Java model classes
  * conditionally hide sheared wool. These are geometry/model rules, not resource
  * stubs: the rig runtime removes the original wool bone displays while the

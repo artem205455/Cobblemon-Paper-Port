@@ -35,6 +35,7 @@ object WorldBlockService {
     const val SACCHARINE_AXIS_KEY = "saccharine_axis"
     const val SACCHARINE_FACING_KEY = "saccharine_facing"
     const val SACCHARINE_HONEY_TYPE_KEY = "saccharine_honey_type"
+    const val SACCHARINE_WATERLOGGED_KEY = "saccharine_waterlogged"
     const val PASTURE_OWNER_KEY = "pasture_owner"
     const val PASTURE_FACING_KEY = "pasture_facing"
     const val PASTURE_CONFLICT_KEY = "pasture_conflict"
@@ -46,6 +47,7 @@ object WorldBlockService {
         SACCHARINE_AXIS_KEY,
         SACCHARINE_FACING_KEY,
         SACCHARINE_HONEY_TYPE_KEY,
+        SACCHARINE_WATERLOGGED_KEY,
         PASTURE_OWNER_KEY,
         PASTURE_FACING_KEY,
         PASTURE_CONFLICT_KEY,
@@ -252,6 +254,7 @@ object WorldBlockService {
             }
             Kind.SACCHARINE_LEAVES -> {
                 setSaccharineAge(plugin, event.blockPlaced, 0)
+                SaccharineLeavesService.register(plugin, event.blockPlaced)
             }
             Kind.SACCHARINE_LOG -> {
                 // Axis is stored above; the overlay display uses it below.
@@ -281,6 +284,10 @@ object WorldBlockService {
         val block = event.block
         val id = identify(plugin, block) ?: return
         val definition = definition(id) ?: return
+        if (definition.kind == Kind.SACCHARINE_LEAVES) {
+            SaccharineLeavesService.spawnDestroyParticles(plugin, block)
+            SaccharineLeavesService.unregister(block)
+        }
         event.setDropItems(false)
         val item = createBlockItem(plugin, id) ?: return
         val state = block.state as? TileState
@@ -316,6 +323,9 @@ object WorldBlockService {
                     }
                     if (id == "saccharine_log_slathered") {
                         SaccharineLogService.register(plugin, block)
+                    }
+                    if (id == "saccharine_leaves") {
+                        SaccharineLeavesService.register(plugin, block)
                     }
                     attachDisplay(plugin, block, id)
                 }
@@ -473,6 +483,7 @@ object WorldBlockService {
         val id = identify(plugin, block) ?: return
         val definition = definition(id) ?: return
         val player = event.player
+        if (id == "saccharine_leaves" && SaccharineLeavesService.isWaterlogged(plugin, block)) return
         if (definition.kind == Kind.SACCHARINE_LOG) {
             val stack = event.item?.takeIf { !it.type.isAir }
                 ?: player.inventory.itemInMainHand

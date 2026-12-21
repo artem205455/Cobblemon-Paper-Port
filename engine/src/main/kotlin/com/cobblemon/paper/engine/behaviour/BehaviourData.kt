@@ -196,6 +196,12 @@ class BehaviourRegistry(
     val definitions: Map<String, BehaviourDefinition>,
     private val pathsById: Map<String, String> = emptyMap(),
 ) {
+    companion object {
+        fun loadFromClasspath(
+            indexPath: String = "META-INF/cobblemon/paper/behaviour-files.txt",
+        ): BehaviourRegistry = BehaviourData.loadFromClasspath(indexPath)
+    }
+
     operator fun get(id: String): BehaviourDefinition? =
         definitions[BehaviourData.normalizeId(id)]
 
