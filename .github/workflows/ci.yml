@@ -252,10 +252,19 @@ jobs:
         working-directory: cobblemon-paper
         run: java -version && python3 scripts/paper-smoke.py
 
-      - name: Upload-free summary
+      - name: Upload built plugin JARs
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobblemon-paper-jars
+          path: |
+            cobblemon-paper/plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar
+            cobblemon-paper/velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar
+          retention-days: 7
+
+      - name: Build summary
         working-directory: cobblemon-paper
         run: |
           sha256sum plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar
           sha256sum velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar
           echo "Build, tests and JAR verification succeeded."
-          echo "Artifacts are intentionally not uploaded or published by this workflow."
+          echo "Built plugin JARs are uploaded as workflow artifact cobblemon-paper-jars."
