@@ -695,6 +695,15 @@ object PokemonModels {
             if (slug.isBlank()) continue
             var hasBoneModel = false
             bone.cubes.forEachIndexed { cubeIndex, cube ->
+                val minX = min(cube.origin[0], cube.origin[0] + cube.size[0]) - cube.inflate
+                val minY = min(cube.origin[1], cube.origin[1] + cube.size[1]) - cube.inflate
+                val minZ = min(cube.origin[2], cube.origin[2] + cube.size[2]) - cube.inflate
+                val maxX = max(cube.origin[0], cube.origin[0] + cube.size[0]) + cube.inflate
+                val maxY = max(cube.origin[1], cube.origin[1] + cube.size[1]) + cube.inflate
+                val maxZ = max(cube.origin[2], cube.origin[2] + cube.size[2]) + cube.inflate
+                if (maxX - minX <= 1e-9 && maxY - minY <= 1e-9 && maxZ - minZ <= 1e-9) {
+                    return@forEachIndexed
+                }
                 val faceUvs = faceUvs(cube, geometry.textureWidth, geometry.textureHeight)
                 if (faceUvs.isEmpty()) return@forEachIndexed
                 if (!needsSeparateCube(cube)) {
