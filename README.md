@@ -98,6 +98,32 @@ features.
   when the chunk loads/server restarts, relocated on owner world changes,
   paused during battles/riding, and recalled automatically if its Pokémon is
   fainted or leaves the party; state is removed on recall/shutdown.
+- **Wild Pokémon behaviour** — the original species/form
+  `behaviour.combat`, `behaviour.herd` and `behaviour.resting` blocks and the
+  species `ai` task list are parsed with the original defaults (`willFlee`
+  true, `willDefendSelf` false, `fightsMelee` true, tolerated herd leaders,
+  Alpha +9001 leadership priority, resting time/light/block/biome/fluid/sky
+  conditions, `drowsyChance`/`rouseChance`). `WildBehaviourService` and the
+  engine `WildController` run wild marker Pokémon server-side: autonomous
+  land wandering, hover wandering with the original `hover_wander_*` heights,
+  water/land/flying medium selection, obstacle/step/drop pathfinding, species
+  movement speeds, movement-direction yaw, walk/run/swim/fly/hover/sleep/attack
+  rig poses, looking at nearby players (and Nosepass `point_to_spawn`), night
+  resting with resting-place search and normal/comatose sleep depth, tolerated
+  herd-leader following, and the original passive/neutral/aggressive split.
+  Passive species (`willFlee=true`, `willDefendSelf=false`) flee for the
+  original 600-tick avoid duration; aggressive species (`willDefendSelf=true`
+  or Alpha) retaliate and melee with the original 20-tick cooldown and
+  health/damage curves; neutral species ignore attacks. Species-specific
+  `ai` rules drive Zangoose/Seviper mutual hate and Pidgeotto targeting
+  airborne Magikarp (with the original 0.05 predation chance default when no
+  chance is set). A wild marker is paused while its Showdown battle is active
+  and returns to normal behaviour afterwards; hitting an aggressive wild
+  Pokémon with a usable party starts its Showdown battle (respecting existing
+  battles, spectator mode and peaceful difficulty), while non-aggressive
+  species only start battles on interaction as before. Wild state is restored
+  when chunks/entities reload, is removed with capture/defeat, and far-away
+  wild Pokémon skip AI work until a player is within 48 blocks.
 - **Cooking** — original seasonings (84 files + the 70 berries sideloaded as
   seasonings), shape/shapeless campfire pot recipes (116) and
   `aprijuices.json` (`statPointFlavourThresholds`,
@@ -618,7 +644,7 @@ the pinned Cobblemon data (including `ride_settings`, `seasonings` and
 scripts`), builds all modules with the Gradle Wrapper, runs engine tests
 (including real Showdown battles in GraalJS), MySQL Testcontainers tests,
 plugin tests, duel protocol tests and Velocity router tests, verifies that
-the mandatory suites actually executed (**169 tests**: engine 110,
+the mandatory suites actually executed (**179 tests**: engine 120,
 storage-mysql 16, plugin 21, duel-protocol 14, velocity 8), and verifies the
 resulting Shadow JAR (relocations, original data resources and indexes,
 converted Pokémon/NPC geometry index, Showdown archive, no
@@ -634,7 +660,8 @@ resource pack host (`resourcePack.host.enabled: true`, bind `127.0.0.1`, port
 `CLIENT_SMOKE_RESULT PASSED` (pack download with original assets and
 converted Pokémon form/shiny/NPC/wallpaper models, visible Pokémon/mount/NPC/
 block displays, GUIs, PC search/drag/detail, doubles battle GUI, blocks,
-NPCs, real entity riding, cooking, capture, wild spawns, world JSON/binary
+NPCs, real entity riding, cooking, capture, wild spawns with the
+`cobblemonpaper_wild` behaviour marker, world JSON/binary
 NBT and MongoDB migration, and a second bot verifying the `/duel`
 invitation, two-click selection, waiting screen and shared countdown), then validates the generated pack ZIP (`testzip`,
 duplicate names, required entries, item-definition/model/parent/texture
@@ -643,19 +670,19 @@ checks `RESTART_SMOKE_RESULT PASSED` (reused pack fingerprint, restored
 party, PC, nickname, Pokédex progress, healing and no load errors). CI does
 not upload artifacts or create releases.
 
-Latest green run (169 tests, Shadow JAR and Velocity plugin JAR, resource
-integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test on JDK 25 with
-GraalJS 25.0.0, real client bot including starter ball, spawn egg menu,
-Poké Ball models, caught Pokémon follower send/follow/10-block owner
-teleport/recall with persistent carrier and visible ItemDisplay, original
-skeletal rig animation with rig-scale correction, locator origins, pose
-conditions and quirk playback/far-rig throttling, `/duel` invitation,
+Latest green run (179 tests, Stage 4 wild behaviour, Shadow JAR and Velocity
+plugin JAR, resource integrity/SHA-256 checks, Paper 1.21.11 runtime smoke
+test on JDK 25 with GraalJS 25.0.0, real client bot including starter ball,
+spawn egg menu, Poké Ball models, caught Pokémon follower
+send/follow/10-block owner teleport/recall with persistent carrier and
+visible ItemDisplay, original skeletal rig animation with rig-scale
+correction, locator origins, pose conditions and quirk playback/far-rig
+throttling, `cobblemonpaper_wild` wild behaviour marker, `/duel` invitation,
 two-click selection, waiting screen and shared countdown, and restart
 persistence):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50782401726
-(job `156711842299`, commit `e7e804e`, success 8m 3s; Paper JAR
-SHA-256
-`49ce4ff27bbc3e7d13f46c679cc03f508a0cac8d8a9fdf7b2322bf14769cb4b6`;
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50801409625
+(job `156776188978`, commit `46768d5`, success 7m 7s; Paper JAR SHA-256
+`a31ed278bd9539c305791f81a94819d90572a9096b596db92aaf050650648a36`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
 generated pack `169234350` bytes, SHA-256
@@ -722,14 +749,25 @@ generated pack `169234350` bytes, SHA-256
   They follow the owner (5-block start, 3-block stop, 32-block teleport,
   obstacle/steps/drops/water/lava/flying rules and species speeds) but do not
   reproduce every original Mob collision, knockback, swimming buoyancy,
-  navigation jump arc, slab/partial-block height or autonomous wild AI
-  behaviour; flying followers use controlled path movement rather than the
-  original flight controller. Each active follower uses one persistent
-  invisible ArmorStand plus its rig displays; recall removes both.
-  Follower/riding/battle interactions automatically recall the follower to
-  avoid duplicate entities, and a follower is recalled when its Pokémon is
-  fainted or moves out of the party. The graphical appearance and smoothness
-  of follower motion still need a graphical Minecraft client check.
+  navigation jump arc or slab/partial-block height; flying followers use
+  controlled path movement rather than the original flight controller. Each
+  active follower uses one persistent invisible ArmorStand plus its rig
+  displays; recall removes both. Follower/riding/battle interactions
+  automatically recall the follower to avoid duplicate entities, and a
+  follower is recalled when its Pokémon is fainted or moves out of the party.
+  The graphical appearance and smoothness of follower motion still need a
+  graphical Minecraft client check.
+- Wild Pokémon use the same server-side grid controller for autonomous
+  movement, wandering, hovering/water movement, obstacle avoidance, resting
+  and herd following, not the original Minecraft `OmniPathNavigation`/Mob
+  physics. Their `ai` runtime covers the original combat temperament, flee /
+  retaliation / melee cooldown, official species hate/target rules, herds,
+  sleep/wake conditions, hover heights and `point_to_spawn`; grass eating
+  (`pokemon_eats_grass`), fox berry harvesting and bee pollination/hive
+  behaviours are parsed from the original data but their block changes are
+  not yet simulated. Alpha level matching with nearby parties and full
+  original brain-editor/MoLang scripting are not executed; wild AI still
+  needs a graphical client check for animation appearance and smoothness.
 - Riding mounts are real controlled entities (`Horse`, `OakBoat`,
   `HappyGhast`) that are invisible themselves and show a separate Pokémon
   `ItemDisplay` model; world NPC trainers show a converted original NPC

@@ -2,19 +2,20 @@
 
 ## Статус
 
-**РЕАЛЬНАЯ СБОРКА, 169 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
-MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ (ВКЛЮЧАЯ ПРИГЛАШЕНИЕ, ДВА КЛИКА, ЭКРАН ОЖИДАНИЯ И ОТСЧЁТ /duel)
+**РЕАЛЬНАЯ СБОРКА, 179 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
+MYSQL 8.4, ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ (ВКЛЮЧАЯ ПРИГЛАШЕНИЕ, ДВА КЛИКА, ЭКРАН ОЖИДАНИЯ И ОТСЧЁТ /duel, WILD-ПОВЕДЕНИЕ)
 И ПЕРЕЗАПУСК СЕРВЕРА ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50782401726
-- Коммит проверки: `e7e804e`
-- Job: `Build, test and verify JAR` (`156711842299`)
-- Результат: **success** за 8m 3s (сборка/169 тестов, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50801409625
+- Коммит проверки: `46768d5`
+- Job: `Build, test and verify JAR` (`156776188978`)
+- Результат: **success** за 7m 7s (сборка/179 тестов, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
   Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0, follower
-  send/follow/recall с маркером и ItemDisplay и проверкой перезапуска)
+  send/follow/recall с маркером и ItemDisplay, wild-маркер
+  `cobblemonpaper_wild` и проверкой перезапуска)
 
 Локально на телефоне нет shell/JDK/Docker, поэтому проверка выполнялась
 в CI на Ubuntu runner с JDK 21, Node.js 22 и Docker. Артефакты CI
@@ -223,7 +224,7 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `156711842299`, run `50782401726` — 8m 3s).
+Результат smoke test: **PASSED** (job `156776188978`, run `50801409625` — 7m 7s).
 Артефакты при этом не загружались и не публиковались. Размер и SHA-256
 сгенерированного пака: `169234350` байт,
 `2b7daa8a5508da445c15de2ee8040334171bfdc515cf5b97df23f560a2e46e54`;
@@ -237,12 +238,12 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
-| `engine` | 110 | Все прошли |
+| `engine` | 120 | Все прошли |
 | `storage-mysql` | 16 | Все прошли, MySQL 8.4 Testcontainers |
 | `plugin` | 21 | Все прошли |
 | `duel-protocol` | 14 | Все прошли |
 | `velocity` | 8 | Все прошли |
-| **Итого** | **169** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **179** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
@@ -268,7 +269,14 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   телепорт дальше 32 блоков с cooldown, оригинальная формула скорости
   и условные Molang-выражения `walkSpeed`), `FollowerDataTest` (1:
   реальные `behaviour.moving` Pikachu/Yanma/Noctowl/Haxorus и профиль
-  скорости), `CookingTest` (3), `LegacyPokemonImportTest` (4),
+  скорости), `WildDataTest` (4: оригинальные combat/resting/herd Pikachu и
+  Crobat, hate-правила Zangoose/Seviper, target-правило Pidgeotto/Magikarp,
+  hover-высоты Combee/Ninjask, `pokemon_eats_grass` Mareep и
+  `point_to_spawn` Nosepass), `WildControllerTest` (6: автономный wander по
+  поверхности, побег пассивного вида и возврат после 600 тиков, ответ
+  агрессивного вида с 20-тиковым cooldown и остановкой при потере цели,
+  нейтральный вид и полёт Yanma, выбор Seviper-цели Zangoose, сон ночью/
+  пробуждение от игрока), `CookingTest` (3), `LegacyPokemonImportTest` (4),
   `LegacyStoreImporterTest` (5: старый party JSON, старый PC store,
   SNBT + NDJSON Mongo, Mongo-документ с party+pc массивами, бинарный
   gzip-NBT Pokémon-файл).
@@ -349,7 +357,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=49ce4ff27bbc3e7d13f46c679cc03f508a0cac8d8a9fdf7b2322bf14769cb4b6`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=a31ed278bd9539c305791f81a94819d90572a9096b596db92aaf050650648a36`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`
@@ -626,3 +634,16 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   использует точных выбранных покемонов обоих игроков (старый API с
   одним выбором по-прежнему подставляет первого боеспособного покемона
   партии соперника).
+- Wild-покемоны: оригинальные `behaviour.combat`/`herd`/`resting` и
+  species `ai` разбираются в `WildBehaviour`/`SpeciesAi`; `WildController`
+  и `WildBehaviourService` выполняют автономный wander (земля/вода/полёт),
+  скорости вида, поворот по движению, сон/пробуждение, herd-лидеров,
+  побег/ответную агрессию, melee-damage/cooldown, оригинальные правила
+  Zangoose/Seviper и Pidgeotto/Magikarp; wild-маркер помечается
+  `cobblemonpaper_wild` и ставится на паузу в Showdown-бою с возвратом
+  после него. Это серверный A* контроллер по сетке, а не полная физика
+  `OmniPathNavigation`; изменение блоков для `pokemon_eats_grass`, fox
+  berry harvesting и bee pollination/hive не симулируются, Alpha level
+  matching с партией игрока и полный brain-editor/MoLang scripting не
+  исполняются; внешний вид анимаций wild-покемонов не проверялся в
+  графическом клиенте.

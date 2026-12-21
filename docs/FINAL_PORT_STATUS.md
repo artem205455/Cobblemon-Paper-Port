@@ -21,20 +21,23 @@ Pokédex-данными, спавн-пулами, тегами, настоящи
 реальными follower-покемонами (выпуск из шара/возврат в
 шар, следование за владельцем, обход препятствий, шаг/прыжок/спуск,
 плавание/полёт по данным вида, телепорт только на большом расстоянии,
-сохранение в PDC носителя и восстановление после перезапуска), PC GUI с
+сохранение в PDC носителя и восстановление после перезапуска), wild-покемонами
+(автономный wander/сон/herd/побег/агрессия по оригинальным combat/herd/
+resting и species ai данным), PC GUI с
 поиском/drag-and-drop/детальным экраном и
 превью обоев, doubles GUI, оригинальными моделями/текстурами/звуками
 Cobblemon в resource pack (геометрия покемонов, форм, shiny, Gmax и NPC
 конвертируется в Java-модели и отображается ItemDisplay) и встроенным
 HTTP-хостингом этого пака с переиспользованием по fingerprint.
 
-Всё это подтверждено зелёным CI (сборка, **169 тестов**, Shadow JAR,
+Всё это подтверждено зелёным CI (сборка, **179 тестов**, Shadow JAR,
 проверка целостности ресурсов и SHA-256, smoke-запуск на реальном Paper
 1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, встроенный
 pack host и подключённым клиентским ботом, который прошёл загрузку пака,
 GUI, поиск/drag/detail, doubles, приглашение/принятие/два клика/экран
 ожидания/отсчёт `/duel`, мировые блоки, NPC, riding, кулинарию,
-захват, спавны и миграцию), проверкой целостности сгенерированного пака
+захват, спавны с wild-маркером `cobblemonpaper_wild` и миграцию), проверкой
+целостности сгенерированного пака
 и повторным запуском Paper на тех же мире и MySQL с проверкой
 `RESTART_SMOKE_RESULT PASSED`.
 
@@ -68,6 +71,59 @@ GUI, поиск/drag/detail, doubles, приглашение/принятие/д
   клипу, пауза quirks во время named/one-shot анимаций, переменные
   окружения и флаг боя wild-marker; `Pikachu`/`Smoochum` проверяются
   тестами poser-условий и locator'ов.
+
+### Stage 4 — дикое поведение, агрессия и взаимодействие с игроком
+
+- Разобраны оригинальные species/form блоки `behaviour.combat`
+  (`willDefendSelf`, `willFlee`, `willDefendOwner`, `fightsMelee`),
+  `behaviour.herd` (`maxSize`, `followDistance`, `toleratedLeaders` с
+  tier/ignoresLevel/followDistance) и `behaviour.resting` (`canSleep`,
+  `times`, `blocks`/`biomes`/`fluids`, `light`, `skyLight`, `canSeeSky`,
+  `depth`, `drowsyChance`, `rouseChance`, `willSleepOnBed`), а также
+  species `ai` задачи (`apply_behaviours`, `set_variables`,
+  `hate_entity`, `target_entity`, `add_tasks_to_activity`/
+  `point_to_spawn`).
+- `WildController`/`WildBehaviourService` реализуют автономное поведение
+  wild-маркеров: случайный wander по земле/воде/воздуху в оригинальных
+  пределах 10/5 блоков, hover-высоты `hover_wander_minimum_height`/
+  `maximum_height` (Combee 1–3, Ninjask 2–10), оригинальные скорости
+  `0.7 * speedModifier * mediumSpeed * 2.5 * sqrt(scale)` (wander 0.35,
+  flee 0.5–0.7, chase 0.5, rest 0.3, herd 0.4), A* обход препятствий/
+  шаг/спуск/воду/полёт, поворот к цели движения, удержание на
+  поверхности и восстановление при попадании внутрь блока/под карту.
+  Позы rig: WALK/RUN/SWIM/FLY/HOVER/SLEEP/ATTACK; взгляд на ближайшего
+  игрока и `point_to_spawn` Nosepass; сон в оригинальное время с
+  `canSleepAt`/`SleepDepth.normal|comatose`, поиск места сна и
+  пробуждение от не-крадущегося игрока; следование за допустимым
+  herd-лидером (tier, Alpha +9001, `followDistance`, maxSize followers);
+  пауза и возврат после Showdown-боя; пропуск AI у wild-маркеров без
+  игрока в 48 блоках.
+- Система агрессии: пассивные (`willFlee=true`, `willDefendSelf=false`,
+  по умолчанию у Pikachu) убегают от атакующего/ближайшего hostile в
+  течение 600 тиков и возвращаются в idle; агрессивные
+  (`willDefendSelf=true` или Alpha, например Crobat/Zangoose) отвечают
+  и преследуют цель с оригинальным melee cooldown 20 тиков, уроном
+  `attackToDamageCurve` и здоровьем `maxHpToMaxHealthCurve`; нейтральные
+  игнорируют атаки; при потере/смерти цели преследование прекращается,
+  а после боя поведение сбрасывается. Удар игрока по агрессивному
+  wild-покемону запускает существующий Showdown-бой, если у игрока есть
+  боеспособная партия и он не в бою/не spectator; мирная сложность
+  отключает ответную агрессию. Оригинальные species `ai` правила дают
+  взаимную вражду Zangoose↔Seviper (`hate_entity`, chance 1.0) и
+  Pidgeotto→Magikarp только при воздухе над целью (`target_entity`);
+  значения по умолчанию (0.05 predation chance, 24 блока) сохранены.
+- Wild-маркер остаётся невидимым `ArmorStand`-носителем с PDC и видимым
+  оригинальным rig; он помечается `cobblemonpaper_wild`, защищён от
+  damage-событий (левый клик перенаправляется в AI), восстанавливается
+  при загрузке чанков/рестарте и удаляется при capture/поражении.
+  Follower-система не изменена и продолжает работать независимо.
+- Ограничения: wild-движение — серверный A* по сетке, а не полная
+  `OmniPathNavigation`/Mob-физика; `pokemon_eats_grass`, fox berry
+  harvesting и bee pollination/hive только разбираются из данных, но
+  изменения блоков не симулируются; Alpha level matching с партией
+  игрока и полный brain-editor/MoLang scripting не исполняются;
+  графический рендер анимаций wild-покемонов не проверялся (только
+  протокольный бот/тесты).
 
 Это всё ещё **не полный автономный порт Cobblemon**: для покемонов с
 оригинальными poser/клипами реализован серверный скелетный rig (по одному
@@ -116,20 +172,21 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50782401726
-  (job `156711842299`, коммит `e7e804e`, 169 тестов, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50801409625
+  (job `156776188978`, коммит `46768d5`, 179 тестов, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
   test на JDK 25 с GraalJS 25.0.0, реальный клиентский бот включая
   стартовый покебол, меню яиц призыва, модели покеболов, follower
   `send/follow/recall` с носителем и видимым ItemDisplay, движение маркера
-  к владельцу после телепорта на 10 блоков, оригинальные скелетные
-  rig-анимации с исправленным масштабом, locator-позициями, pose-условиями
-  и quirk-клипами, throttling дальних rig, Snowstorm-частицы/action
-  effects, extra-cube модели и зеркальные кубы, приглашение/два клика/
-  экран ожидания/отсчёт `/duel` и проверка перезапуска — success, 8m 3s).
+  к владельцу после телепорта на 10 блоков, wild-маркер
+  `cobblemonpaper_wild`, оригинальные скелетные rig-анимации с
+  исправленным масштабом, locator-позициями, pose-условиями и
+  quirk-клипами, throttling дальних rig, Snowstorm-частицы/action effects,
+  extra-cube модели и зеркальные кубы, приглашение/два клика/экран
+  ожидания/отсчёт `/duel` и проверка перезапуска — success, 7m 7s).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `49ce4ff27bbc3e7d13f46c679cc03f508a0cac8d8a9fdf7b2322bf14769cb4b6`;
+  `a31ed278bd9539c305791f81a94819d90572a9096b596db92aaf050650648a36`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
   не загружается как artifact и не публикуется в Releases/Packages).
 - Итоговый Velocity JAR в CI:
@@ -141,7 +198,7 @@ PC GUI, а не полным фоном; часть условий спавна/
   (`Resource pack integrity verified: files=248807 item_definitions=118179
   models=117637`; проверены `testzip`, уникальность имён, обязательные записи
   и ссылки моделей/родителей/текстур).
-- Обязательные проверки CI: **169 тестов** (engine 110, storage-mysql 16,
+- Обязательные проверки CI: **179 тестов** (engine 120, storage-mysql 16,
   plugin 21, duel-protocol 14, velocity 8), 0 failed/errors/skipped; Shadow JAR проверен, 1025 species
   JSON, dex/dex entry/spawn pool/preset/tag/TM/berry/fossil/poké rod/
   NPC/NPC preset/mechanics/ride settings/seasonings/cooking recipe
@@ -771,10 +828,10 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50782401726`, коммит
-      `e7e804e`).
-- [x] Обязательные написанные тесты выполняются и проходят (169 тестов,
-      engine 110 / storage-mysql 16 / plugin 21 / duel-protocol 14 /
+- [x] Модули компилируются в реальном CI (run `50801409625`, коммит
+      `46768d5`).
+- [x] Обязательные написанные тесты выполняются и проходят (179 тестов,
+      engine 120 / storage-mysql 16 / plugin 21 / duel-protocol 14 /
       velocity 8), включая `StarterSelectorTest`, `ConfigTextTest`,
       `VisualAnimationTest` (реальные poser/клипы Slowpoke/Slaking/Bulbasaur
       и Molang), `FollowerNavigationTest` (7 тестов движения/препятствий/
@@ -782,12 +839,12 @@ PC GUI, а не полным фоном; часть условий спавна/
       `behaviour.moving` Pikachu/Yanma/Noctowl/Haxorus) и
       `GeneratedResourcePackTest` для яиц призыва, locator'ов и per-bone
       моделей rig.
-- [x] CI успешно завершён (run `50637875772`, job `156251111441`, 5m 20s,
-      включая Paper runtime smoke на JDK 25).
+- [x] CI успешно завершён (run `50801409625`, job `156776188978`, 7m 7s,
+      включая Paper runtime smoke на JDK 25 и wild-поведение).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`88c0c51768074a3a5a211a32af67e84d21aa008b3bdc77487576792f192a5ead`)
+      (`a31ed278bd9539c305791f81a94819d90572a9096b596db92aaf050650648a36`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
       `scripts/verify-velocity-jar.sh`. 
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
@@ -854,6 +911,17 @@ PC GUI, а не полным фоном; часть условий спавна/
 - [ ] Финальный визуальный рендер/позиционирование моделей, маунтов, NPC
       и follower-покемонов в графическом клиенте (не только протокольный
       бот) проверены.
+- [x] Stage 4 wild-поведение: оригинальные `behaviour.combat`/`herd`/
+  `resting` и species `ai` разобраны; `WildController`/
+  `WildBehaviourService` выполняют автономный wander (земля/вода/полёт),
+  скорости/позы/поворот, сон/пробуждение, herd-лидеров, побег/ответную
+  агрессию с 20-тиковым cooldown, правила Zangoose/Seviper и
+  Pidgeotto/Magikarp, паузу/возврат Showdown-боя и восстановление
+  wild-маркеров; проверено `WildDataTest` (4), `WildControllerTest` (6),
+  тегом `cobblemonpaper_wild` и wild-шагом реального Paper smoke.
+- [ ] Изменения блоков для `pokemon_eats_grass`, fox berry harvesting и
+      bee pollination/hive, Alpha level matching с партией игрока и
+      полный brain-editor/MoLang scripting wild-покемонов.
 
 **Вывод:** это рабочий серверный порт с движком, настоящими Showdown-боями
 (singles и doubles), захватом, эволюцией, Pokédex, спавном, MySQL, GUI,
