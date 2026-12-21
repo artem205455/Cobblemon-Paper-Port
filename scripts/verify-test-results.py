@@ -15,6 +15,7 @@ EXPECTED = {
         "com.cobblemon.paper.engine.starter.StarterSelectorTest": 3,
         "com.cobblemon.paper.engine.visual.VisualAnimationTest": 6,
         "com.cobblemon.paper.engine.visual.SnowstormParticlesTest": 6,
+        "com.cobblemon.paper.engine.visual.MolangEngineTest": 5,
         "com.cobblemon.paper.engine.item.HeldItemEffectsTest": 3,
         "com.cobblemon.paper.engine.loot.DropTableTest": 2,
         "com.cobblemon.paper.engine.moves.MoveTemplatesTest": 4,

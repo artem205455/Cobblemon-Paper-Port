@@ -13,7 +13,10 @@
 package com.cobblemon.paper.engine.behaviour
 
 import com.cobblemon.paper.engine.core.Identifier
+import com.cobblemon.paper.engine.visual.MoObject
+import com.cobblemon.paper.engine.visual.MoValue
 import com.cobblemon.paper.engine.visual.Molang
+import com.cobblemon.paper.engine.visual.MolangScope
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -359,28 +362,78 @@ object MolangScripts {
                 .getResourceAsStream("data/cobblemon/molang/$entry") ?: continue
             val text = resource.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val id = entry.removeSuffix(".molang")
+            val fileName = id.substringAfterLast('/')
             result[id] = text
             result[entry] = text
+            result[fileName] = text
+            result["cobblemon:$fileName"] = text
+            result["cobblemon:$id"] = text
         }
         return result
     }
 
-    fun count(): Int = scripts.size
+    /** Number of original `.molang` files loaded from the JAR. */
+    fun count(): Int = scripts.values.toSet().size
 
-    fun get(id: String): String? = scripts[id] ?: scripts[id.removePrefix("data/cobblemon/molang/")]
+    fun get(id: String): String? {
+        val trimmed = id.trim()
+        scripts[trimmed]?.let { return it }
+        val withoutNamespace = trimmed.substringAfter(':', trimmed)
+        scripts[withoutNamespace]?.let { return it }
+        val baseName = withoutNamespace.substringAfterLast('/')
+        scripts[baseName]?.let { return it }
+        scripts["data/cobblemon/molang/$withoutNamespace"]?.let { return it }
+        return null
+    }
 
     /**
-     * Executes the simple assignment statements of an original Molang script
-     * (the subset used by configuration scripts) and returns the variables.
-     * Unsupported functions are skipped instead of blocking the script.
+     * Resolves an original script identifier (`cobblemon:apply_fox_properties`)
+     * or an inline MoLang expression/script list entry.
+     */
+    fun resolveSource(scriptOrId: String): String? {
+        get(scriptOrId)?.let { return it }
+        val trimmed = scriptOrId.trim()
+        if (trimmed.isEmpty()) return null
+        val looksLikeScript = trimmed.contains(';') ||
+            trimmed.contains('=') ||
+            trimmed.contains('(') ||
+            trimmed.startsWith("q.") ||
+            trimmed.startsWith("query.") ||
+            trimmed.startsWith("v.") ||
+            trimmed.startsWith("t.") ||
+            trimmed.startsWith("c.") ||
+            trimmed.startsWith("context.")
+        return if (looksLikeScript) trimmed else null
+    }
+
+    /**
+     * Executes an original script or inline MoLang script with the full
+     * runtime. Script arguments are exposed as `context.arg_1`, `arg_2`, ...
+     * just like the original `run_script` function.
+     */
+    fun execute(scriptOrId: String, args: List<MoValue>, scope: MolangScope): MoValue? {
+        val source = resolveSource(scriptOrId) ?: return null
+        if (args.isNotEmpty()) {
+            val context = scope.context
+            if (context is MoObject) {
+                args.forEachIndexed { index, value -> context.members["arg_${index + 1}"] = value }
+            }
+        }
+        return Molang.executeNested(source, scope)
+    }
+
+    fun execute(scriptOrId: String, scope: MolangScope): MoValue? =
+        execute(scriptOrId, emptyList(), scope)
+
+    /**
+     * Compatibility entry point that executes a script against the old flat
+     * numeric variable map. The full runtime supports the original scripts;
+     * this wrapper is retained for existing callers and tests.
      */
     fun execute(id: String, variables: MutableMap<String, Double>): Boolean {
         val script = get(id) ?: return false
-        val statements = script.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("'") && !it.startsWith("//") }
-            .joinToString("\n")
-        Molang.execute(statements, variables)
+        val scope = MolangScope.legacyMutable(variables)
+        Molang.executeNested(script, scope)
         return true
     }
 }
