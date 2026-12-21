@@ -1303,7 +1303,7 @@ class GameService private constructor(
 
     fun setHeldItem(player: Player, pokemon: Pokemon, itemName: String): Boolean {
         if (itemName.equals("none", true) || itemName.equals("clear", true)) {
-            pokemon.heldItem = null
+            pokemon.swapHeldItem(null)
             player.sendMessage(Component.text("${pokemon.describe()} is no longer holding an item.", NamedTextColor.GREEN))
             return true
         }
@@ -1312,7 +1312,7 @@ class GameService private constructor(
             player.sendMessage(Component.text("Unknown held item '$itemName'.", NamedTextColor.RED))
             return false
         }
-        pokemon.heldItem = template.id
+        pokemon.swapHeldItem(template.id)
         player.sendMessage(Component.text("${pokemon.describe()} is now holding ${template.name}.", NamedTextColor.GREEN))
         return true
     }

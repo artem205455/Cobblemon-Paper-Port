@@ -205,6 +205,37 @@ class PokemonJsonCodecTest {
     }
 
     @Test
+    fun `pokemon payload persists fullness interaction cooldowns and droppable flag`() {
+        val pokemon = samplePokemon()
+        pokemon.currentFullness = pokemon.getMaxFullness()
+        pokemon.interactionCooldowns["cobblemon:feed"] = 120
+        pokemon.interactionCooldowns["minecraft:shear"] = 40
+        pokemon.swapHeldItem(pokemon.heldItem, aiCanDrop = true)
+        val encoded = codec.encode(pokemon)
+        assertEquals(pokemon.currentFullness, encoded.get("fullness").asInt)
+        assertTrue(encoded.get("canDropHeldItem").asBoolean)
+        assertEquals(120, encoded.getAsJsonObject("interactionCooldowns").get("cobblemon:feed").asInt)
+
+        val decoded = codec.decode(encoded)
+        assertEquals(pokemon.currentFullness, decoded.currentFullness)
+        assertEquals(120, decoded.interactionCooldowns["cobblemon:feed"])
+        assertEquals(40, decoded.interactionCooldowns["minecraft:shear"])
+        assertTrue(decoded.canDropHeldItem)
+        assertEquals(encoded, codec.encode(decoded), "lifecycle fields must round trip canonically")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            codec.decode(encoded.deepCopy().apply { addProperty("fullness", 101) })
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            codec.decode(
+                encoded.deepCopy().apply {
+                    getAsJsonObject("interactionCooldowns").addProperty("cobblemon:feed", -1)
+                },
+            )
+        }
+    }
+
+    @Test
     fun `flag species features round trip without changing numeric features`() {
         val mareep = PokemonFactory.create(registry.require("mareep"), level = 20, random = Random(7))
         mareep.features["blocks_traveled"] = 128

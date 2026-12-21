@@ -158,6 +158,86 @@ class PlayerSession(val uuid: UUID, val name: String) {
     }
 
     /**
+     * Original `PlayerPartyStore.onSecondPassed`: runs every second for an
+     * online player outside battle. Fainted party Pokémon recover after
+     * `faintedTimer`, damaged Pokémon passively heal after `healTimer`, and
+     * fullness and interaction cooldowns advance by 20 ticks.
+     */
+    fun onSecondPassed(inBattle: Boolean): Boolean {
+        val current = stores ?: return false
+        if (inBattle) return false
+        var party = current.party
+        var changed = false
+        for ((slot, pokemon) in current.party.slots) {
+            var pokemonChanged = false
+            if (pokemon.isFainted) {
+                pokemon.faintedTimer -= 1
+                if (pokemon.faintedTimer <= -1) {
+                    val health = kotlin.math.ceil(pokemon.maxHealth * Pokemon.FAINT_AWAKEN_HEALTH_PERCENT).toInt()
+                    pokemon.currentHealth = health
+                    pokemonChanged = true
+                }
+            } else if (pokemon.currentHealth < pokemon.maxHealth) {
+                pokemon.healTimer -= 1
+                if (pokemon.healTimer <= -1) {
+                    val amount = maxOf(1.0, pokemon.maxHealth.toDouble() * Pokemon.HEAL_PERCENT)
+                    pokemon.currentHealth = pokemon.currentHealth + kotlin.math.round(amount).toInt()
+                    pokemonChanged = true
+                }
+            }
+            if (pokemon.currentFullness > 0) {
+                val fullness = pokemon.currentFullness
+                val cycle = pokemon.metabolismCycle
+                pokemon.tickMetabolism(20)
+                if (pokemon.currentFullness != fullness || pokemon.metabolismCycle != cycle) {
+                    pokemonChanged = true
+                }
+            }
+            if (pokemon.interactionCooldowns.isNotEmpty()) {
+                val cooldowns = LinkedHashMap(pokemon.interactionCooldowns)
+                pokemon.tickInteractionCooldown(20)
+                if (cooldowns != pokemon.interactionCooldowns) {
+                    pokemonChanged = true
+                }
+            }
+            if (pokemonChanged) {
+                party = party.withSlot(slot, pokemon)
+                changed = true
+            }
+        }
+        if (changed) {
+            stores = current.withStore(party)
+            markDirty()
+        }
+        return changed
+    }
+
+    /**
+     * Original `didSleep` for the player's party: sleeping in a bed restores
+     * half health, cures status conditions and partially restores move PP.
+     */
+    fun healPartyOnSleep(): Boolean {
+        val current = stores ?: return false
+        var party = current.party
+        var changed = false
+        for ((slot, pokemon) in current.party.slots) {
+            val health = pokemon.currentHealth
+            val status = pokemon.status
+            val pp = pokemon.moves.map { it.pp }
+            pokemon.didSleep()
+            if (pokemon.currentHealth != health || pokemon.status != status || pokemon.moves.map { it.pp } != pp) {
+                party = party.withSlot(slot, pokemon)
+                changed = true
+            }
+        }
+        if (changed) {
+            stores = current.withStore(party)
+            markDirty()
+        }
+        return changed
+    }
+
+    /**
      * Moves the local revision tokens to the ones a completed save produced.
      * Content changed while that save was in flight stays in place.
      */

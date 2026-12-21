@@ -132,6 +132,18 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                     .forEach { add(it) }
             })
         }
+        if (pokemon.currentFullness != 0) {
+            addProperty("fullness", pokemon.currentFullness)
+        }
+        if (pokemon.canDropHeldItem) {
+            addProperty("canDropHeldItem", true)
+        }
+        val cooldowns = pokemon.interactionCooldowns.filterValues { it > 0 }
+        if (cooldowns.isNotEmpty()) {
+            add("interactionCooldowns", JsonObject().apply {
+                cooldowns.toSortedMap().forEach { (key, value) -> addProperty(key, value) }
+            })
+        }
         if (pokemon.rideBoosts.isNotEmpty()) {
             add("rideBoosts", JsonObject().apply {
                 pokemon.rideBoosts.toSortedMap().forEach { (stat, value) ->
@@ -193,6 +205,10 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             val flagFeatures = decodeFlagFeatures(json.obj("flags"))
             val forcedAspects = decodeForcedAspects(json.get("forcedAspects"))
             val rideBoosts = decodeRideBoosts(json.obj("rideBoosts"))
+            val fullness = json.int("fullness") ?: 0
+            require(fullness in 0..100) { "fullness $fullness outside 0..100" }
+            val interactionCooldowns = decodeInteractionCooldowns(json.obj("interactionCooldowns"))
+            val canDropHeldItem = json.bool("canDropHeldItem") ?: false
 
             val pokemon = Pokemon(
                 uuid = uuid,
@@ -231,11 +247,19 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
                 flagFeatures = flagFeatures,
                 forcedAspects = forcedAspects,
             )
+            pokemon.currentFullness = fullness
+            pokemon.interactionCooldowns.putAll(interactionCooldowns)
+            if (canDropHeldItem) {
+                pokemon.canDropHeldItem = true
+            }
             if (storedHealth == null) {
                 // Legacy payloads predate the health field: restore them at full health.
                 pokemon.heal()
             } else {
                 require(storedHealth in 0..pokemon.maxHealth) { "health $storedHealth outside 0..${pokemon.maxHealth}" }
+                if (pokemon.isFainted) {
+                    pokemon.faintedTimer = Pokemon.DEFAULT_FAINT_TIMER
+                }
             }
             pokemon.validate()
             return pokemon
@@ -486,6 +510,17 @@ class PokemonJsonCodec(private val speciesRegistry: SpeciesRegistry) {
             val value = intValue(key, element)
             require(value >= 0) { "features '$key' must not be negative" }
             result[key] = value
+        }
+        return result
+    }
+
+    private fun decodeInteractionCooldowns(json: JsonObject?): MutableMap<String, Int> {
+        val result = linkedMapOf<String, Int>()
+        json?.entrySet()?.forEach { (key, element) ->
+            require(key.isNotBlank()) { "interactionCooldowns contains a blank key" }
+            val value = intValue(key, element)
+            require(value >= 0) { "interactionCooldowns '$key' must not be negative" }
+            if (value > 0) result[key] = value
         }
         return result
     }

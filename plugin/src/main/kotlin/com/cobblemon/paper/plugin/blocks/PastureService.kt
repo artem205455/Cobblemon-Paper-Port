@@ -501,6 +501,25 @@ object PastureService {
         if (!nearbyPlayer) return
 
         val pokemon = creature.pokemon
+        var lifecycleChanged = false
+        if (pokemon.currentFullness > 0) {
+            val fullness = pokemon.currentFullness
+            val cycle = pokemon.metabolismCycle
+            pokemon.tickMetabolism(TICK_PERIOD.toInt())
+            if (pokemon.currentFullness != fullness || pokemon.metabolismCycle != cycle) {
+                lifecycleChanged = true
+            }
+        }
+        if (pokemon.interactionCooldowns.isNotEmpty()) {
+            val cooldowns = LinkedHashMap(pokemon.interactionCooldowns)
+            pokemon.tickInteractionCooldown(TICK_PERIOD.toInt())
+            if (cooldowns != pokemon.interactionCooldowns) {
+                lifecycleChanged = true
+            }
+        }
+        if (lifecycleChanged) {
+            updateStoredPokemon(plugin, block, creature, marker, pokemon)
+        }
         if (pokemon.isFainted) {
             val remaining = read(plugin, block).filter { it.uuid != pokemon.uuid }
             removeCreature(plugin, creature, marker)
@@ -562,7 +581,7 @@ object PastureService {
         val heldMaterial = materialOf(heldId)
         val canEat = !heldId.isNullOrBlank() &&
             (heldMaterial?.isEdible == true || heldConfig?.onUseEffect != null)
-        if (mobGriefing && canEat && items.isNotEmpty() &&
+        if (mobGriefing && canEat && items.isNotEmpty() && !pokemon.isFull() &&
             tickCounter >= creature.eatCooldownUntil
         ) {
             creature.eatingItem = heldId
@@ -574,7 +593,7 @@ object PastureService {
             return
         }
 
-        if (mobGriefing && items.isNotEmpty()) {
+        if (mobGriefing && items.isNotEmpty() && pokemon.canDropHeldItem) {
             val currentHeldPriority = heldPriority(items, heldId, heldMaterial)
             if (!PickupRules.holdingBestItem(items, currentHeldPriority)) {
                 val item = findWantedItem(world, marker, items, currentHeldPriority)
@@ -597,7 +616,7 @@ object PastureService {
                             condition = true,
                             distance = marker.location.distance(item.location),
                             maxReach = 1.5,
-                            canDropHeldItem = true,
+                            canDropHeldItem = pokemon.canDropHeldItem,
                         )
                     ) {
                         pickUpItem(plugin, block, creature, marker, item, items, pokemon)
@@ -801,13 +820,17 @@ object PastureService {
         }
         val pickedId = itemIdOf(stack)
         val pickedIdentifier = Identifier.tryParse(pickedId, Identifier.MINECRAFT_NAMESPACE)
-        val oldHeld = pokemon.heldItem
-        pokemon.heldItem = pickedIdentifier
+        val priority = pickupPriority(items, pickedId, stack.type)
+        val oldHeld = pokemon.swapHeldItem(pickedIdentifier, aiCanDrop = true)
         creature.itemTargetId = null
         creature.controller.clearPath()
-        updateStoredPokemon(plugin, block, creature, marker, pokemon)
-        if (oldHeld != null) {
-            dropHeldItem(marker, oldHeld.toString())
+        if (priority < 0 && pokemon.heldItem != null) {
+            val dropped = pokemon.swapHeldItem(oldHeld, aiCanDrop = true)
+            updateStoredPokemon(plugin, block, creature, marker, pokemon)
+            if (dropped != null) dropHeldItem(marker, dropped.toString())
+        } else {
+            updateStoredPokemon(plugin, block, creature, marker, pokemon)
+            if (oldHeld != null) dropHeldItem(marker, oldHeld.toString())
         }
         PokemonDisplay.playNamedAnimation(
             plugin,
@@ -815,13 +838,6 @@ object PastureService {
             WoolVisibility.eatClips(pokemon.species.id.path),
             0.6,
         )
-        val priority = pickupPriority(items, pickedId, stack.type)
-        if (priority < 0 && pokemon.heldItem != null) {
-            val dropped = pokemon.heldItem
-            pokemon.heldItem = oldHeld
-            updateStoredPokemon(plugin, block, creature, marker, pokemon)
-            if (dropped != null) dropHeldItem(marker, dropped.toString())
-        }
     }
 
     private fun dropHeldItem(marker: ArmorStand, id: String) {
@@ -887,21 +903,22 @@ object PastureService {
             null
         }
         val result = PickupRules.finishEating(original, finishResult, config, resultPriority)
-        pokemon.heldItem = result.itemId?.let {
-            Identifier.tryParse(normalizeItemId(it), Identifier.MINECRAFT_NAMESPACE)
-        }
+        pokemon.swapHeldItem(
+            result.itemId?.let { Identifier.tryParse(normalizeItemId(it), Identifier.MINECRAFT_NAMESPACE) },
+            aiCanDrop = true,
+        )
         applyOnUseEffect(pokemon, result.onUseEffect)
+        if (result.fullness > 0) {
+            pokemon.feedPokemon(result.fullness, playSound = false)
+        }
         creature.eatingItem = null
         creature.eatUntilTick = 0L
         updateStoredPokemon(plugin, block, creature, marker, pokemon)
-        val resultItemId = result.itemId
-        if (result.dropItem && resultItemId != null) {
-            pokemon.heldItem = null
+        if (result.dropItem && result.itemId != null) {
+            val dropped = pokemon.swapHeldItem(null, aiCanDrop = true)
             updateStoredPokemon(plugin, block, creature, marker, pokemon)
-            dropHeldItem(marker, resultItemId)
-        }
-        if (result.fullness > 0) {
-            creature.eatCooldownUntil = tickCounter + OwnedBehaviour.EAT_COOLDOWN_TICKS
+            val droppedId = dropped?.toString() ?: result.itemId
+            dropHeldItem(marker, droppedId)
         }
     }
 

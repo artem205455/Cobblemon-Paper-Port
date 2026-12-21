@@ -1,5 +1,6 @@
 package com.cobblemon.paper.plugin.session
 
+import com.cobblemon.paper.engine.battles.BattleManager
 import com.cobblemon.paper.engine.data.PokemonJsonCodec
 import com.cobblemon.paper.engine.storage.PokemonStoreRepository
 import com.cobblemon.paper.engine.storage.StoredPlayerStores
@@ -91,6 +92,24 @@ class PlayerSessionService(
         for (session in sessions.values) {
             if (session.dirty && session.stores != null) {
                 saveSession(session)
+            }
+        }
+    }
+
+    /**
+     * Original `PlayerPartyStore.onSecondPassed` for every loaded online
+     * session: passive healing, fainted awakening, fullness metabolism and
+     * interaction cooldowns. Runs on the main thread once per second.
+     */
+    fun tickSecond() {
+        if (!plugin.isAcceptingTasks) return
+        for (session in sessions.values) {
+            if (session.stores == null) continue
+            val inBattle = BattleManager.battleByPlayer(session.uuid) != null
+            try {
+                session.onSecondPassed(inBattle)
+            } catch (e: RuntimeException) {
+                plugin.logger.log(Level.WARNING, "Party second tick failed for ${session.name}", e)
             }
         }
     }

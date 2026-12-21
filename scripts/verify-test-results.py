@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 EXPECTED = {
     "engine": {
         "com.cobblemon.paper.engine.stats.StatsTest": 3,
-        "com.cobblemon.paper.engine.data.PokemonJsonCodecTest": 11,
+        "com.cobblemon.paper.engine.data.PokemonJsonCodecTest": 12,
         "com.cobblemon.paper.engine.storage.PlayerStoresTest": 7,
         "com.cobblemon.paper.engine.storage.PokemonProgressTest": 3,
         "com.cobblemon.paper.engine.storage.FilePokemonStoreRepositoryTest": 4,
@@ -41,6 +41,7 @@ EXPECTED = {
         "com.cobblemon.paper.engine.behaviour.AlphaLevelMatchingTest": 3,
         "com.cobblemon.paper.engine.behaviour.OwnedBehaviourTest": 12,
         "com.cobblemon.paper.engine.behaviour.BehaviourDataTest": 7,
+        "com.cobblemon.paper.engine.pokemon.PokemonLifecycleTest": 8,
         "com.cobblemon.paper.engine.behaviour.SaccharineLeafRulesTest": 3,
     },
     "storage-mysql": {
@@ -49,7 +50,7 @@ EXPECTED = {
     },
     "plugin": {
         "com.cobblemon.paper.plugin.config.ConfigTextTest": 4,
-        "com.cobblemon.paper.plugin.session.PlayerSessionTest": 4,
+        "com.cobblemon.paper.plugin.session.PlayerSessionTest": 6,
         "com.cobblemon.paper.plugin.gameplay.GameplayServiceTest": 5,
         "com.cobblemon.paper.plugin.resource.GeneratedResourcePackTest": 4,
         "com.cobblemon.paper.plugin.duel.DuelPayloadsTest": 3,

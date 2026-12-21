@@ -87,6 +87,40 @@ class Pokemon(
     var level: Int = level.coerceIn(1, maxLevel)
         private set
 
+    /**
+     * Original fullness meter (0..[getMaxFullness]). Eating food raises it and
+     * metabolism lowers it while a Pokémon is in a party or tethered to a
+     * Pasture block.
+     */
+    var currentFullness: Int = 0
+        set(value) {
+            field = value.coerceIn(0, getMaxFullness())
+        }
+
+    /** Ticks accumulated towards the next fullness loss. */
+    var metabolismCycle: Int = 0
+
+    /** Remaining ticks per interaction cooldown group (for example `cobblemon:feed`). */
+    val interactionCooldowns: MutableMap<String, Int> = linkedMapOf()
+
+    /**
+     * Original `canDropHeldItem` backing flag. Just like the original, an
+     * empty hand can always pick up items even when this is false.
+     */
+    private var aiCanDropHeldItem: Boolean = false
+
+    var canDropHeldItem: Boolean
+        get() = aiCanDropHeldItem || heldItem == null
+        set(value) {
+            aiCanDropHeldItem = value
+        }
+
+    /** Seconds until a fainted party Pokémon wakes up; -1 when not fainted. */
+    var faintedTimer: Int = -1
+
+    /** Seconds until the next passive party heal; -1 when unset. */
+    var healTimer: Int = -1
+
     val effectiveNature: Nature get() = mintedNature ?: nature
 
     init {
@@ -137,7 +171,21 @@ class Pokemon(
 
     var currentHealth: Int = health.coerceIn(0, maxHealth)
         set(value) {
-            field = value.coerceIn(0, maxHealth)
+            val clamped = value.coerceIn(0, maxHealth)
+            if (field == clamped) return
+            if (clamped <= 0) {
+                status = null
+            }
+            field = clamped
+            if (clamped <= 0) {
+                friendship = (friendship - 1).coerceAtLeast(0)
+                faintedTimer = DEFAULT_FAINT_TIMER
+                // The original resets recoil and damage-taken evolution
+                // progress when a Pokémon faints.
+                evolutionProgress.remove("recoil")
+                evolutionProgress.remove("damage_taken")
+            }
+            healTimer = HEAL_TIMER
         }
 
     val isFainted: Boolean get() = currentHealth <= 0
@@ -195,6 +243,141 @@ class Pokemon(
 
     fun heal() {
         currentHealth = maxHealth
+        for (slot in moves) {
+            slot.restore()
+        }
+        status = null
+        faintedTimer = -1
+        healTimer = -1
+    }
+
+    fun isFullHealth(): Boolean = currentHealth == maxHealth
+
+    /**
+     * Original `canBeHealed`: missing health, a status condition or missing PP
+     * all make a Pokémon healable.
+     */
+    fun canBeHealed(): Boolean =
+        currentHealth != maxHealth || status != null || moves.any { it.pp != it.maxPp }
+
+    /**
+     * Original `didSleep`: sleeping in a bed restores half of max health, cures
+     * the status condition and restores half of the max PP of every move.
+     */
+    fun didSleep() {
+        currentHealth = minOf(currentHealth + (maxHealth / 2), maxHealth)
+        status = null
+        faintedTimer = -1
+        healTimer = -1
+        for (slot in moves) {
+            slot.pp = minOf(slot.pp + (slot.maxPp / 2), slot.maxPp)
+        }
+    }
+
+    /**
+     * Original `swapHeldItem`: replaces the held item and records whether the
+     * AI is allowed to drop it later. Returns the previous held item.
+     */
+    fun swapHeldItem(item: Identifier?, aiCanDrop: Boolean = true): Identifier? {
+        val previous = heldItem
+        heldItem = item
+        canDropHeldItem = item == null || aiCanDrop
+        return previous
+    }
+
+    /** Original `getMaxFullness`: derived from the species weight. */
+    fun getMaxFullness(): Int = (getGrassKnotPower(species.weight.toDouble()) / 10 / 2) + 1
+
+    /** Original `getGrassKnotPower`, with the weight in pounds. */
+    fun getGrassKnotPower(weight: Double): Int = when {
+        weight in 0.1..21.8 -> 20
+        weight in 21.9..54.9 -> 40
+        weight in 55.0..110.1 -> 60
+        weight in 110.2..220.3 -> 80
+        weight in 220.4..440.8 -> 100
+        weight >= 440.9 -> 120
+        else -> 0
+    }
+
+    fun isFull(): Boolean = currentFullness >= getMaxFullness()
+
+    /**
+     * Original `feedPokemon`: fills the fullness meter up to the species
+     * maximum and resets the metabolism cycle when the first point is gained.
+     */
+    fun feedPokemon(feedCount: Int, playSound: Boolean = true) {
+        if (isFull()) return
+        currentFullness = (currentFullness + feedCount).coerceIn(0, getMaxFullness())
+        if (currentFullness == 1) {
+            resetMetabolismCycle()
+        }
+    }
+
+    fun loseFullness(value: Int) {
+        currentFullness = maxOf(0, currentFullness - value)
+    }
+
+    /**
+     * Original `getMetabolismRate`: ticks between losing one fullness point,
+     * based on the species Speed and base stat total.
+     */
+    fun getMetabolismRate(): Int {
+        val speed = species.baseStats[Stats.SPEED] ?: 0
+        val baseStatTotal = species.baseStats.values.sum()
+        if (baseStatTotal <= 0) return 60 * 20
+        val multiplier = 4
+        val baseBerryCount = 20
+        var metabolismRateInSeconds =
+            ((baseBerryCount.toDouble() - ((speed.toDouble() / baseStatTotal.toDouble()) * baseBerryCount.toDouble()) *
+                multiplier.toDouble()) * 60.0).toInt()
+        if (metabolismRateInSeconds <= 0) {
+            metabolismRateInSeconds = 60
+        }
+        return metabolismRateInSeconds * 20
+    }
+
+    fun resetMetabolismCycle() {
+        metabolismCycle = 0
+    }
+
+    fun resetInteractionCooldown(group: String) {
+        interactionCooldowns.remove(group.trim())
+    }
+
+    fun resetInteractionCooldown(group: Identifier) = resetInteractionCooldown(group.toString())
+
+    fun tickInteractionCooldown(ticksPassed: Int) {
+        val elapsed = ticksPassed.coerceAtLeast(1)
+        val iterator = interactionCooldowns.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            val remaining = entry.value - elapsed
+            if (remaining <= 0) {
+                iterator.remove()
+            } else {
+                entry.setValue(remaining)
+            }
+        }
+    }
+
+    fun isOnInteractionCooldown(group: String): Boolean =
+        interactionCooldowns.getOrDefault(group.trim(), 0) > 0
+
+    fun isOnInteractionCooldown(group: Identifier): Boolean =
+        isOnInteractionCooldown(group.toString())
+
+    /**
+     * Original `tickMetabolism`: accumulates elapsed ticks and loses one
+     * fullness point whenever the species metabolism rate is reached.
+     */
+    fun tickMetabolism(ticksPassed: Int) {
+        metabolismCycle += ticksPassed.coerceAtLeast(1)
+        if (metabolismCycle >= getMetabolismRate()) {
+            if (currentFullness > 0) {
+                loseFullness(1)
+            }
+            resetMetabolismCycle()
+        }
     }
 
     fun setLevel(newLevel: Int, preserveHealthRatio: Boolean = true) {
@@ -295,6 +478,10 @@ class Pokemon(
 
     companion object {
         const val MAX_MOVE_SLOTS = 4
+        const val DEFAULT_FAINT_TIMER = 300
+        const val FAINT_AWAKEN_HEALTH_PERCENT = 0.2
+        const val HEAL_TIMER = 60
+        const val HEAL_PERCENT = 0.05
 
         private fun defaultAbility(form: FormData): Identifier {
             val template = form.abilityPool.standard.firstOrNull()

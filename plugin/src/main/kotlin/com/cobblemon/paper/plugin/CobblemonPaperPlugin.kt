@@ -88,6 +88,7 @@ class CobblemonPaperPlugin : JavaPlugin() {
     @Volatile var visualTier: String = "auto"
         private set
     private var periodicSaveTask: BukkitTask? = null
+    private var partyLifecycleTask: BukkitTask? = null
     private var displayAnimationTask: BukkitTask? = null
     private var speciesExecutor: ExecutorService? = null
 
@@ -274,6 +275,8 @@ class CobblemonPaperPlugin : JavaPlugin() {
 
         periodicSaveTask?.cancel()
         periodicSaveTask = null
+        partyLifecycleTask?.cancel()
+        partyLifecycleTask = null
         displayAnimationTask?.cancel()
         displayAnimationTask = null
 
@@ -512,6 +515,13 @@ class CobblemonPaperPlugin : JavaPlugin() {
         gameService = boot.game
         isEngineReady = true
         schedulePeriodicSave()
+        partyLifecycleTask?.cancel()
+        partyLifecycleTask = server.scheduler.runTaskTimer(
+            this,
+            Runnable { sessionService?.tickSecond() },
+            20L,
+            20L,
+        )
         try {
             followerService?.start()
         } catch (e: RuntimeException) {

@@ -7,6 +7,7 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
 import org.bukkit.event.entity.EntityDamageByEntityEvent
+import org.bukkit.event.player.PlayerBedLeaveEvent
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.world.ChunkLoadEvent
@@ -103,6 +104,19 @@ class WorldMechanicsListener(private val plugin: CobblemonPaperPlugin) : Listene
         if (attacker is org.bukkit.entity.LivingEntity) {
             plugin.followers?.onOwnerDamaged(player, attacker)
         }
+    }
+
+    /**
+     * Original `ServerPlayer.didSleep`: waking up at dawn while not in a battle
+     * restores half health, cures status conditions and partially restores PP
+     * for the whole party.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onPlayerBedLeave(event: PlayerBedLeaveEvent) {
+        val player = event.player
+        if (player.world.time % 24000L != 0L) return
+        if (com.cobblemon.paper.engine.battles.BattleManager.battleByPlayer(player.uniqueId) != null) return
+        plugin.sessions?.session(player.uniqueId)?.healPartyOnSleep()
     }
 
     /** Applies the mob effects recorded on a cooked Campfire Pot item when it is eaten. */
