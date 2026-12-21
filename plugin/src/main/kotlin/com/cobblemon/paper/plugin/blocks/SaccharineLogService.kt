@@ -39,6 +39,7 @@ object SaccharineLogService {
 
     private val slathered = ConcurrentHashMap<String, SlatheredLog>()
     @Volatile private var pluginRef: CobblemonPaperPlugin? = null
+    @Volatile private var lastEmptyScanNanos: Long = 0L
     private var task: BukkitTask? = null
 
     private fun key(world: String, x: Int, y: Int, z: Int): String = "$world;$x;$y;$z"
@@ -151,7 +152,12 @@ object SaccharineLogService {
         location: Location,
     ): Location? {
         val world = location.world ?: return null
-        val match = nearestSlathered(plugin, location) ?: return null
+        val match = try {
+            nearestSlathered(plugin, location)
+        } catch (e: RuntimeException) {
+            plugin.logger.log(java.util.logging.Level.WARNING, "Could not find slathered saccharine log", e)
+            null
+        } ?: return null
         val hasHoney = pokemon.forcedAspects.any {
             it.equals(SaccharineLogRules.HONEY_DRENCHED_ASPECT, ignoreCase = true)
         }
@@ -216,27 +222,31 @@ object SaccharineLogService {
             0.0,
             match.facing.modZ * 0.55,
         )
-        world.spawnParticle(
-            Particle.BLOCK,
-            faceCenter,
-            15,
-            0.35,
-            0.35,
-            0.35,
-            0.0,
-            Material.HONEY_BLOCK.createBlockData(),
-        )
-        world.spawnParticle(Particle.FALLING_HONEY, faceCenter, 15, 0.35, 0.35, 0.35, 0.02)
-        if (safe != null) {
-            world.spawnParticle(Particle.POOF, burst, 5, 0.25, 0.25, 0.25, 0.0)
+        try {
+            world.spawnParticle(
+                Particle.BLOCK,
+                faceCenter,
+                15,
+                0.35,
+                0.35,
+                0.35,
+                0.0,
+                Material.HONEY_BLOCK.createBlockData(),
+            )
+            world.spawnParticle(Particle.FALLING_HONEY, faceCenter, 15, 0.35, 0.35, 0.35, 0.02)
+            if (safe != null) {
+                world.spawnParticle(Particle.POOF, burst, 5, 0.25, 0.25, 0.25, 0.0)
+            }
+            world.playSound(
+                logLocation,
+                Sound.ENTITY_PLAYER_BURP,
+                SoundCategory.NEUTRAL,
+                1F,
+                1F,
+            )
+        } catch (_: RuntimeException) {
+            // The world may be shutting down while a spawn is being applied.
         }
-        world.playSound(
-            logLocation,
-            Sound.ENTITY_PLAYER_BURP,
-            SoundCategory.NEUTRAL,
-            1F,
-            1F,
-        )
         if (safe == null) return null
         return Location(
             world,
@@ -268,16 +278,22 @@ object SaccharineLogService {
             }
         }
         if (best != null) return best
-        // If the log's chunk loaded before this service was started, scan a
-        // small radius around the spawn so the influence still works.
-        val scanRadius = 12
+        if (slathered.isNotEmpty()) return null
+        // If no log is tracked yet (for example a chunk loaded before this
+        // service started), scan a small radius around the spawn. This slow
+        // path is throttled and only used while the tracking map is empty so
+        // wild spawns never pay a full block scan on the main thread.
+        val now = System.nanoTime()
+        if (now - lastEmptyScanNanos < 5_000_000_000L) return null
+        lastEmptyScanNanos = now
+        val scanRadius = 5
         val baseX = location.blockX
         val baseY = location.blockY
         val baseZ = location.blockZ
         for (x in baseX - scanRadius..baseX + scanRadius) {
             for (z in baseZ - scanRadius..baseZ + scanRadius) {
                 if (!world.isChunkLoaded(x shr 4, z shr 4)) continue
-                for (y in baseY - 6..baseY + 6) {
+                for (y in baseY - 3..baseY + 3) {
                     val block = world.getBlockAt(x, y, z)
                     if (WorldBlockService.identify(plugin, block) != "saccharine_log_slathered") continue
                     register(plugin, block)
