@@ -207,12 +207,29 @@ object SaccharineLogService {
         WorldBlockService.convertSlatheredToLog(plugin, block)
 
         val burst = if (safe != null) {
-            Location(world, safe.first + 0.5, safe.second.toDouble(), safe.third + 0.5)
+            Location(world, safe.first + 0.5, safe.second.toDouble() + 0.5, safe.third + 0.5)
         } else {
             logLocation
         }
-        world.spawnParticle(Particle.FALLING_HONEY, logLocation, 24, 0.45, 0.45, 0.45, 0.02)
-        world.spawnParticle(Particle.HAPPY_VILLAGER, burst, 12, 0.4, 0.4, 0.4, 0.02)
+        val faceCenter = logLocation.clone().add(
+            match.facing.modX * 0.55,
+            0.0,
+            match.facing.modZ * 0.55,
+        )
+        world.spawnParticle(
+            Particle.BLOCK,
+            faceCenter,
+            15,
+            0.35,
+            0.35,
+            0.35,
+            0.0,
+            Material.HONEY_BLOCK.createBlockData(),
+        )
+        world.spawnParticle(Particle.FALLING_HONEY, faceCenter, 15, 0.35, 0.35, 0.35, 0.02)
+        if (safe != null) {
+            world.spawnParticle(Particle.POOF, burst, 5, 0.25, 0.25, 0.25, 0.0)
+        }
         world.playSound(
             logLocation,
             Sound.ENTITY_PLAYER_BURP,

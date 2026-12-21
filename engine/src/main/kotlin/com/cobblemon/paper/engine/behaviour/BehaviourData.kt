@@ -5,8 +5,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  *
- * Generic loader for the original Cobblemon `behaviours/**` brain-editor data
- * and `molang/**` scripts. The Paper runtime uses the resolved task graph for
+ * Generic loader for the original Cobblemon `behaviours/` brain-editor data
+ * and `molang/` scripts. The Paper runtime uses the resolved task graph for
  * the original owned/pasture, wild, follower and scripted behaviours instead
  * of keeping a second hardcoded copy of the original task definitions.
  */
@@ -337,7 +337,7 @@ class BehaviourRegistry(
     }
 }
 
-/** Loads and evaluates the original `molang/**` scripts copied into the JAR. */
+/** Loads and evaluates the original `molang/` scripts copied into the JAR. */
 object MolangScripts {
     private val scripts: Map<String, String> by lazy { load() }
 
