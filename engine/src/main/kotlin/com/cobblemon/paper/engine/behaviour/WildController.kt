@@ -129,6 +129,8 @@ interface WildWorld : FollowerTerrain {
     fun setBlock(x: Int, y: Int, z: Int, spec: String): Boolean = false
     fun destroyBlock(x: Int, y: Int, z: Int): Boolean = false
     fun dropItem(x: Int, y: Int, z: Int, item: String, count: Int): Boolean = false
+    fun dropItem(x: Double, y: Double, z: Double, item: String, count: Int): Boolean =
+        dropItem(floor(x).toInt(), floor(y).toInt(), floor(z).toInt(), item, count)
     fun playSound(x: Double, y: Double, z: Double, sound: String, volume: Float = 1F, pitch: Float = 1F): Boolean = false
     fun playAnimation(name: String): Boolean = false
     fun nearbyHives(x: Int, y: Int, z: Int, radius: Int): List<BlockPosition> = emptyList()
