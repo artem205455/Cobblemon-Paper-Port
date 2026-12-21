@@ -334,8 +334,12 @@ features.
   are resolved to the first matching original clip (`PosableState.addFirstAnimation`
   order), falling back to the attack pose. Species without an original rig
   fall back to the converted static model (representable cube rotations and
-  mirror flags are baked; hierarchical bind pose is applied by the rig),
-  while marker ArmorStands stay the invisible hitboxes/payload holders.
+  mirror flags are baked; hierarchical bind pose is applied by the rig);
+  their static fallback `ItemDisplay` is synchronized to the moving wild,
+  pasture or follower marker ArmorStand every server tick (position and
+  rotation, with removal when the stand disappears), so the model follows
+  the marker instead of staying at the spawn point. Marker ArmorStands stay
+  the invisible hitboxes/payload holders.
   `WorldBlockService` shows the original
   `cobblemon:block/<id>` model over each placed machine block.
   `CobblemonSounds` plays the original `sounds.json` events
@@ -768,9 +772,10 @@ then checks the JAR ZIP CRC, duplicate entries, exact port-assets inventory
 against both indexes, required raw files and counts and prints the JAR
 SHA-256 and `PORT_ASSETS_SHA256`. The Paper smoke step boots Paper 1.21.11
 build 133 with MySQL 8.4, sends `/pokemon reload` after `Done`, waits for
-the background resource pack build to log `Built-in resource pack host
-started` (`resourcePack.host.enabled: true`, bind `127.0.0.1`, port `8123`),
-and then starts the mineflayer client bot against the live server. It checks
+the background resource pack build's actual `Built-in resource pack host
+started at ...` line (not the earlier informational `wait for ...` message)
+(`resourcePack.host.enabled: true`, bind `127.0.0.1`, port `8123`), and then
+starts the mineflayer client bot against the live server. It checks
 `CLIENT_SMOKE_RESULT PASSED` (pack download with original assets and
 converted Pokémon form/shiny/NPC/wallpaper models, visible Pokémon/mount/NPC/
 block displays, GUIs, PC search/drag/detail, doubles battle GUI, blocks,
@@ -791,27 +796,29 @@ owner's servers can pull the exact verified build. The live deployment to
 
 Latest green run (250 tests: engine 182, storage-mysql 16, plugin 30,
 duel-protocol 14, velocity 8, including the async resource-pack service
-tests; final stage full Kotlin MoLang runtime,
-generic BehaviourBrain executing original scripts, Pokémon fullness/
-metabolism/sleep/cooldowns lifecycle, Stage 5 owned/pasture/follower AI,
-slathered saccharine logs, saccharine leaves environment ticks and wool
-visibility, plus Stage 4 wild behaviour, Shadow JAR and Velocity plugin JAR,
-resource integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test on JDK 25
-with GraalJS 25.0.0 and the resource pack generated/published on a
-background thread, real client bot including starter ball, spawn egg menu,
-Poké Ball models, caught Pokémon follower send/follow/10-block owner
-teleport/recall with persistent carrier and visible ItemDisplay, original
-skeletal rig animation with rig-scale correction, locator origins, pose
-conditions and quirk playback/far-rig throttling, `cobblemonpaper_wild`
-wild behaviour marker, `/duel` invitation, two-click selection, waiting
-screen and shared countdown, and restart persistence with cached pack reuse;
-the generated pack includes the saccharine leaves and log/slathered log block
-item models):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50910826059
-(job `157154776174`, commit `62c4d31`, success 7m 9s; Paper smoke step
-3m 13s with 0 Watchdog / `has not responded` lines and background generation
-from 22:12:37 to 22:13:09; Paper JAR `105773181` bytes, SHA-256
-`3a32811a7633088b9075e4956f7ad0d091377a8585c5170446377c4f3f9fedf4`;
+tests and the static-marker display sync/smoke host-start fixes; final stage
+full Kotlin MoLang runtime, generic BehaviourBrain executing original
+scripts, Pokémon fullness/metabolism/sleep/cooldowns lifecycle, Stage 5
+owned/pasture/follower AI, slathered saccharine logs, saccharine leaves
+environment ticks and wool visibility, plus Stage 4 wild behaviour, Shadow
+JAR and Velocity plugin JAR, resource integrity/SHA-256 checks, Paper
+1.21.11 runtime smoke test on JDK 25 with GraalJS 25.0.0 and the resource
+pack generated/published on a background thread, real client bot including
+starter ball, spawn egg menu, Poké Ball models, caught Pokémon follower
+send/follow/10-block owner teleport/recall with persistent carrier and
+visible ItemDisplay, original skeletal rig animation with rig-scale
+correction, locator origins, pose conditions and quirk playback/far-rig
+throttling, `cobblemonpaper_wild` wild behaviour marker with static
+fallback display synchronization, `/duel` invitation, two-click selection,
+waiting screen and shared countdown, and restart persistence with cached
+pack reuse; the generated pack includes the saccharine leaves and
+log/slathered log block item models):
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50922379152
+(job `157194045571`, commit `fedc46c`, success 4m 31s; Paper smoke step
+2m 57s with 0 Watchdog / `has not responded` lines and background
+generation from 23:13:44 to 23:14:18, with the client started only after
+the real host-start line; Paper JAR `105774114` bytes, SHA-256
+`e3381246a3120378ae941f12a953fa1ac348128afae1085c2df090f8a99dff9a`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
 generated pack `169237450` bytes, SHA-256
@@ -820,14 +827,15 @@ generated pack `169237450` bytes, SHA-256
 
 ### Live servers (2026-12-21)
 
-The verified `ci-latest` assets (Paper JAR `105773181` bytes, SHA-256
-`3a32811a7633088b9075e4956f7ad0d091377a8585c5170446377c4f3f9fedf4`) are
+The verified `ci-latest` assets (Paper JAR `105774114` bytes, SHA-256
+`e3381246a3120378ae941f12a953fa1ac348128afae1085c2df090f8a99dff9a`) are
 deployed on the owner's `panel.plugged.host` servers; all four are running:
 
 - **PokeLand** (main, `gb1:20002`) and **PokeDuel** (duels, `gb1:20001`):
-  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar` is `105773181` bytes; the
-  previous `105741130`-byte JAR is kept on both as
-  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar.before-async.bak`.
+  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar` is `105774114` bytes; previous
+  builds are kept on both as
+  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar.before-async.bak` (`105741130`
+  bytes) and `...jar.before-display-sync.bak` (`105773181` bytes).
   `spigot.yml` `timeout-time` is restored to the default `60` on both
   (the previous `300` value was only a workaround for blocked pack
   generation). Both logs report `Cobblemon engine ready: 1025 species loaded,
@@ -835,9 +843,12 @@ deployed on the owner's `panel.plugged.host` servers; all four are running:
   `Built-in resource pack host started` on `127.0.0.1:8123`; PokeLand uses
   its existing world and local file storage (MySQL `127.0.0.1:3306` is not
   available).
-- **PokeDuel fresh-cache test**: with the old JAR and pack cache backed up,
-  `cobblemon-paper-generated.zip` and its fingerprint were deleted and the
-  new JAR was pulled from `ci-latest` before start. The server reached
+- **PokeDuel fresh-cache test** (async pack build `62c4d31`, JAR `105773181`
+  bytes, SHA-256
+  `3a32811a7633088b9075e4956f7ad0d091377a8585c5170446377c4f3f9fedf4`):
+  with the old JAR and pack cache backed up,
+  `cobblemon-paper-generated.zip` and its fingerprint were deleted and that
+  JAR was pulled from `ci-latest` before start. The server reached
   `Done (49.623s)`, `Showdown ready` at 22:23:15 and engine ready with 1025
   species, local file storage and Showdown ready=true; the pack build then
   ran on the background thread from 22:23:16 to 22:24:58 (248817 files, SHA1
@@ -850,14 +861,18 @@ deployed on the owner's `panel.plugged.host` servers; all four are running:
   (`Reusing generated resource pack ...`), restarted the host and reported
   `Generated ... 248817 files for 1586 items. SHA1 ...`. The server stayed
   running with no Watchdog lines.
-- **PokeLand deployment**: with the old JAR backed up and the valid pack
-  cache retained, `spigot.yml` was restored to `timeout-time: 60`, the new
-  JAR was pulled and the server started. The log reached `Done (20.158s)`,
-  `Showdown ready` and engine ready with 1025 species, local file storage
-  and Showdown ready=true; it logged `Reusing generated resource pack ...`
-  at 22:29:38 and `Built-in resource pack host started` with 248817 files
-  and SHA1 `492181cf8ecd0771144388a0ec52d4bb71bcd640`, with no Watchdog
-  lines.
+- **Final deployment `fedc46c`**: PokeDuel and PokeLand were stopped, their
+  previous `105773181`-byte JARs backed up as `.before-display-sync.bak`, the
+  new `105774114`-byte JAR pulled from `ci-latest`, and both started with the
+  valid pack cache retained. PokeDuel reached `Done (49.185s)`, `Showdown
+  ready` and engine ready (1025 species, local file storage, Showdown
+  ready=true) at 23:20:28, reused the cached pack at 23:20:29–30 and started
+  the built-in host at 23:20:30. PokeLand reached `Done (20.060s)`,
+  `Showdown ready` and engine ready at 23:23:14, reused the cached pack and
+  started the host at 23:23:14–15. Both fresh logs show 248817 files / SHA1
+  `492181cf8ecd0771144388a0ec52d4bb71bcd640`, no Watchdog and no
+  `The server has not responded` lines; only the expected MySQL fallback
+  warning is present. All four servers remained `running`.
 - **PokeHub** (lobby, `gb1:20000`): started without any Cobblemon JAR;
   FancyNpcs 2.13.0 and MCKotlin-Paper 1.5.1 are enabled and the log reaches
   `Done`.
