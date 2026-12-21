@@ -204,7 +204,7 @@ class WildBehaviourService(private val plugin: CobblemonPaperPlugin) {
         state.isInWater = entry.controller.medium == MoveMedium.WATER || entry.controller.medium == MoveMedium.LAVA
         state.isOnGround = entry.controller.medium == MoveMedium.LAND
         state.worldTime = world.fullTime
-        state.timeOfDay = world.time
+        state.timeOfDay = world.time.toInt()
         state.isRaining = world.hasStorm()
         state.biomeTags.clear()
         when (world.environment) {

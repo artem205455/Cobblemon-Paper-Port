@@ -692,7 +692,7 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
         state.isInWater = stand.location.block.type == Material.WATER || stand.location.block.type == Material.LAVA
         state.isOnGround = (player?.isOnGround ?: true) && !state.isInWater
         state.worldTime = world.fullTime
-        state.timeOfDay = world.time
+        state.timeOfDay = world.time.toInt()
         state.isRaining = world.hasStorm()
         state.biomeTags.clear()
         when (world.environment) {
