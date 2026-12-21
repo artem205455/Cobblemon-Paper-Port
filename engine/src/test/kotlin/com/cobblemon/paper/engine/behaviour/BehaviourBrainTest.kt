@@ -6,7 +6,7 @@ import com.cobblemon.paper.engine.pokemon.PokemonFactory
 import com.cobblemon.paper.engine.visual.MoArray
 import com.cobblemon.paper.engine.visual.MoNumber
 import com.cobblemon.paper.engine.visual.MoObject
-import com.cobblemon.paper.engine.visual.MoLangScope
+import com.cobblemon.paper.engine.visual.MolangScope
 import com.cobblemon.paper.engine.visual.MoString
 import com.cobblemon.paper.engine.visual.Molang
 import com.google.gson.JsonParser

@@ -4,6 +4,9 @@ import com.cobblemon.paper.engine.battles.BattleManager
 import com.cobblemon.paper.engine.behaviour.OwnedAttacker
 import com.cobblemon.paper.engine.behaviour.OwnedBehaviour
 import com.cobblemon.paper.engine.behaviour.OwnedTaskRules
+import com.cobblemon.paper.engine.behaviour.PokemonBehaviourBundle
+import com.cobblemon.paper.engine.behaviour.PokemonBehaviourFactory
+import com.cobblemon.paper.engine.behaviour.PokemonQueryState
 import com.cobblemon.paper.engine.behaviour.WildCombat
 import com.cobblemon.paper.engine.movement.FollowerController
 import com.cobblemon.paper.engine.movement.FollowerPlacement
@@ -55,6 +58,7 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
         var lastLocation: Location,
         var defendTargetId: UUID? = null,
         var lastAttackTick: Long = 0L,
+        var behaviour: PokemonBehaviourBundle? = null,
     )
 
     private class BukkitTerrain(var world: World?) : FollowerTerrain {
@@ -110,6 +114,11 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
             if (stand != null && stand.isValid) {
                 writePayload(stand, follower)
             }
+            try {
+                follower.behaviour?.brain?.shutdown()
+            } catch (_: RuntimeException) {
+                // Best-effort cleanup on shutdown.
+            }
         }
         followers.clear()
     }
@@ -139,6 +148,7 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
         }
         follower.partySlot = slot
         follower.pokemon = current
+        refreshFollowerBehaviour(plugin, follower, findStand(follower), player)
         writePayloadIfValid(follower)
     }
 
@@ -217,6 +227,7 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
         )
         followers[follower.ownerId] = follower
         PokemonDisplay.attach(plugin, stand, pokemon)
+        refreshFollowerBehaviour(plugin, follower, stand, plugin.server.getPlayer(ownerId))
         writePayload(stand, follower)
     }
 
@@ -300,6 +311,7 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
         )
         followers[player.uniqueId] = follower
         PokemonDisplay.attach(plugin, stand, pokemon)
+        refreshFollowerBehaviour(plugin, follower, stand, player)
         VisualEffects.sendOut(
             plugin,
             location,
@@ -363,6 +375,11 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
         if (followers[follower.ownerId] === follower) {
             followers.remove(follower.ownerId)
         }
+        try {
+            follower.behaviour?.brain?.shutdown()
+        } catch (_: RuntimeException) {
+            // Best-effort cleanup when a follower is recalled.
+        }
         var stand = findStand(follower)
         if (stand == null) {
             val world = plugin.server.getWorld(follower.worldName)
@@ -417,7 +434,14 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
                 )
             ) {
                 if (followers[follower.ownerId] === follower) {
-                    followers.remove(follower.ownerId)
+                    val removed = followers.remove(follower.ownerId)
+                    if (removed != null) {
+                        try {
+                            removed.behaviour?.brain?.shutdown()
+                        } catch (_: RuntimeException) {
+                            // Best-effort cleanup for an invalid marker.
+                        }
+                    }
                 }
             }
             return
@@ -447,6 +471,7 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
         }
         follower.partySlot = slot
         follower.pokemon = current
+        refreshFollowerBehaviour(plugin, follower, stand, player)
         if (current.isFainted) {
             recallInternal(player, follower, notify = false)
             return
@@ -637,6 +662,77 @@ class FollowerService(private val plugin: CobblemonPaperPlugin) {
             pose,
             if (sleepingPose) 1.0 else 0.35,
         )
+    }
+
+    /**
+     * Builds and ticks the original behaviour brain for a released party
+     * Pokémon: original auto/species configurations and scripts execute with
+     * `is_in_party = true` and the live owner state, while the existing
+     * follower controller still owns movement and owner defence.
+     */
+    private fun refreshFollowerBehaviour(
+        plugin: CobblemonPaperPlugin,
+        follower: ActiveFollower,
+        stand: ArmorStand?,
+        player: Player?,
+    ) {
+        if (stand == null || !stand.isValid) return
+        val registry = plugin.games?.behaviours ?: return
+        val pokemon = follower.pokemon
+        val world = player?.world ?: stand.world
+        val state = follower.behaviour?.takeIf { it.pokemon === pokemon }?.state ?: PokemonQueryState()
+        state.isWild = false
+        state.isInParty = true
+        state.isPastured = false
+        state.ownerPresent = player != null
+        state.ownerUuid = follower.ownerId.toString()
+        state.ownerDistance = player?.let { stand.location.distance(it.location) } ?: Double.MAX_VALUE
+        state.ownerVisible = player?.let { stand.hasLineOfSight(it) } ?: false
+        state.isInBattle = BattleManager.battleByPlayer(follower.ownerId) != null
+        state.isInWater = stand.location.block.type == Material.WATER || stand.location.block.type == Material.LAVA
+        state.isOnGround = (player?.isOnGround ?: true) && !state.isInWater
+        state.worldTime = world.fullTime
+        state.timeOfDay = world.time
+        state.isRaining = world.hasStorm()
+        state.biomeTags.clear()
+        when (world.environment) {
+            World.Environment.NORMAL -> state.biomeTags.add("minecraft:is_overworld")
+            World.Environment.NETHER -> state.biomeTags.add("minecraft:is_nether")
+            World.Environment.THE_END -> state.biomeTags.add("minecraft:is_end")
+            else -> Unit
+        }
+        state.forcedAspects = pokemon.forcedAspects
+
+        val previous = follower.behaviour
+        if (previous != null && previous.pokemon === pokemon) {
+            val aspects = pokemon.forcedAspects.toSet()
+            try {
+                previous.brain.tick(tickCounter)
+                if (pokemon.forcedAspects != aspects) writePayloadIfValid(follower)
+            } catch (e: RuntimeException) {
+                plugin.logger.log(Level.FINE, "Follower Pokémon brain tick failed", e)
+            }
+            return
+        }
+        if (previous != null) {
+            try {
+                previous.brain.shutdown()
+            } catch (_: RuntimeException) {
+                // Best-effort cleanup of the replaced brain.
+            }
+        }
+        val bundle = try {
+            PokemonBehaviourFactory.create(registry, pokemon, state)
+        } catch (e: RuntimeException) {
+            plugin.logger.log(Level.FINE, "Could not initialize follower Pokémon behaviour brain", e)
+            return
+        }
+        follower.behaviour = bundle
+        try {
+            bundle.brain.tick(tickCounter)
+        } catch (e: RuntimeException) {
+            plugin.logger.log(Level.FINE, "Follower Pokémon brain tick failed", e)
+        }
     }
 
     private fun relocate(follower: ActiveFollower, stand: ArmorStand?, player: Player) {

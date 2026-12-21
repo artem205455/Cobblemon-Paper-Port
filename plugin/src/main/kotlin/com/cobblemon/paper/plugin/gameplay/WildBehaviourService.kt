@@ -1,6 +1,9 @@
 package com.cobblemon.paper.plugin.gameplay
 
 import com.cobblemon.paper.engine.behaviour.AlphaLevelMatching
+import com.cobblemon.paper.engine.behaviour.PokemonBehaviourBundle
+import com.cobblemon.paper.engine.behaviour.PokemonBehaviourFactory
+import com.cobblemon.paper.engine.behaviour.PokemonQueryState
 import com.cobblemon.paper.engine.behaviour.WildActivity
 import com.cobblemon.paper.engine.behaviour.WildCombat
 import com.cobblemon.paper.engine.behaviour.WildController
@@ -56,6 +59,7 @@ internal class ActiveWild(
     var lastHeldItem: Identifier? = pokemon.heldItem,
     var lastLevel: Int = pokemon.level,
     var lastMatchingPlayerId: UUID? = null,
+    var behaviour: PokemonBehaviourBundle? = null,
 )
 
 /**
@@ -95,6 +99,13 @@ class WildBehaviourService(private val plugin: CobblemonPaperPlugin) {
     fun shutdown() {
         task?.cancel()
         task = null
+        for (entry in active.values) {
+            try {
+                entry.behaviour?.brain?.shutdown()
+            } catch (_: RuntimeException) {
+                // Best-effort cleanup on shutdown.
+            }
+        }
         active.clear()
         followerCounts.clear()
     }
@@ -115,6 +126,7 @@ class WildBehaviourService(private val plugin: CobblemonPaperPlugin) {
             existing.pokemon = pokemon
             existing.controller.pokemon = pokemon
             existing.world.world = world
+            refreshBehaviour(plugin, existing, stand)
             return
         }
         // Keep the marker damageable so left-clicks fire EntityDamageByEntityEvent;
@@ -143,10 +155,74 @@ class WildBehaviourService(private val plugin: CobblemonPaperPlugin) {
             lastLevel = pokemon.level,
         )
         active[stand.uniqueId] = entry
+        refreshBehaviour(plugin, entry, stand)
+    }
+
+    /**
+     * Builds the original behaviour brain for a wild Pokémon and executes the
+     * original auto/species scripts (`apply_species_properties`,
+     * `apply_fox_properties`, `apply_bee_properties`, onAdd/onRemove).
+     */
+    private fun refreshBehaviour(plugin: CobblemonPaperPlugin, entry: ActiveWild, stand: ArmorStand?) {
+        val registry = plugin.games?.behaviours ?: return
+        val pokemon = entry.pokemon
+        val world = stand?.world ?: entry.world.world ?: return
+        val previous = entry.behaviour
+        if (previous != null && previous.pokemon === pokemon) {
+            updateBehaviourState(entry, world, previous.state)
+            try {
+                previous.brain.reapply()
+            } catch (e: RuntimeException) {
+                plugin.logger.log(Level.FINE, "Could not refresh wild Pokémon behaviour", e)
+            }
+            return
+        }
+        val state = PokemonQueryState()
+        updateBehaviourState(entry, world, state)
+        state.forcedAspects = pokemon.forcedAspects
+        val bundle = try {
+            PokemonBehaviourFactory.create(registry, pokemon, state)
+        } catch (e: RuntimeException) {
+            plugin.logger.log(Level.FINE, "Could not initialize wild Pokémon behaviour brain", e)
+            return
+        }
+        if (previous != null) {
+            try {
+                previous.brain.shutdown()
+            } catch (_: RuntimeException) {
+                // Best-effort cleanup of the replaced brain.
+            }
+        }
+        entry.behaviour = bundle
+    }
+
+    private fun updateBehaviourState(entry: ActiveWild, world: World, state: PokemonQueryState) {
+        state.isWild = true
+        state.isInParty = false
+        state.isPastured = false
+        state.isInBattle = entry.controller.inBattle
+        state.isInWater = entry.controller.medium == MoveMedium.WATER || entry.controller.medium == MoveMedium.LAVA
+        state.isOnGround = entry.controller.medium == MoveMedium.LAND
+        state.worldTime = world.fullTime
+        state.timeOfDay = world.time
+        state.isRaining = world.hasStorm()
+        state.biomeTags.clear()
+        when (world.environment) {
+            World.Environment.NORMAL -> state.biomeTags.add("minecraft:is_overworld")
+            World.Environment.NETHER -> state.biomeTags.add("minecraft:is_nether")
+            World.Environment.THE_END -> state.biomeTags.add("minecraft:is_end")
+            else -> Unit
+        }
+        state.forcedAspects = entry.pokemon.forcedAspects
     }
 
     fun unregister(standId: UUID) {
-        active.remove(standId) ?: return
+        val entry = active.remove(standId) ?: return
+        try {
+            entry.behaviour?.brain?.shutdown()
+        } catch (_: RuntimeException) {
+            // Best-effort cleanup when a wild marker is removed.
+        }
         PokemonDisplay.setStandMovement(plugin, standId, null, 0.0)
         val stand = findStand(standId)
         if (stand != null && stand.isValid) stand.removeScoreboardTag(WILD_TAG)
@@ -159,6 +235,7 @@ class WildBehaviourService(private val plugin: CobblemonPaperPlugin) {
         entry.lastAspects = pokemon.activeAspects
         entry.lastHeldItem = pokemon.heldItem
         entry.lastLevel = pokemon.level
+        refreshBehaviour(plugin, entry, findStand(entry.standId))
     }
 
     fun pauseForBattle(standId: UUID) {
@@ -304,7 +381,14 @@ class WildBehaviourService(private val plugin: CobblemonPaperPlugin) {
             if (active[entry.standId] !== entry) continue
             val stand = findStand(entry.standId)
             if (stand == null || !stand.isValid) {
-                active.remove(entry.standId)
+                val removed = active.remove(entry.standId)
+                if (removed != null) {
+                    try {
+                        removed.behaviour?.brain?.shutdown()
+                    } catch (_: RuntimeException) {
+                        // Best-effort cleanup for an invalid marker.
+                    }
+                }
                 continue
             }
             if (stand.world !== entry.world.world) {
@@ -319,6 +403,14 @@ class WildBehaviourService(private val plugin: CobblemonPaperPlugin) {
             if (!nearPlayer && !entry.controller.inBattle) {
                 clearPose(entry)
                 continue
+            }
+            entry.behaviour?.let { bundle ->
+                updateBehaviourState(entry, world, bundle.state)
+                try {
+                    bundle.brain.tick(now)
+                } catch (e: RuntimeException) {
+                    plugin.logger.log(Level.FINE, "Wild Pokémon brain tick failed", e)
+                }
             }
             val state = entry.controller.tick(now)
             applyMovement(entry, stand, state)
