@@ -1139,7 +1139,9 @@ screenshots and client logs to the `visual-verify` release.
   not yet prove: the third-person front screenshots put the camera inside
   or right behind the follower, so those frames are not usable close-ups;
   the Slowpoke (Galar) first-person frame fills the view at very close
-  range; Pikachu and Inkay are small at the crosshair distance; a distant
+  range (whether the cause is the release spot distance or the form's scale
+  still needs checking); Pikachu and Inkay are small at the crosshair
+  distance; a distant
   wild Lechonk nameplate was visible off the platform; bone animation
   smoothness, particle timing, scales of every form and sounds still need
   further graphical checks.
