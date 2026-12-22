@@ -10,8 +10,8 @@ MYSQL 8.4, ФОНОВАЯ ГЕНЕРАЦИЯ RESOURCE PACK (БЕЗ БЛОКИР�
 
 MySQL-хранилище переведено с локального fallback на реальную базу
 `db.plugged.host:3306` (`s90c21cb8_cobblemon_port`, пользователь
-`u90c21cb8_eowpKv2qnl`; пароль только в защищённом `config.yml` и панели,
-не в репозитории/логах/отчётах): добавлены проверка соединения и
+`u90c21cb8_eowpKv2qnl`; пароль только в `config.yml` с правами
+`-rw-------` (600, owner-only) и панели, не в репозитории/логах/отчётах): добавлены проверка соединения и
 schema-миграций при старте, пул с `connectionTimeout=10000`,
 `socketTimeout=30000`, `validationTimeout=5000`, `keepaliveTime=300000`,
 `maxLifetime=1800000`, `idleTimeout=600000`, `startupAttempts=3`,

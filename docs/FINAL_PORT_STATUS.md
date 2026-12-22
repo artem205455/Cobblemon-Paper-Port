@@ -15,7 +15,8 @@ saccharine logs, environment-тики saccharine leaves, wool visibility) И
 
 MySQL-хранилище переведено на реальную базу `db.plugged.host:3306`
 (`s90c21cb8_cobblemon_port`, пользователь `u90c21cb8_eowpKv2qnl`; пароль
-только в защищённом `config.yml` и панели, не в репозитории/логах/отчётах):
+только в `config.yml` с правами `-rw-------` (600, owner-only) и панели, не в
+репозитории/логах/отчётах):
 добавлены проверка соединения и schema-миграций при старте, пул с
 `connectionTimeout=10000`, `socketTimeout=30000`, `validationTimeout=5000`,
 `keepaliveTime=300000`, `maxLifetime=1800000`, `idleTimeout=600000`,
@@ -502,9 +503,9 @@ MySQL вместо локального fallback:
   `s90c21cb8_cobblemon_port`, пользователь `u90c21cb8_eowpKv2qnl` (UUID
   `4ab4dfe7-4c92-4094-a4a4-0e5f51cd7a5a`, host UUID
   `96ba1fce-d6fc-4fe3-9721-bf7e3d1714ee`, DNS `45.90.98.181`). Пароль
-  хранится только в защищённом `config.yml` на PokeLand и PokeDuel и в
-  панели; в репозитории/логах/отчётах его нет. Оба игровых сервера
-  успешно подключились к `db.plugged.host:3306`.
+  хранится только в `config.yml` на PokeLand и PokeDuel (mode `-rw-------`,
+  `600`, owner-only) и в панели; в репозитории/логах/отчётах его нет. Оба
+  игровых сервера успешно подключились к `db.plugged.host:3306`.
 - **PokeLand** (main, `gb1:20002`) и **PokeDuel** (duels, `gb1:20001`):
   `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar` `105785330` байт (SHA-256
   `d74b5ec2d81c7fa95cb147b6256105bf98e94fdb25b2b53e9d832c65e3e69286`);

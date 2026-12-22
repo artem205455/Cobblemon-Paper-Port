@@ -867,9 +867,9 @@ database instead of the local-file fallback:
   `s90c21cb8_cobblemon_port`, username `u90c21cb8_eowpKv2qnl` (UUID
   `4ab4dfe7-4c92-4094-a4a4-0e5f51cd7a5a`, host UUID
   `96ba1fce-d6fc-4fe3-9721-bf7e3d1714ee`, DNS `45.90.98.181`). The password
-  is stored only in the protected `config.yml` on PokeLand and PokeDuel and
-  in the panel's database details; it is not in this repository, logs or
-  reports. Both game servers connected successfully to
+  is stored only in `config.yml` on PokeLand and PokeDuel (mode `-rw-------`,
+  `600`, owner-only) and in the panel's database details; it is not in this
+  repository, logs or reports. Both game servers connected successfully to
   `db.plugged.host:3306`.
 - **PokeLand** (`main`, `gb1:20002`) and **PokeDuel** (`duels`, `gb1:20001`):
   `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar` is `105785330` bytes (SHA-256
