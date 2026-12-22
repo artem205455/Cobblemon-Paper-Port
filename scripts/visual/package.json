@@ -1,0 +1,9 @@
+{
+  "name": "cobblemon-paper-visual-verify",
+  "private": true,
+  "type": "module",
+  "description": "Launches the real Minecraft 1.21.11 client for graphical resource pack verification.",
+  "dependencies": {
+    "minecraft-launcher-core": "3.18.2"
+  }
+}
