@@ -44,6 +44,7 @@ object GameGuis {
     const val KIND_TM_MACHINE = "tm_machine"
     const val KIND_PASTURE = "pasture"
     const val KIND_SPAWN_EGGS = "spawn_eggs"
+    const val KIND_POKEBALLS = "pokeballs"
     private const val PAGE_SIZE = 45
     // Showdown target locators: positive slots are foes, negative slots are
     // the player's own side (in doubles -1 is slot a, the user, and -2 is the
@@ -583,6 +584,73 @@ object GameGuis {
     }
 
     // ---------------------------------------------------------------------
+    // Creative inventory — Poké Balls
+    // ---------------------------------------------------------------------
+
+    /** Paged creative-inventory style menu with every original Poké Ball item. */
+    fun openPokeballs(plugin: CobblemonPaperPlugin, player: Player, page: Int) {
+        val balls = PokeballItems.listNames()
+        if (balls.isEmpty()) {
+            player.sendMessage(Component.text("Poké Ball data is not loaded yet.", NamedTextColor.YELLOW))
+            return
+        }
+        val totalPages = ((balls.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
+        val currentPage = page.coerceIn(0, totalPages - 1)
+        val holder = GameGuiHolder(KIND_POKEBALLS, currentPage.toString())
+        val inventory = Bukkit.createInventory(
+            holder,
+            54,
+            Component.text("Creative Inventory — Poké Balls (${currentPage + 1}/$totalPages)"),
+        )
+        holder.assign(inventory)
+        val start = currentPage * PAGE_SIZE
+        for (offset in 0 until PAGE_SIZE) {
+            val id = balls.getOrNull(start + offset) ?: break
+            val item = PokeballItems.create(plugin, id, 1) ?: continue
+            inventory.setItem(offset, item)
+        }
+        if (currentPage > 0) {
+            inventory.setItem(45, icon(Material.ARROW, "Previous page", NamedTextColor.YELLOW, emptyList()))
+        }
+        inventory.setItem(49, icon(
+            Material.SNOWBALL,
+            "Poké Balls: ${balls.size}",
+            NamedTextColor.GOLD,
+            listOf(
+                "All original Cobblemon Poké Ball items.",
+                "Click a ball to put it in your inventory.",
+                "Use /pokemon eggs for the spawn-egg menu.",
+            ),
+        ))
+        if (currentPage + 1 < totalPages) {
+            inventory.setItem(50, icon(Material.ARROW, "Next page", NamedTextColor.YELLOW, emptyList()))
+        }
+        inventory.setItem(53, icon(Material.BARRIER, "Close", NamedTextColor.GRAY, emptyList()))
+        player.openInventory(inventory)
+    }
+
+    private fun handlePokeballsClick(
+        plugin: CobblemonPaperPlugin,
+        player: Player,
+        holder: GameGuiHolder,
+        rawSlot: Int,
+    ) {
+        val page = holder.data?.toIntOrNull() ?: 0
+        val balls = PokeballItems.listNames()
+        val totalPages = ((balls.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
+        when (rawSlot) {
+            45 -> openPokeballs(plugin, player, (page - 1).coerceAtLeast(0))
+            50 -> openPokeballs(plugin, player, (page + 1).coerceAtMost(totalPages - 1))
+            53 -> player.closeInventory()
+            in 0 until PAGE_SIZE -> {
+                val id = balls.getOrNull(page * PAGE_SIZE + rawSlot) ?: return
+                val item = PokeballItems.create(plugin, id, 1) ?: return
+                WorldBlockService.dropOrGive(player, item)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
     // Creative spawn-egg menu
     // ---------------------------------------------------------------------
 
@@ -737,6 +805,7 @@ object GameGuis {
             KIND_TM_MACHINE -> handleTmMachineClick(plugin, player, holder, rawSlot)
             KIND_PASTURE -> handlePastureClick(plugin, player, holder, rawSlot)
             KIND_SPAWN_EGGS -> handleSpawnEggsClick(plugin, player, holder, rawSlot)
+            KIND_POKEBALLS -> handlePokeballsClick(plugin, player, holder, rawSlot)
         }
     }
 

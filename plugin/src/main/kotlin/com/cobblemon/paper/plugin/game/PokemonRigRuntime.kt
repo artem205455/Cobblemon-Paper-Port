@@ -685,9 +685,9 @@ object PokemonRigRuntime {
             val rzJava = bone.rotation[2] + pose.rotation.getOrElse(2) { 0.0 }
             val local = dRotation(rxJava, ryJava, rzJava)
             val localScale = Vector3f(
-                pose.scale.getOrElse(0) { 1.0 }.toFloat().coerceIn(0.0001, 4.0),
-                pose.scale.getOrElse(1) { 1.0 }.toFloat().coerceIn(0.0001, 4.0),
-                pose.scale.getOrElse(2) { 1.0 }.toFloat().coerceIn(0.0001, 4.0),
+                pose.scale.getOrElse(0) { 1.0 }.toFloat().coerceIn(0.0001F, 4.0F),
+                pose.scale.getOrElse(1) { 1.0 }.toFloat().coerceIn(0.0001F, 4.0F),
+                pose.scale.getOrElse(2) { 1.0 }.toFloat().coerceIn(0.0001F, 4.0F),
             )
             // The original animation negates Y positions for Java's Y-down model space;
             // after converting to D world space the position delta is (-x, +y, +z).
