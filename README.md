@@ -1118,7 +1118,10 @@ protocol-bot CI smoke remains the client-side verification.
   machine, protocol validation, both-selection coordinator routing and a
   real Showdown PvP battle started with both decoded selections are covered
   by unit/integration tests and the Velocity JAR check. A live Velocity
-  proxy is not started in CI. On a Duels server without the Paper plugin,
+  proxy is not started in CI, though PokeVelo on the live servers runs the
+  Velocity plugin with the real routes, `Duel router ready` and listening
+  port (no live player transition through Velocity was exercised without a
+  graphical client). On a Duels server without the Paper plugin,
   the server owner's plugin must listen to `cobblemonpaper:duel` START
   messages. The Duels-server battle start uses exactly the Pokémon each
   player confirmed (the legacy single-selection API still falls back to the
