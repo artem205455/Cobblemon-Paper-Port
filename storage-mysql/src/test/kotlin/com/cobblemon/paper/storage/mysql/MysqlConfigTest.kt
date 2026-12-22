@@ -71,4 +71,82 @@ class MysqlConfigTest {
             config("db.example.com", port = 70000)
         }
     }
+
+    @Test
+    fun `pool timeouts and retry defaults are bounded and applied to the JDBC URL`() {
+        val loaded = config("db123.example.com")
+
+        assertEquals(30_000L, loaded.socketTimeoutMs)
+        assertEquals(5_000L, loaded.validationTimeoutMs)
+        assertEquals(300_000L, loaded.keepaliveTimeMs)
+        assertEquals(1_800_000L, loaded.maxLifetimeMs)
+        assertEquals(600_000L, loaded.idleTimeoutMs)
+        assertEquals(3, loaded.startupAttempts)
+        assertEquals(2_000L, loaded.startupRetryDelayMs)
+
+        val url = loaded.jdbcUrl()
+        assertTrue(url.contains("connectTimeout=10000"))
+        assertTrue(url.contains("socketTimeout=30000"))
+        assertTrue(url.contains("tcpKeepAlive=true"))
+    }
+
+    @Test
+    fun `pool timeout and retry settings are validated`() {
+        val loaded = config("db123.example.com")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            loaded.copy(validationTimeoutMs = 10_000L)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            loaded.copy(socketTimeoutMs = 500L)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            loaded.copy(keepaliveTimeMs = 15_000L)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            loaded.copy(maxLifetimeMs = 20_000L)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            loaded.copy(idleTimeoutMs = 5_000L)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            loaded.copy(startupAttempts = 0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            loaded.copy(startupRetryDelayMs = 100L)
+        }
+        assertEquals(
+            0L,
+            loaded.copy(keepaliveTimeMs = 0L, idleTimeoutMs = 0L).keepaliveTimeMs,
+        )
+    }
+
+    @Test
+    fun `transient startup failures are retried but authentication failures are not`() {
+        assertTrue(
+            MysqlConfig.isTransientStartupError(
+                java.sql.SQLTransientConnectionException("connection refused"),
+            ),
+        )
+        assertTrue(
+            MysqlConfig.isTransientStartupError(
+                java.sql.SQLException("communications link failure", "08S01"),
+            ),
+        )
+        assertTrue(
+            MysqlConfig.isTransientStartupError(
+                RuntimeException("pool failed", java.net.ConnectException("connection refused")),
+            ),
+        )
+        assertTrue(
+            !MysqlConfig.isTransientStartupError(
+                java.sql.SQLInvalidAuthorizationSpecException("access denied"),
+            ),
+        )
+        assertTrue(
+            !MysqlConfig.isTransientStartupError(
+                IllegalArgumentException("invalid schema SQL"),
+            ),
+        )
+    }
 }

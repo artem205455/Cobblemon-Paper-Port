@@ -133,6 +133,13 @@ data class PluginConfig(
             val maximumPoolSize = config.getInt("database.pool.maximumPoolSize", 10)
             val minimumIdle = config.getInt("database.pool.minimumIdle", 2)
             val connectionTimeout = config.getLong("database.pool.connectionTimeout", 10_000L)
+            val socketTimeout = config.getLong("database.pool.socketTimeout", 30_000L)
+            val validationTimeout = config.getLong("database.pool.validationTimeout", 5_000L)
+            val keepaliveTime = config.getLong("database.pool.keepaliveTime", 300_000L)
+            val maxLifetime = config.getLong("database.pool.maxLifetime", 1_800_000L)
+            val idleTimeout = config.getLong("database.pool.idleTimeout", 600_000L)
+            val startupAttempts = config.getInt("database.pool.startupAttempts", 3)
+            val startupRetryDelay = config.getLong("database.pool.startupRetryDelay", 2_000L)
             val saveIntervalSeconds = config.getInt("storage.saveIntervalSeconds", 300)
             val ioThreads = config.getInt("storage.ioThreads", 2)
 
@@ -171,6 +178,13 @@ data class PluginConfig(
                     minimumIdle = minimumIdle,
                     connectionTimeoutMs = connectionTimeout,
                     ioThreads = ioThreads,
+                    socketTimeoutMs = socketTimeout,
+                    validationTimeoutMs = validationTimeout,
+                    keepaliveTimeMs = keepaliveTime,
+                    maxLifetimeMs = maxLifetime,
+                    idleTimeoutMs = idleTimeout,
+                    startupAttempts = startupAttempts,
+                    startupRetryDelayMs = startupRetryDelay,
                 )
             } catch (e: IllegalArgumentException) {
                 throw ConfigException(e.message ?: "Invalid database configuration")

@@ -717,28 +717,43 @@ class MysqlPokemonStoreRepository private constructor(
 
         /**
          * Opens the pool and applies the schema migrations on the repository's
-         * executor. The future fails with [StorageUnavailableException] when
-         * MySQL cannot be reached or the schema cannot be applied.
+         * executor. Transient connection failures (refused, DNS, socket timeout,
+         * server restarting) are retried up to `database.pool.startupAttempts`;
+         * the future fails with [StorageUnavailableException] when MySQL cannot
+         * be reached, validated, or migrated.
          */
         fun open(config: MysqlConfig): CompletableFuture<MysqlPokemonStoreRepository> {
             val executor = Executors.newFixedThreadPool(config.ioThreads, StorageThreadFactory())
             val future = CompletableFuture.supplyAsync({
-                val dataSource = try {
-                    createDataSource(config)
-                } catch (e: RuntimeException) {
-                    throw StorageUnavailableException(
-                        "Could not create MySQL pool for ${config.host}:${config.port}/${config.database}", e
-                    )
+                var attempt = 1
+                var lastError: Exception? = null
+                while (attempt <= config.startupAttempts) {
+                    try {
+                        return@supplyAsync openChecked(config, executor)
+                    } catch (e: Exception) {
+                        lastError = e
+                        if (!MysqlConfig.isTransientStartupError(e) ||
+                            attempt >= config.startupAttempts
+                        ) {
+                            break
+                        }
+                        try {
+                            Thread.sleep(config.startupRetryDelayMs)
+                        } catch (interrupted: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                            throw StorageUnavailableException(
+                                "Interrupted while retrying MySQL at ${config.host}:${config.port}/${config.database}",
+                                interrupted,
+                            )
+                        }
+                        attempt++
+                    }
                 }
-                try {
-                    dataSource.connection.use { connection -> SchemaMigrations.apply(connection) }
-                } catch (e: Exception) {
-                    dataSource.close()
-                    throw StorageUnavailableException(
-                        "Could not initialize MySQL storage at ${config.host}:${config.port}/${config.database}", e
-                    )
-                }
-                MysqlPokemonStoreRepository(dataSource, executor)
+                throw StorageUnavailableException(
+                    "Could not connect to MySQL at ${config.host}:${config.port}/${config.database} " +
+                        "after $attempt attempt(s)",
+                    lastError,
+                )
             }, executor)
             future.whenComplete { _, error ->
                 if (error != null) {
@@ -746,6 +761,38 @@ class MysqlPokemonStoreRepository private constructor(
                 }
             }
             return future
+        }
+
+        private fun openChecked(
+            config: MysqlConfig,
+            executor: ExecutorService,
+        ): MysqlPokemonStoreRepository {
+            val dataSource = try {
+                createDataSource(config)
+            } catch (e: RuntimeException) {
+                throw StorageUnavailableException(
+                    "Could not create MySQL pool for ${config.host}:${config.port}/${config.database}", e
+                )
+            }
+            try {
+                dataSource.connection.use { connection ->
+                    val validationSeconds =
+                        ((config.validationTimeoutMs + 999L) / 1000L).toInt().coerceAtLeast(1)
+                    if (!connection.isValid(validationSeconds)) {
+                        throw StorageUnavailableException(
+                            "MySQL startup validation failed for ${config.host}:${config.port}/${config.database}",
+                            java.sql.SQLTransientConnectionException("Connection is not valid"),
+                        )
+                    }
+                    SchemaMigrations.apply(connection)
+                }
+            } catch (e: Exception) {
+                dataSource.close()
+                throw StorageUnavailableException(
+                    "Could not initialize MySQL storage at ${config.host}:${config.port}/${config.database}", e
+                )
+            }
+            return MysqlPokemonStoreRepository(dataSource, executor)
         }
 
         private fun createDataSource(config: MysqlConfig): HikariDataSource {
@@ -758,6 +805,10 @@ class MysqlPokemonStoreRepository private constructor(
                 maximumPoolSize = config.maximumPoolSize
                 minimumIdle = config.minimumIdle
                 connectionTimeout = config.connectionTimeoutMs
+                validationTimeout = config.validationTimeoutMs
+                idleTimeout = config.idleTimeoutMs
+                maxLifetime = config.maxLifetimeMs
+                keepaliveTime = config.keepaliveTimeMs
                 addDataSourceProperty("cachePrepStmts", "true")
                 addDataSourceProperty("prepStmtCacheSize", "250")
                 addDataSourceProperty("prepStmtCacheSqlLimit", "2048")

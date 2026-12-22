@@ -26,6 +26,19 @@ database:
     minimumIdle: 2
     # Milliseconds a caller waits for a pooled connection.
     connectionTimeout: 10000
+    # JDBC socket read timeout; bounds a stalled MySQL connection.
+    socketTimeout: 30000
+    # Milliseconds HikariCP validates a connection before handing it out.
+    validationTimeout: 5000
+    # Milliseconds between idle connection keepalive probes (0 disables).
+    keepaliveTime: 300000
+    # Maximum pooled connection lifetime in milliseconds.
+    maxLifetime: 1800000
+    # Idle connection eviction in milliseconds (0 disables).
+    idleTimeout: 600000
+    # Startup connection/migration attempts for transient network failures.
+    startupAttempts: 3
+    startupRetryDelay: 2000
 
 storage:
   # auto | mysql | file

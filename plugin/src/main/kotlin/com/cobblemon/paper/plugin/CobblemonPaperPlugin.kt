@@ -38,11 +38,13 @@ import com.cobblemon.paper.plugin.migration.LegacyMigrationService
 import com.cobblemon.paper.plugin.npc.WorldNpcService
 import com.cobblemon.paper.plugin.resource.ResourcePackHost
 import com.cobblemon.paper.plugin.session.PlayerSessionService
+import com.cobblemon.paper.plugin.storage.LocalStorageMigrator
 import com.cobblemon.paper.storage.mysql.MysqlPokemonStoreRepository
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.java.JavaPlugin
 import org.bukkit.scheduler.BukkitTask
+import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
@@ -429,13 +431,15 @@ class CobblemonPaperPlugin : JavaPlugin() {
                     repo as PokemonStoreRepository
                 }
             StorageType.MYSQL ->
-                MysqlPokemonStoreRepository.open(config.toMysqlConfig())
-                    .thenApply { repo -> repo as PokemonStoreRepository }
+                MysqlPokemonStoreRepository.open(config.toMysqlConfig()).thenCompose { repo ->
+                    migrateLocalStorage(directory, repo)
+                        .thenApply { repo as PokemonStoreRepository }
+                }
             StorageType.AUTO ->
                 MysqlPokemonStoreRepository.open(config.toMysqlConfig())
                     .handle { repo, error ->
                         if (error == null && repo != null) {
-                            repo as PokemonStoreRepository
+                            repo
                         } else {
                             val cause = unwrap(error ?: RuntimeException("MySQL is unavailable"))
                             val message = cause.message ?: cause.javaClass.simpleName
@@ -450,7 +454,8 @@ class CobblemonPaperPlugin : JavaPlugin() {
                     }
                     .thenCompose { repo ->
                         if (repo != null) {
-                            CompletableFuture.completedFuture(repo)
+                            migrateLocalStorage(directory, repo)
+                                .thenApply { repo as PokemonStoreRepository }
                         } else {
                             FilePokemonStoreRepository.open(directory).thenApply { fileRepo ->
                                 fileRepo as PokemonStoreRepository
@@ -459,6 +464,18 @@ class CobblemonPaperPlugin : JavaPlugin() {
                     }
         }
     }
+
+    private fun migrateLocalStorage(
+        directory: Path,
+        mysql: MysqlPokemonStoreRepository,
+    ): CompletableFuture<Void> =
+        LocalStorageMigrator(directory, mysql, logger).migrate().thenAccept { migrated ->
+            if (migrated > 0) {
+                logger.info(
+                    "Local storage migration: copied $migrated player(s) to MySQL; original JSON files kept"
+                )
+            }
+        }
 
     private fun rootCauseMessage(error: Throwable): String {
         var current = error

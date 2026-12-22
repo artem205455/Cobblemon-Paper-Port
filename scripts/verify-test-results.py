@@ -46,7 +46,7 @@ EXPECTED = {
         "com.cobblemon.paper.engine.behaviour.SaccharineLeafRulesTest": 3,
     },
     "storage-mysql": {
-        "com.cobblemon.paper.storage.mysql.MysqlConfigTest": 4,
+        "com.cobblemon.paper.storage.mysql.MysqlConfigTest": 7,
         "com.cobblemon.paper.storage.mysql.MysqlPokemonStoreRepositoryTest": 12,
     },
     "plugin": {
