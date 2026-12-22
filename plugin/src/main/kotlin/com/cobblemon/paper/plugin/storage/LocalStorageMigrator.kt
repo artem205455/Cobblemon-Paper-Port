@@ -32,12 +32,12 @@ class LocalStorageMigrator(
             return CompletableFuture.completedFuture(0)
         }
         val owners = try {
-            Files.list(localDirectory).use { stream ->
+            Files.newDirectoryStream(localDirectory).use { stream ->
                 stream
                     .filter { Files.isRegularFile(it) }
                     .map { it.fileName.toString() }
                     .filter { it.endsWith(".json") }
-                    .mapNotNull { name ->
+                    .mapNotNull { name: String ->
                         try {
                             UUID.fromString(name.removeSuffix(".json"))
                         } catch (_: IllegalArgumentException) {
@@ -45,7 +45,6 @@ class LocalStorageMigrator(
                         }
                     }
                     .sorted()
-                    .toList()
             }
         } catch (e: Exception) {
             return CompletableFuture.failedFuture(
