@@ -784,8 +784,8 @@ scripts`), builds all modules with the Gradle Wrapper, runs engine tests
 plugin tests, duel protocol tests and Velocity router tests, verifies that
 the mandatory suites actually executed (**253 tests**: engine 182,
 storage-mysql 19, plugin 30, duel-protocol 14, velocity 8, including the
-`MysqlConfigTest` pool/timeouts/retry cases and the local-JSON-to-MySQL
-migration/read-back tests, the `ResourcePackBuildServiceTest`
+`MysqlConfigTest` pool/timeouts/retry cases (local-JSON-to-MySQL migration
+read-back is verified live on PokeLand), the `ResourcePackBuildServiceTest`
 async/cache/cancellation cases and the `GeneratedResourcePackTest`
 staging/atomic-publish case), and verifies the
 resulting Shadow JAR (relocations, original data resources and indexes,
@@ -820,9 +820,10 @@ owner's servers can pull the exact verified build. The live deployment to
 `panel.plugged.host` used those release assets through the panel file-pull API.
 
 Latest green run (253 tests: engine 182, storage-mysql 19, plugin 30,
-duel-protocol 14, velocity 8, including the MySQL pool/timeout/retry tests,
-the local-JSON-to-MySQL migration read-back tests and the riding smoke
-nearest-horse selection fix; final stage full Kotlin MoLang runtime, generic
+duel-protocol 14, velocity 8, including the MySQL pool/timeout/retry tests
+and the riding smoke nearest-horse selection fix; the local-JSON-to-MySQL
+migration read-back was verified live on PokeLand; final stage full Kotlin
+MoLang runtime, generic
 BehaviourBrain executing original scripts, Pokémon fullness/metabolism/sleep/
 cooldowns lifecycle, Stage 5 owned/pasture/follower AI, slathered saccharine
 logs, saccharine leaves environment ticks and wool visibility, plus Stage 4

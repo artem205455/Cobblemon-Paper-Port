@@ -86,8 +86,8 @@ Cobblemon в resource pack (геометрия покемонов, форм, shi
 HTTP-хостингом этого пака с переиспользованием по fingerprint.
 
 Всё это подтверждено зелёным CI (сборка, **253 теста**, включая
-`MysqlConfigTest` на пул/timeouts/retry и live-миграцию, `ResourcePackBuildServiceTest`
-на фоновую сборку/кэш/отмену, Shadow JAR,
+`MysqlConfigTest` на пул/timeouts/retry, live-миграцию PokeLand,
+`ResourcePackBuildServiceTest` на фоновую сборку/кэш/отмену, Shadow JAR,
 проверка целостности ресурсов и SHA-256, smoke-запуск на реальном Paper
 1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, фоновая
 генерация пака без блокировки main-thread, встроенный pack host и
