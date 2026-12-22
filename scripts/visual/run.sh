@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Launches a real graphical Minecraft 1.21.11 client under Xvfb, joins PokeDuel
 # through the PokeVelo proxy (/duels), accepts the generated resource pack and
-# captures screenshots of Pokémon, NPCs and Poké Balls.
+# captures screenshots of followers on a clean sky platform.
 set -uo pipefail
 
 OUT="${VISUAL_OUT:-/tmp/cobblemon-visual}"
@@ -124,104 +124,68 @@ chat "/duels"
 shot 04-duels-joining 8
 shot 05-pack-prompt 4
 
-# 3. Accept PokeDuel's server resource pack prompt. The prompt may appear a few
-# seconds after the server switch, so press Enter and click the primary (left)
-# confirmation button repeatedly; once accepted these extra presses are harmless.
-for _attempt in 1 2 3 4 5 6 7 8; do
+# 3. Accept PokeDuel's server resource pack prompt. Stop pressing as soon as the
+# client log reports the server pack reload, so nothing is clicked in-game.
+pack_loaded=0
+for _attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  if grep -q 'Reloading ResourceManager:.*server/' "$MC_GAME_LOG" 2>/dev/null; then
+    pack_loaded=1
+    break
+  fi
   key Return
   click_rel 320 302
-  sleep 7
+  sleep 6
 done
+if [ "$pack_loaded" = "1" ]; then
+  echo "VISUAL_PACK_RELOAD_DETECTED $(date -u +%H:%M:%S)"
+else
+  echo "VISUAL_PACK_RELOAD_NOT_DETECTED $(date -u +%H:%M:%S)"
+fi
 shot 06-after-pack-attempts
-shot 07-pack-download 30
-shot 08-pack-reload 35
-shot 09-world 40
-shot 10-world-again 20
 
-# 4. Gameplay stages: these only work once the client reached the world.
+# Wait until the server pack's item atlas has finished loading (the startup
+# atlas is the first "items.png-atlas" line, the server pack reload the second).
+for _wait in $(seq 1 30); do
+  atlas_count="$(grep -c 'minecraft:textures/atlas/items.png-atlas' "$MC_GAME_LOG" 2>/dev/null || true)"
+  if [ "${atlas_count:-0}" -ge 2 ]; then break; fi
+  sleep 2
+done
+echo "VISUAL_ITEMS_ATLAS_COUNT ${atlas_count:-0} $(date -u +%H:%M:%S)"
+shot 07-pack-loaded 4
+shot 08-world 4
+
+# 4. Build a clean sky platform and move the player onto it.
 chat "/time set day"
 chat "/weather clear"
+chat "/fill 8 115 8 28 115 28 minecraft:light_gray_concrete"
+sleep 1
+chat "/tp ${MC_USER} 18.5 116 18.5 0 24"
+sleep 7
+shot 40-platform
 
-for species in pikachu garchomp bulbasaur slowpoke slaking sealeo; do
-  chat "/pokemon give ${MC_USER} ${species} 50"
-done
-sleep 2
-shot 11-party-given
-
-key e
-sleep 2
-shot 12-inventory
-key Escape
-sleep 1
-chat "/pokemon"
-sleep 3
-shot 13-party-gui
-key Escape
-sleep 1
-
-for ball in poke_ball great_ball ultra_ball master_ball; do
-  chat "/cobblemon ball ${ball} 10"
-done
-sleep 2
-shot 14-balls-given
-key 1
-sleep 2
-shot 15-held-ball-firstperson
-key F5
-sleep 2
-shot 16-held-ball-thirdperson-back
-key F5
-sleep 2
-shot 17-held-ball-thirdperson-front
-key F5
-sleep 1
-key e
-sleep 2
-shot 18-inventory-with-balls
-key Escape
-sleep 1
-chat "/pokemon creative"
-sleep 3
-shot 19-creative-pokeball-menu
-key Escape
-sleep 1
-
-# 5. Followers: look slightly down, then capture first and third person views.
-chat "/tp ${MC_USER} ~ ~ ~ ~ 18"
-sleep 1
-for entry in "1 pikachu" "2 garchomp" "3 bulbasaur" "4 slowpoke" "5 slaking" "6 sealeo"; do
-  slot="${entry%% *}"
-  species="${entry##* }"
+# 5. Send each party Pokémon and capture it in first person and in third person
+# from the front (the follower faces the player and stands between camera and player).
+for slot in 1 2 3 4 5 6; do
   chat "/cobblemon send ${slot}"
   sleep 4
-  shot "20-follower-${species}-firstperson"
-  key F5
-  sleep 2
-  shot "21-follower-${species}-thirdperson"
+  shot "50-follower-slot${slot}-firstperson"
   key F5
   sleep 1
+  key F5
+  sleep 2
+  shot "51-follower-slot${slot}-thirdperson-front"
   key F5
   sleep 1
   chat "/cobblemon recall"
   sleep 2
 done
 
-# 6. Original NPC trainer model, then clean the persisted placement up again.
-chat "/cobblemon npc spawn standard"
-sleep 5
-shot 30-npc-trainer-firstperson
-key F5
-sleep 2
-shot 31-npc-trainer-thirdperson
-key F5
+# 6. Return to spawn and remove the temporary platform.
+chat "/tp ${MC_USER} 0.5 72 4.5 0 0"
 sleep 1
-key F5
+chat "/fill 8 115 8 28 115 28 minecraft:air"
 sleep 1
-chat "/cobblemon npc remove standard"
-chat "/tp ${MC_USER} ~ ~ ~ ~ 0"
-
-shot 32-final
-sleep 1
+shot 60-final
 
 xdotool getwindowgeometry --shell "$WID" > "$OUT/window-geometry-end.txt" 2>&1 || true
 tail -40 "$MC_GAME_LOG" > "$OUT/minecraft-tail.log" 2>/dev/null || true
@@ -230,12 +194,15 @@ kill "$NODE_PID" 2>/dev/null || true
 pkill -f 'net.minecraft.client.main.Main' 2>/dev/null || true
 kill "$OB_PID" 2>/dev/null || true
 
-for required in 01-window.png 03-lobby.png 10-world-again.png 12-inventory.png 15-held-ball-firstperson.png 19-creative-pokeball-menu.png; do
+for required in 01-window.png 03-lobby.png 40-platform.png 50-follower-slot1-firstperson.png 51-follower-slot1-thirdperson-front.png 50-follower-slot6-firstperson.png 60-final.png; do
   if [ ! -s "$SHOTS/$required" ]; then
     echo "VISUAL_ERROR missing required screenshot $required"
     RC=1
   fi
 done
+if [ "$pack_loaded" != "1" ]; then
+  echo "VISUAL_WARNING server resource pack reload was not detected in the client log"
+fi
 if grep -qE 'MC_LAUNCH_FAILED|MC_PROCESS_CLOSE [^0]' "$LAUNCHER_LOG" 2>/dev/null; then
   echo "VISUAL_WARNING launcher reported a failure or non-zero Minecraft exit"
 fi
