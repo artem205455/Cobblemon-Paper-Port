@@ -1112,7 +1112,14 @@ async function main() {
     if (!mountDisplay) throw new Error('Riding mount has no visible Pokémon ItemDisplay model')
     const mountDisplayId = mountDisplay.id
     await sleep(700)
-    const selector = '@e[type=horse,limit=1]'
+    // The smoke world can contain other (wild) horses; select the one under
+    // the rider instead of relying on the arbitrary @e iteration order.
+    const selector = '@e[type=horse,limit=1,sort=nearest,distance=..8]'
+    log(
+      `bot position before move: ${bot.entity.position.x}, ${bot.entity.position.y}, ` +
+      `${bot.entity.position.z}; mount position: ${mount.position.x}, ` +
+      `${mount.position.y}, ${mount.position.z}`,
+    )
     const before = await entityPosition(selector)
     log(`horse position before move: ${before.x}, ${before.y}, ${before.z}`)
     // The server refuses a vehicle move more than 0.25 blocks away from its
