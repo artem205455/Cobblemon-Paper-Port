@@ -3,7 +3,7 @@ import pkg from 'minecraft-launcher-core';
 
 const { Client } = pkg;
 
-const address = process.env.MC_ADDRESS || '66.51.120.246:20001';
+const address = process.env.MC_ADDRESS || '51.159.221.195:30014';
 const username = process.env.MC_USER || 'VisualCheck';
 const uuid = process.env.MC_UUID || 'e08bd1e3-3853-38dd-bc4a-63a5e5e4b574';
 const root = process.env.MC_ROOT || '/tmp/cobblemon-visual/mc';
@@ -40,7 +40,7 @@ launcher.on('close', (code) => {
 });
 
 const options = {
-  // PokeDuel runs online-mode=false, so an offline profile is enough to join.
+  // PokeVelo runs online-mode=false, so an offline profile is enough to join.
   authorization: {
     access_token: '0',
     client_token: '0',

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Launches a real graphical Minecraft 1.21.11 client under Xvfb and captures
-# screenshots of the PokeDuel resource pack, Poké Balls and Pokémon rigs.
+# Launches a real graphical Minecraft 1.21.11 client under Xvfb, joins PokeDuel
+# through the PokeVelo proxy (/duels), accepts the generated resource pack and
+# captures screenshots of Poké Balls, party GUIs and Pokémon/NPC rigs.
 set -uo pipefail
 
 OUT="${VISUAL_OUT:-/tmp/cobblemon-visual}"
 MC_ROOT="${MC_ROOT:-$OUT/mc}"
 SHOTS="$OUT/shots"
-MC_ADDRESS="${MC_ADDRESS:-66.51.120.246:20001}"
+MC_ADDRESS="${MC_ADDRESS:-51.159.221.195:30014}"
 MC_USER="${MC_USER:-VisualCheck}"
 MC_GAME_LOG="$OUT/minecraft.log"
 LAUNCHER_LOG="$OUT/launcher.log"
@@ -113,20 +114,27 @@ click_rel() {
   sleep 0.5
 }
 
-# Initial connection and server resource pack prompt.
+# 1. Join PokeVelo, which sends the player to the PokeHub lobby.
 shot 01-window 8
-shot 02-connecting 25
-key Return
-shot 03-after-enter 4
-# If the prompt is still up, click the primary (left) confirmation button.
-click_rel 320 302
-shot 04-after-confirm 4
-shot 05-pack-download 35
-shot 06-pack-reload 40
-shot 07-world 45
-shot 08-world-again 20
+shot 02-lobby-loading 20
+shot 03-lobby 15
 
-# Gameplay stages: these only work once the client reached the world.
+# 2. Use the proxy /duels command to move from the lobby to the PokeDuel backend.
+chat "/duels"
+shot 04-duels-joining 8
+
+# 3. Accept PokeDuel's server resource pack prompt (Enter, then primary button).
+shot 05-pack-prompt 6
+key Return
+shot 06-after-pack-enter 4
+click_rel 320 302
+shot 07-after-pack-confirm 4
+shot 08-pack-download 35
+shot 09-pack-reload 40
+shot 10-world 45
+shot 11-world-again 20
+
+# 4. Gameplay stages: these only work once the client reached the world.
 chat "/time set day"
 chat "/weather clear"
 
@@ -134,16 +142,16 @@ for species in pikachu garchomp bulbasaur slowpoke slaking sealeo; do
   chat "/pokemon give ${MC_USER} ${species} 50"
 done
 sleep 2
-shot 09-party-given
+shot 12-party-given
 
 key e
 sleep 2
-shot 10-inventory
+shot 13-inventory
 key Escape
 sleep 1
 chat "/pokemon"
 sleep 3
-shot 11-party-gui
+shot 14-party-gui
 key Escape
 sleep 1
 
@@ -151,30 +159,30 @@ for ball in poke_ball great_ball ultra_ball master_ball; do
   chat "/cobblemon ball ${ball} 10"
 done
 sleep 2
-shot 12-balls-given
+shot 15-balls-given
 key 1
 sleep 2
-shot 13-held-ball-firstperson
+shot 16-held-ball-firstperson
 key F5
 sleep 2
-shot 14-held-ball-thirdperson-back
+shot 17-held-ball-thirdperson-back
 key F5
 sleep 2
-shot 15-held-ball-thirdperson-front
+shot 18-held-ball-thirdperson-front
 key F5
 sleep 1
 key e
 sleep 2
-shot 16-inventory-with-balls
+shot 19-inventory-with-balls
 key Escape
 sleep 1
 chat "/pokemon creative"
 sleep 3
-shot 17-creative-pokeball-menu
+shot 20-creative-pokeball-menu
 key Escape
 sleep 1
 
-# Followers: look slightly down, then capture first and third person views.
+# 5. Followers: look slightly down, then capture first and third person views.
 chat "/tp ${MC_USER} ~ ~ ~ ~ 18"
 sleep 1
 for entry in "1 pikachu" "2 garchomp" "3 bulbasaur" "4 slowpoke" "5 slaking" "6 sealeo"; do
@@ -182,10 +190,10 @@ for entry in "1 pikachu" "2 garchomp" "3 bulbasaur" "4 slowpoke" "5 slaking" "6 
   species="${entry##* }"
   chat "/cobblemon send ${slot}"
   sleep 4
-  shot "18-follower-${species}-firstperson"
+  shot "21-follower-${species}-firstperson"
   key F5
   sleep 2
-  shot "19-follower-${species}-thirdperson"
+  shot "22-follower-${species}-thirdperson"
   key F5
   sleep 1
   key F5
@@ -193,22 +201,22 @@ for entry in "1 pikachu" "2 garchomp" "3 bulbasaur" "4 slowpoke" "5 slaking" "6 
   chat "/cobblemon recall"
   sleep 2
 done
-chat "/tp ${MC_USER} ~ ~ ~ ~ 0"
 
-# Original NPC trainer model.
+# 6. Original NPC trainer model, then clean the persisted placement up again.
 chat "/cobblemon npc spawn standard"
 sleep 5
-shot 20-npc-trainer
+shot 23-npc-trainer
 key F5
 sleep 2
-shot 21-npc-trainer-thirdperson
+shot 24-npc-trainer-thirdperson
 key F5
 sleep 1
 key F5
 sleep 1
 chat "/cobblemon npc remove standard"
+chat "/tp ${MC_USER} ~ ~ ~ ~ 0"
 
-shot 22-final
+shot 25-final
 sleep 1
 
 xdotool getwindowgeometry --shell "$WID" > "$OUT/window-geometry-end.txt" 2>&1 || true
@@ -218,7 +226,7 @@ kill "$NODE_PID" 2>/dev/null || true
 pkill -f 'net.minecraft.client.main.Main' 2>/dev/null || true
 kill "$OB_PID" 2>/dev/null || true
 
-for required in 01-window.png 08-world-again.png 10-inventory.png 13-held-ball-firstperson.png 17-creative-pokeball-menu.png; do
+for required in 01-window.png 03-lobby.png 11-world-again.png 13-inventory.png 16-held-ball-firstperson.png 20-creative-pokeball-menu.png; do
   if [ ! -s "$SHOTS/$required" ]; then
     echo "VISUAL_ERROR missing required screenshot $required"
     RC=1

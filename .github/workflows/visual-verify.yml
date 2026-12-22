@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: visual-verify
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   visual-verify:
@@ -56,7 +56,7 @@ jobs:
       - name: Launch real Minecraft 1.21.11 client and capture screenshots
         working-directory: cobblemon-paper
         env:
-          MC_ADDRESS: 66.51.120.246:20001
+          MC_ADDRESS: 51.159.221.195:30014
           MC_USER: VisualCheck
         run: |
           set -euo pipefail
