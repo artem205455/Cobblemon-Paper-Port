@@ -12,8 +12,7 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.ItemDisplay
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
-import org.bukkit.util.Transformation
-import org.joml.AxisAngle4f
+import org.joml.Matrix4f
 import org.joml.Vector3f
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -97,10 +96,9 @@ object PokemonDisplay {
         visual.setItemStack(itemFor(model.definitionKey))
         visual.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE)
         val targetHeight = (pokemon.form.height.coerceAtLeast(0.1F) / 10.0)
-        val scale = (targetHeight / (model.height.coerceAtLeast(1.0) / 16.0))
-            .toFloat()
-            .coerceIn(0.02F, 4.0F)
-        visual.transformation = transformation(scale)
+        val matrix = staticMatrix(model.height, targetHeight)
+        visual.setTransformationMatrix(matrix)
+        val scale = matrix.getScale(Vector3f()).x
         visual.persistentDataContainer.set(scaleKey(plugin), PersistentDataType.DOUBLE, scale.toDouble())
         staticDisplays[stand.uniqueId] = visual.uniqueId
     }
@@ -128,10 +126,9 @@ object PokemonDisplay {
         display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE)
         display.setRotation(location.yaw + 180F, 0F)
         val targetHeight = (pokemon.form.height.coerceAtLeast(0.1F) / 10.0)
-        val scale = (targetHeight / (model.height.coerceAtLeast(1.0) / 16.0))
-            .toFloat()
-            .coerceIn(0.02F, 4.0F)
-        display.transformation = transformation(scale)
+        val matrix = staticMatrix(model.height, targetHeight)
+        display.setTransformationMatrix(matrix)
+        val scale = matrix.getScale(Vector3f()).x
         display.persistentDataContainer.set(scaleKey(plugin), PersistentDataType.DOUBLE, scale.toDouble())
         return display.uniqueId
     }
@@ -259,9 +256,9 @@ object PokemonDisplay {
     /** Creates or updates the original trainer model attached to an NPC stand. */
     fun attachNpc(plugin: CobblemonPaperPlugin, stand: ArmorStand, npcId: String) {
         if (!stand.isValid) return
-        val definitionKey = PokemonModels.npcDefinitionKey(npcId)
+        val model = PokemonModels.npcModel(npcId)
         val existing = existingNpcDisplay(plugin, stand)
-        if (definitionKey == null) {
+        if (model == null) {
             existing?.takeIf { it.isValid }?.remove()
             stand.persistentDataContainer.remove(npcStandDisplayKey(plugin))
             return
@@ -281,9 +278,11 @@ object PokemonDisplay {
         }
         visual.teleport(stand.location)
         visual.setRotation(stand.location.yaw + 180F, 0F)
-        visual.setItemStack(itemFor(definitionKey))
+        visual.setItemStack(itemFor(model.definitionKey))
         visual.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE)
-        visual.transformation = transformation(0.9F)
+        // Original NPC entity models use the entity model unit scale (1 unit = 1/16 block).
+        val targetHeight = model.height / (16.0 * model.fit.coerceAtLeast(1e-6))
+        visual.setTransformationMatrix(staticMatrix(model.height, targetHeight))
     }
 
     private fun existingDisplay(
@@ -310,12 +309,21 @@ object PokemonDisplay {
         return item
     }
 
-    private fun transformation(scale: Float): Transformation = Transformation(
-        Vector3f(0f, 0f, 0f),
-        AxisAngle4f(0f, 0f, 1f, 0f),
-        Vector3f(scale, scale, scale),
-        AxisAngle4f(0f, 0f, 1f, 0f),
-    )
+    /**
+     * Display transformation for a static single-item model. Generated static
+     * models are centered on the vanilla item model center (8, 8, 8), and the
+     * item display renderer applies a 0.5 scale and -0.5 block centering
+     * translation, so one model unit is 1/32 block. The scale therefore uses
+     * 32x and the translation places the model bounds center at the target
+     * height/feet origin.
+     */
+    private fun staticMatrix(modelHeight: Double, targetHeight: Double): Matrix4f {
+        val height = modelHeight.coerceAtLeast(1e-6)
+        val blockScale = targetHeight / height
+        val scale = (blockScale * 32.0).toFloat().coerceIn(0.02F, 128.0F)
+        val center = Vector3f(0f, (targetHeight * 0.5).toFloat(), 0f)
+        return Matrix4f().translate(center).scale(scale)
+    }
 
     /** Returns the marker stand that owns a visual display entity. */
     fun owner(plugin: CobblemonPaperPlugin, entity: Entity): ArmorStand? {

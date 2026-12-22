@@ -51,7 +51,7 @@ object PokemonRigRuntime {
     private class WorldBone(
         val position: Vector3f,
         val rotation: Quaternionf,
-        val scale: Float,
+        val scale: Vector3f,
     )
 
     private class ActiveRig(
@@ -340,9 +340,9 @@ object PokemonRigRuntime {
             ?: return null
         val bone = world[rigLocator.bone] ?: return null
         val rotated = org.joml.Vector3f(
-            rigLocator.position[0].toFloat() * scale,
-            rigLocator.position[1].toFloat() * scale,
-            rigLocator.position[2].toFloat() * scale,
+            (rigLocator.position[0] * scale * bone.scale.x).toFloat(),
+            (rigLocator.position[1] * scale * bone.scale.y).toFloat(),
+            (rigLocator.position[2] * scale * bone.scale.z).toFloat(),
         )
         bone.rotation.transform(rotated)
         val modelX = bone.position.x * scale + rotated.x
@@ -678,21 +678,23 @@ object PokemonRigRuntime {
         fun resolveBone(bone: PokemonModels.RigBone, visiting: Set<String>): WorldBone {
             world[bone.name]?.let { return it }
             val pose = sampled[bone.name] ?: DEFAULT_POSE
-            val rx = bone.rotation[0] + pose.rotation[0]
-            val ry = bone.rotation[1] + pose.rotation[1]
-            val rz = bone.rotation[2] + pose.rotation[2]
             val lookPitch = if (bone.name in lookBones && look != null) look[0] else 0.0
             val lookYaw = if (bone.name in lookBones && look != null) look[1] else 0.0
-            val local = Quaternionf().rotationXYZ(
-                Math.toRadians(rx + lookPitch).toFloat(),
-                Math.toRadians(ry + lookYaw).toFloat(),
-                Math.toRadians(rz).toFloat(),
+            val rxJava = bone.rotation[0] + pose.rotation.getOrElse(0) { 0.0 } + lookPitch
+            val ryJava = bone.rotation[1] + pose.rotation.getOrElse(1) { 0.0 } + lookYaw
+            val rzJava = bone.rotation[2] + pose.rotation.getOrElse(2) { 0.0 }
+            val local = dRotation(rxJava, ryJava, rzJava)
+            val localScale = Vector3f(
+                pose.scale.getOrElse(0) { 1.0 }.toFloat().coerceIn(0.0001, 4.0),
+                pose.scale.getOrElse(1) { 1.0 }.toFloat().coerceIn(0.0001, 4.0),
+                pose.scale.getOrElse(2) { 1.0 }.toFloat().coerceIn(0.0001, 4.0),
             )
-            val localScale = averageScale(pose.scale)
+            // The original animation negates Y positions for Java's Y-down model space;
+            // after converting to D world space the position delta is (-x, +y, +z).
             val delta = Vector3f(
-                (pose.position[0] * rig.fit).toFloat(),
-                (pose.position[1] * rig.fit).toFloat(),
-                (pose.position[2] * rig.fit).toFloat(),
+                (-pose.position.getOrElse(0) { 0.0 } * rig.fit).toFloat(),
+                (pose.position.getOrElse(1) { 0.0 } * rig.fit).toFloat(),
+                (pose.position.getOrElse(2) { 0.0 } * rig.fit).toFloat(),
             )
             val parentBone = bone.parent?.let { boneMap[it] }
             val parent = if (parentBone != null && parentBone.name != bone.name &&
@@ -707,18 +709,23 @@ object PokemonRigRuntime {
                     (bone.pivot[0] - parentBone.pivot[0]).toFloat() + delta.x,
                     (bone.pivot[1] - parentBone.pivot[1]).toFloat() + delta.y,
                     (bone.pivot[2] - parentBone.pivot[2]).toFloat() + delta.z,
-                ).mul(parent.scale)
+                )
+                offset.set(
+                    offset.x * parent.scale.x,
+                    offset.y * parent.scale.y,
+                    offset.z * parent.scale.z,
+                )
                 parent.rotation.transform(offset)
                 offset.add(parent.position)
                 val quat = Quaternionf(parent.rotation).mul(local)
-                WorldBone(offset, quat, parent.scale * localScale)
-            } else {
-                val position = Vector3f(
-                    bone.pivot[0].toFloat() + delta.x,
-                    bone.pivot[1].toFloat() + delta.y,
-                    bone.pivot[2].toFloat() + delta.z,
+                val scale = Vector3f(
+                    parent.scale.x * localScale.x,
+                    parent.scale.y * localScale.y,
+                    parent.scale.z * localScale.z,
                 )
-                WorldBone(position, local, localScale)
+                WorldBone(offset, quat, scale)
+            } else {
+                WorldBone(delta, local, localScale)
             }
             world[bone.name] = result
             return result
@@ -728,28 +735,27 @@ object PokemonRigRuntime {
         }
         val targetHeight = (state.pokemon.form.height.coerceAtLeast(0.1F) / 10.0).toDouble()
         val height = rig.height.coerceAtLeast(1e-6)
-        // Item models use 1 model unit = 1/16 block, while display matrix
-        // translations are in blocks. Bone positions therefore use blockScale,
-        // and the mesh scale uses the 16x larger modelScale.
         val blockScale = (targetHeight / height).toFloat()
-        val modelScale = blockScale * 16.0F
         state.lastWorld = world
         state.lastBlockScale = blockScale
-        val boneMatrices = linkedMapOf<String, Matrix4f>()
         for (bone in rig.bones) {
             val transformed = world[bone.name] ?: continue
-            val matrix = Matrix4f()
-                .translate(
-                    transformed.position.x * blockScale,
-                    transformed.position.y * blockScale,
-                    transformed.position.z * blockScale,
-                )
-                .rotate(transformed.rotation)
-                .scale((modelScale * transformed.scale).coerceAtLeast(0.0001F))
-            boneMatrices[bone.name] = matrix
             if (bone.itemKey == null) continue
             val display = state.displays[bone.name] ?: continue
             if (!display.isValid) continue
+            val matrix = displayMatrix(
+                anchorPosition = Vector3f(
+                    transformed.position.x * blockScale,
+                    transformed.position.y * blockScale,
+                    transformed.position.z * blockScale,
+                ),
+                anchorRotation = transformed.rotation,
+                anchorScale = transformed.scale,
+                modelCenter = bone.center,
+                blockScale = blockScale,
+                preTranslation = null,
+                preRotation = null,
+            )
             try {
                 display.setTransformationMatrix(matrix)
             } catch (_: RuntimeException) {
@@ -758,22 +764,24 @@ object PokemonRigRuntime {
         }
         for (bone in rig.bones) {
             if (bone.extraCubes.isEmpty()) continue
-            val boneMatrix = boneMatrices[bone.name] ?: continue
+            val transformed = world[bone.name] ?: continue
+            val anchorPosition = Vector3f(
+                transformed.position.x * blockScale,
+                transformed.position.y * blockScale,
+                transformed.position.z * blockScale,
+            )
             for (extra in bone.extraCubes) {
                 val display = state.cubeDisplays[cubeKey(bone.name, extra.index)] ?: continue
                 if (!display.isValid) continue
-                val matrix = Matrix4f(boneMatrix)
-                matrix.translate(
-                    extra.pivot[0].toFloat(),
-                    extra.pivot[1].toFloat(),
-                    extra.pivot[2].toFloat(),
-                )
-                matrix.rotate(
-                    Quaternionf().rotationXYZ(
-                        Math.toRadians(extra.rotation[0]).toFloat(),
-                        Math.toRadians(extra.rotation[1]).toFloat(),
-                        Math.toRadians(extra.rotation[2]).toFloat(),
-                    ),
+                val cubeRotation = dRotation(extra.rotation[0], extra.rotation[1], extra.rotation[2])
+                val matrix = displayMatrix(
+                    anchorPosition = anchorPosition,
+                    anchorRotation = transformed.rotation,
+                    anchorScale = transformed.scale,
+                    modelCenter = extra.center,
+                    blockScale = blockScale,
+                    preTranslation = extra.pivot,
+                    preRotation = cubeRotation,
                 )
                 try {
                     display.setTransformationMatrix(matrix)
@@ -782,6 +790,55 @@ object PokemonRigRuntime {
                 }
             }
         }
+    }
+
+    /**
+     * Full display matrix for one generated item model. The vanilla item
+     * display pipeline renders an item model with an internal 0.5 scale and
+     * -0.5 block center translation, so item model units map as
+     * `model / 32 - 0.25`. Generated models are centered on (8, 8, 8), and
+     * the local center translation compensates for that centering.
+     */
+    private fun displayMatrix(
+        anchorPosition: Vector3f,
+        anchorRotation: Quaternionf,
+        anchorScale: Vector3f,
+        modelCenter: DoubleArray,
+        blockScale: Float,
+        preTranslation: DoubleArray?,
+        preRotation: Quaternionf?,
+    ): Matrix4f {
+        val matrix = Matrix4f()
+            .translate(anchorPosition)
+            .rotate(anchorRotation)
+            .scale(anchorScale.x, anchorScale.y, anchorScale.z)
+        if (preTranslation != null && preRotation != null) {
+            matrix.translate(
+                (preTranslation[0] * blockScale).toFloat(),
+                (preTranslation[1] * blockScale).toFloat(),
+                (preTranslation[2] * blockScale).toFloat(),
+            )
+            matrix.rotate(preRotation)
+        }
+        matrix
+            .translate(
+                (modelCenter[0] * blockScale).toFloat(),
+                (modelCenter[1] * blockScale).toFloat(),
+                (modelCenter[2] * blockScale).toFloat(),
+            )
+            .scale(32.0F * blockScale)
+        return matrix
+    }
+
+    /** Java ModelPart (X then Y then Z as Rz*Ry*Rx) angles converted to D space. */
+    private fun dRotation(rxJavaDegrees: Double, ryJavaDegrees: Double, rzJavaDegrees: Double): Quaternionf {
+        val rx = Math.toRadians(-rxJavaDegrees).toFloat()
+        val ry = Math.toRadians(-ryJavaDegrees).toFloat()
+        val rz = Math.toRadians(rzJavaDegrees).toFloat()
+        return Quaternionf()
+            .rotationZ(rz)
+            .mul(Quaternionf().rotationY(ry))
+            .mul(Quaternionf().rotationX(rx))
     }
 
     /**
@@ -917,11 +974,12 @@ object PokemonRigRuntime {
         val dz = nearest.location.z - state.location.z
         val horizontal = sqrt(dx * dx + dz * dz)
         if (horizontal < 0.05) return null
-        var yaw = Math.toDegrees(atan2(dx, dz)) - state.location.yaw.toDouble()
+        val playerYaw = Math.toDegrees(atan2(-dx, dz))
+        var yaw = playerYaw - state.location.yaw.toDouble()
         while (yaw > 180.0) yaw -= 360.0
         while (yaw < -180.0) yaw += 360.0
         yaw = yaw.coerceIn(-80.0, 80.0)
-        val pitch = Math.toDegrees(atan2(dy, horizontal)).coerceIn(-60.0, 60.0)
+        val pitch = (-Math.toDegrees(atan2(dy, horizontal))).coerceIn(-60.0, 60.0)
         return doubleArrayOf(pitch, yaw)
     }
 

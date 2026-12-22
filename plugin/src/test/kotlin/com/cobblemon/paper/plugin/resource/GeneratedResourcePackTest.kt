@@ -43,6 +43,17 @@ class GeneratedResourcePackTest {
             assertTrue("assets/cobblemon/textures/item/tms/electric_tm.png" in names)
             assertTrue("assets/cobblemon/models/item/cheri_berry.json" in names)
             assertTrue("assets/cobblemon/textures/item/berries/cheri_berry.png" in names)
+            assertTrue("assets/minecraft/atlases/items.json" in names)
+            val itemAtlas = zip.getInputStream(
+                zip.getEntry("assets/minecraft/atlases/items.json"),
+            ).readBytes().toString(Charsets.UTF_8)
+            assertTrue(itemAtlas.contains("\"source\": \"pokemon\""))
+            assertTrue(itemAtlas.contains("\"source\": \"npcs\""))
+            assertTrue("assets/cobblemon/models/item/poke_ball.json" in names)
+            assertTrue("assets/cobblemon/textures/item/poke_balls/poke_ball.png" in names)
+            val collectIds = GeneratedResourcePack.collectItemIds()
+            assertTrue("poke_ball" in collectIds)
+            assertTrue("great_ball" in collectIds)
             assertTrue("assets/cobblemon/sounds.json" in names)
             assertTrue("assets/cobblemon/sounds/use_item.ogg" in names)
             assertTrue("assets/cobblemon/sounds/ride/loop/wind_loop_stereo.ogg" in names)
@@ -256,17 +267,19 @@ class GeneratedResourcePackTest {
             val mirroredElement = mirroredModel.getAsJsonArray("elements")[0].asJsonObject
             val mirroredFrom = mirroredElement.getAsJsonArray("from")
             val mirroredTo = mirroredElement.getAsJsonArray("to")
-            assertEquals(-mirrorCube.to[0], mirroredFrom[0].asDouble, 0.002)
-            assertEquals(-mirrorCube.from[0], mirroredTo[0].asDouble, 0.002)
+            val shiftX = 8.0 - mirrorCube.center[0]
+            val shiftY = 8.0 - mirrorCube.center[1]
+            val shiftZ = 8.0 - mirrorCube.center[2]
+            assertEquals(mirrorCube.from[0] + shiftX, mirroredFrom[0].asDouble, 0.002)
+            assertEquals(mirrorCube.from[1] + shiftY, mirroredFrom[1].asDouble, 0.002)
+            assertEquals(mirrorCube.from[2] + shiftZ, mirroredFrom[2].asDouble, 0.002)
+            assertEquals(mirrorCube.to[0] + shiftX, mirroredTo[0].asDouble, 0.002)
+            assertEquals(mirrorCube.to[1] + shiftY, mirroredTo[1].asDouble, 0.002)
+            assertEquals(mirrorCube.to[2] + shiftZ, mirroredTo[2].asDouble, 0.002)
             val mirroredFaces = mirroredElement.getAsJsonObject("faces")
             var checkedMirroredUv = false
             for ((face, value) in mirroredFaces.entrySet()) {
-                val raw = mirrorCube.faceUvs[face] ?: continue
-                val expected = when (face) {
-                    "east" -> mirrorCube.faceUvs["west"] ?: raw
-                    "west" -> mirrorCube.faceUvs["east"] ?: raw
-                    else -> doubleArrayOf(raw[2], raw[1], raw[0], raw[3])
-                }
+                val expected = mirrorCube.faceUvs[face] ?: continue
                 val uv = value.asJsonObject.getAsJsonArray("uv")
                 for (i in 0..3) {
                     assertEquals(expected[i], uv[i].asDouble, 0.002)
@@ -286,6 +299,21 @@ class GeneratedResourcePackTest {
 
             val meta = zip.getInputStream(zip.getEntry("pack.mcmeta")).readBytes().toString(Charsets.UTF_8)
             assertTrue(meta.contains("Cobblemon Paper Port generated item pack"))
+            assertTrue(meta.contains("\"min_format\":75"))
+            assertTrue(meta.contains("\"max_format\":75"))
+            // Ball item definitions must point at the original Cobblemon models
+            // and be created for the server-side ball items.
+            val ballsOutput = tempDir.resolve("balls.zip")
+            GeneratedResourcePack.generateForItems(ballsOutput, listOf("poke_ball", "great_ball", "ultra_ball"))
+            ZipFile(ballsOutput.toFile()).use { balls ->
+                val ballDefinition = balls.getInputStream(
+                    balls.getEntry("assets/cobblemonpaper/items/poke_ball.json"),
+                ).readBytes().toString(Charsets.UTF_8)
+                assertTrue(ballDefinition.contains("cobblemon:item/poke_ball"))
+                assertTrue(ballDefinition.contains("minecraft:model"))
+                assertTrue(balls.getEntry("assets/cobblemonpaper/models/item/poke_ball.json") == null)
+                assertTrue(balls.getEntry("assets/cobblemonpaper/textures/item/poke_ball.png") == null)
+            }
         }
     }
 

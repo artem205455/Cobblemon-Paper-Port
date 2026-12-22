@@ -43,6 +43,13 @@ object PokemonModels {
         val height: Double,
     )
 
+    /** Converted original NPC model: definition key and normalized geometry height/fit. */
+    data class NpcModel(
+        val definitionKey: String,
+        val height: Double,
+        val fit: Double,
+    )
+
     /**
      * One original geometry cube in the local space of its bone: coordinates
      * are normalized model units relative to the bone pivot and keep the
@@ -70,22 +77,27 @@ object PokemonModels {
         val to: DoubleArray,
         val faceUvs: Map<String, DoubleArray>,
         val rotation: DoubleArray,
+        /** Cube pivot in the owning bone's local D model units (normalized). */
         val pivot: DoubleArray,
+        /** Center of the generated cube element bounds in cube-local D model units. */
+        val center: DoubleArray,
         val mirror: Boolean = false,
     )
 
     data class RigBone(
         val name: String,
         val parent: String?,
-        /** Normalized bone pivot in model units from the model origin. */
+        /** Bone pivot in normalized D model units relative to the model origin. */
         val pivot: DoubleArray,
-        /** Bind rotation in degrees. */
+        /** Bind rotation in degrees (original Bedrock/Java angles). */
         val rotation: DoubleArray,
         val cubes: List<RigCube>,
         /** Per-bone item model definition key, or null when the bone has only separate cubes. */
         val itemKey: String?,
-        /** Extra per-cube displays for non-representable cube rotations. */
+        /** Extra per-cube displays for cubes with their own Bedrock rotation. */
         val extraCubes: List<RigExtraCube> = emptyList(),
+        /** Center of the generated bone element bounds in bone-local D model units. */
+        val center: DoubleArray = doubleArrayOf(0.0, 0.0, 0.0),
     )
 
     data class RigLocator(
@@ -497,68 +509,43 @@ object PokemonModels {
         shiny: Boolean = false,
     ): Rig? {
         val selected = selection(speciesId, formName, aspects, gender, shiny) ?: return null
-        val fit = selected.geometry.fit
-        val centerX = selected.geometry.centerX
-        val minY = selected.geometry.minY
-        val centerZ = selected.geometry.centerZ
-        val bones = selected.geometry.bones.map { bone ->
-            val pivot = doubleArrayOf(
-                (bone.pivot[0] - centerX) * fit,
-                (bone.pivot[1] - minY) * fit,
-                (bone.pivot[2] - centerZ) * fit,
-            )
+        val geometry = selected.geometry
+        val fit = geometry.fit
+        val bones = geometry.bones.map { bone ->
+            val pivot = dBonePivot(bone, geometry)
             val boneSlug = safeId(bone.name)
             var hasRepresentableCube = false
             val cubes = mutableListOf<RigCube>()
             val extraCubes = mutableListOf<RigExtraCube>()
             bone.cubes.forEachIndexed { cubeIndex, cube ->
-                val minX = min(cube.origin[0], cube.origin[0] + cube.size[0]) - cube.inflate
-                val minYc = min(cube.origin[1], cube.origin[1] + cube.size[1]) - cube.inflate
-                val minZ = min(cube.origin[2], cube.origin[2] + cube.size[2]) - cube.inflate
-                val maxX = max(cube.origin[0], cube.origin[0] + cube.size[0]) + cube.inflate
-                val maxY = max(cube.origin[1], cube.origin[1] + cube.size[1]) + cube.inflate
-                val maxZ = max(cube.origin[2], cube.origin[2] + cube.size[2]) + cube.inflate
-                if (maxX - minX <= 1e-9 && maxY - minYc <= 1e-9 && maxZ - minZ <= 1e-9) {
+                val bounds = dRawCubeBounds(cube, geometry)
+                val from = bounds.first
+                val to = bounds.second
+                if (from[0] == to[0] && from[1] == to[1] && from[2] == to[2]) {
                     return@forEachIndexed
                 }
-                val faceUvs = faceUvs(cube, selected.geometry.textureWidth, selected.geometry.textureHeight)
+                val faceUvs = toDModelFaceUvs(
+                    faceUvs(cube, geometry.textureWidth, geometry.textureHeight),
+                    cube.mirror,
+                )
                 if (faceUvs.isEmpty()) return@forEachIndexed
-                val localPivot = doubleArrayOf(
-                    (cube.pivot[0] - bone.pivot[0]) * fit,
-                    (cube.pivot[1] - bone.pivot[1]) * fit,
-                    (cube.pivot[2] - bone.pivot[2]) * fit,
-                )
-                val from = doubleArrayOf(
-                    (minX - centerX) * fit - pivot[0],
-                    (minYc - minY) * fit - pivot[1],
-                    (minZ - centerZ) * fit - pivot[2],
-                )
-                val to = doubleArrayOf(
-                    (maxX - centerX) * fit - pivot[0],
-                    (maxY - minY) * fit - pivot[1],
-                    (maxZ - centerZ) * fit - pivot[2],
-                )
-                cubes.add(
-                    RigCube(
-                        from = from,
-                        to = to,
-                        faceUvs = faceUvs,
-                        rotation = cube.rotation.copyOf(),
-                        pivot = localPivot,
-                        mirror = cube.mirror,
-                    ),
-                )
-                if (needsSeparateCube(cube)) {
-                    val cubeFrom = doubleArrayOf(
-                        from[0] - localPivot[0],
-                        from[1] - localPivot[1],
-                        from[2] - localPivot[2],
+                val cubePivot = dCubePivot(cube, geometry)
+                val localPivot = subtract(cubePivot, pivot)
+                if (!hasCubeRotation(cube)) {
+                    hasRepresentableCube = true
+                    cubes.add(
+                        RigCube(
+                            from = subtract(from, pivot),
+                            to = subtract(to, pivot),
+                            faceUvs = faceUvs,
+                            rotation = cube.rotation.copyOf(),
+                            pivot = localPivot,
+                            mirror = cube.mirror,
+                        ),
                     )
-                    val cubeTo = doubleArrayOf(
-                        to[0] - localPivot[0],
-                        to[1] - localPivot[1],
-                        to[2] - localPivot[2],
-                    )
+                } else {
+                    val cubeFrom = subtract(from, cubePivot)
+                    val cubeTo = subtract(to, cubePivot)
                     extraCubes.add(
                         RigExtraCube(
                             index = cubeIndex,
@@ -567,13 +554,27 @@ object PokemonModels {
                             to = cubeTo,
                             faceUvs = faceUvs,
                             rotation = cube.rotation.copyOf(),
-                            pivot = localPivot.copyOf(),
+                            pivot = localPivot,
+                            center = boundsCenter(cubeFrom, cubeTo),
                             mirror = cube.mirror,
                         ),
                     )
-                } else {
-                    hasRepresentableCube = true
                 }
+            }
+            val modelCenter = if (cubes.isEmpty()) {
+                doubleArrayOf(0.0, 0.0, 0.0)
+            } else {
+                val min = doubleArrayOf(
+                    cubes.minOf { it.from[0] },
+                    cubes.minOf { it.from[1] },
+                    cubes.minOf { it.from[2] },
+                )
+                val max = doubleArrayOf(
+                    cubes.maxOf { it.to[0] },
+                    cubes.maxOf { it.to[1] },
+                    cubes.maxOf { it.to[2] },
+                )
+                boundsCenter(min, max)
             }
             RigBone(
                 name = bone.name,
@@ -587,31 +588,20 @@ object PokemonModels {
                     null
                 },
                 extraCubes = extraCubes,
+                center = modelCenter,
             )
         }
         if (bones.none { it.itemKey != null || it.extraCubes.isNotEmpty() }) return null
         val locators = mutableListOf<RigLocator>()
-        for (bone in selected.geometry.bones) {
+        for (bone in geometry.bones) {
             if (bone.locators.isEmpty()) continue
-            val bonePivot = doubleArrayOf(
-                (bone.pivot[0] - centerX) * fit,
-                (bone.pivot[1] - minY) * fit,
-                (bone.pivot[2] - centerZ) * fit,
-            )
+            val bonePivot = dBonePivot(bone, geometry)
             for (locator in bone.locators) {
-                val absolute = doubleArrayOf(
-                    (locator.position[0] - centerX) * fit,
-                    (locator.position[1] - minY) * fit,
-                    (locator.position[2] - centerZ) * fit,
-                )
+                val absolute = dPoint(locator.position, geometry)
                 locators.add(
                     RigLocator(
                         name = locator.name,
-                        position = doubleArrayOf(
-                            absolute[0] - bonePivot[0],
-                            absolute[1] - bonePivot[1],
-                            absolute[2] - bonePivot[2],
-                        ),
+                        position = subtract(absolute, bonePivot),
                         bone = bone.name,
                     ),
                 )
@@ -620,7 +610,7 @@ object PokemonModels {
         return Rig(
             keyBase = selected.bareModelPath,
             staticItemKey = selected.definitionKey,
-            height = selected.geometry.height,
+            height = geometry.height,
             fit = fit,
             bones = bones,
             species = selected.species,
@@ -716,13 +706,13 @@ object PokemonModels {
     /**
      * Emits the per-bone item models and definitions used by the server-side
      * rig. Every cube-bearing bone of the original geometry becomes an item
-     * model whose elements are the original cubes in bone-local space; the
-     * client applies the animated bone transform sent by the server.
+     * model whose elements are the original cubes in bone-local D model space;
+     * the client applies the animated bone transform sent by the server.
      *
-     * Cubes whose rotation cannot be represented by one Java model element
-     * (multiple rotation axes or more than 45 degrees) are emitted as separate
-     * per-cube models and rendered by extra ItemDisplays with the full cube
-     * rotation composed on the server.
+     * Cubes with their own Bedrock rotation are emitted as separate per-cube
+     * models and rendered by extra ItemDisplays with the full cube rotation
+     * composed on the server, which avoids any dependence on block-model
+     * multi-axis rotation ordering.
      */
     private fun emitRigBones(
         keyBase: String,
@@ -737,25 +727,42 @@ object PokemonModels {
             if (bone.cubes.isEmpty()) continue
             val slug = safeId(bone.name)
             if (slug.isBlank()) continue
-            var hasBoneModel = false
+            val bonePivot = dBonePivot(bone, geometry)
+            val representable = mutableListOf<RawCube>()
+            val rotated = mutableListOf<Pair<Int, RawCube>>()
             bone.cubes.forEachIndexed { cubeIndex, cube ->
-                val minX = min(cube.origin[0], cube.origin[0] + cube.size[0]) - cube.inflate
-                val minY = min(cube.origin[1], cube.origin[1] + cube.size[1]) - cube.inflate
-                val minZ = min(cube.origin[2], cube.origin[2] + cube.size[2]) - cube.inflate
-                val maxX = max(cube.origin[0], cube.origin[0] + cube.size[0]) + cube.inflate
-                val maxY = max(cube.origin[1], cube.origin[1] + cube.size[1]) + cube.inflate
-                val maxZ = max(cube.origin[2], cube.origin[2] + cube.size[2]) + cube.inflate
-                if (maxX - minX <= 1e-9 && maxY - minY <= 1e-9 && maxZ - minZ <= 1e-9) {
+                val bounds = dRawCubeBounds(cube, geometry)
+                if (bounds.first[0] == bounds.second[0] &&
+                    bounds.first[1] == bounds.second[1] &&
+                    bounds.first[2] == bounds.second[2]
+                ) {
                     return@forEachIndexed
                 }
-                val faceUvs = faceUvs(cube, geometry.textureWidth, geometry.textureHeight)
-                if (faceUvs.isEmpty()) return@forEachIndexed
-                if (!needsSeparateCube(cube)) {
-                    hasBoneModel = true
-                    return@forEachIndexed
+                val uvs = faceUvs(cube, geometry.textureWidth, geometry.textureHeight)
+                if (uvs.isEmpty()) return@forEachIndexed
+                if (hasCubeRotation(cube)) {
+                    rotated.add(cubeIndex to cube)
+                } else {
+                    representable.add(cube)
                 }
+            }
+            if (representable.isNotEmpty()) {
+                val path = "${keyBase}__bone_$slug"
+                if (emitted.add(path)) {
+                    val model = buildBoneModelJson(geometry, bone, textureId)
+                    emit(
+                        "assets/$NAMESPACE/models/poke/$path.json",
+                        model.toString().toByteArray(Charsets.UTF_8),
+                    )
+                    emit(
+                        "assets/$NAMESPACE/items/poke_$path.json",
+                        definitionJson("$NAMESPACE:poke/$path").toByteArray(Charsets.UTF_8),
+                    )
+                }
+            }
+            for ((cubeIndex, cube) in rotated) {
                 val path = "${keyBase}__cube_${slug}_$cubeIndex"
-                if (!emitted.add(path)) return@forEachIndexed
+                if (!emitted.add(path)) continue
                 val model = buildExtraCubeModelJson(geometry, bone, cube, textureId)
                 emit(
                     "assets/$NAMESPACE/models/poke/$path.json",
@@ -766,18 +773,6 @@ object PokemonModels {
                     definitionJson("$NAMESPACE:poke/$path").toByteArray(Charsets.UTF_8),
                 )
             }
-            if (!hasBoneModel) continue
-            val path = "${keyBase}__bone_$slug"
-            if (!emitted.add(path)) continue
-            val model = buildBoneModelJson(geometry, bone, textureId)
-            emit(
-                "assets/$NAMESPACE/models/poke/$path.json",
-                model.toString().toByteArray(Charsets.UTF_8),
-            )
-            emit(
-                "assets/$NAMESPACE/items/poke_$path.json",
-                definitionJson("$NAMESPACE:poke/$path").toByteArray(Charsets.UTF_8),
-            )
         }
     }
 
@@ -822,15 +817,27 @@ object PokemonModels {
             ?: candidates.firstOrNull()
     }
 
-    /** Item model definition key for a world NPC id, or null when assets are absent. */
-    fun npcDefinitionKey(npcId: String): String? {
+    /** Converted original NPC model for a world NPC id, or null when assets are absent. */
+    fun npcModel(npcId: String): NpcModel? {
         val normalized = npcId.trim().lowercase(Locale.ROOT).substringAfter(':')
         for (candidate in listOf(normalized, normalized.substringBefore('_'))) {
             val entry = "$NPC_MODELS_PREFIX$candidate.geo.json"
-            if (entry in modelEntrySet) return "npc_${safeId(candidate)}"
+            if (entry !in modelEntrySet) continue
+            val geometry = geometry(entry) ?: continue
+            if (geometry.cubes.isEmpty()) continue
+            return NpcModel("npc_${safeId(candidate)}", geometry.height, geometry.fit)
         }
-        return if ("${NPC_MODELS_PREFIX}trainer.geo.json" in modelEntrySet) "npc_trainer" else null
+        val trainer = "${NPC_MODELS_PREFIX}trainer.geo.json"
+        if (trainer in modelEntrySet) {
+            val geometry = geometry(trainer) ?: return null
+            if (geometry.cubes.isEmpty()) return null
+            return NpcModel("npc_trainer", geometry.height, geometry.fit)
+        }
+        return null
     }
+
+    /** Item model definition key for a world NPC id, or null when assets are absent. */
+    fun npcDefinitionKey(npcId: String): String? = npcModel(npcId)?.definitionKey
 
     private fun parseGeometry(entry: String): Geometry? {
         val stream = PokemonModels::class.java.classLoader
@@ -935,25 +942,31 @@ object PokemonModels {
         val centerX = (minX + maxX) / 2.0
         val centerZ = (minZ + maxZ) / 2.0
         val cubes = rawCubes.mapNotNull { cube ->
+            val rawMinX = min(cube.origin[0], cube.origin[0] + cube.size[0]) - cube.inflate
+            val rawMaxX = max(cube.origin[0], cube.origin[0] + cube.size[0]) + cube.inflate
+            val rawMinY = min(cube.origin[1], cube.origin[1] + cube.size[1]) - cube.inflate
+            val rawMaxY = max(cube.origin[1], cube.origin[1] + cube.size[1]) + cube.inflate
+            val rawMinZ = min(cube.origin[2], cube.origin[2] + cube.size[2]) - cube.inflate
+            val rawMaxZ = max(cube.origin[2], cube.origin[2] + cube.size[2]) + cube.inflate
             val from = doubleArrayOf(
-                (min(cube.origin[0], cube.origin[0] + cube.size[0]) - centerX) * scale,
-                (min(cube.origin[1], cube.origin[1] + cube.size[1]) - minY) * scale,
-                (min(cube.origin[2], cube.origin[2] + cube.size[2]) - centerZ) * scale,
+                -(rawMaxX - centerX) * scale,
+                (rawMinY - minY) * scale,
+                (rawMinZ - centerZ) * scale,
             )
             val to = doubleArrayOf(
-                (max(cube.origin[0], cube.origin[0] + cube.size[0]) - centerX) * scale,
-                (max(cube.origin[1], cube.origin[1] + cube.size[1]) - minY) * scale,
-                (max(cube.origin[2], cube.origin[2] + cube.size[2]) - centerZ) * scale,
+                -(rawMinX - centerX) * scale,
+                (rawMaxY - minY) * scale,
+                (rawMaxZ - centerZ) * scale,
             )
             if (from[0] == to[0] && from[1] == to[1] && from[2] == to[2]) return@mapNotNull null
-            val faceUvs = faceUvs(cube, texW, texH)
+            val faceUvs = toDModelFaceUvs(faceUvs(cube, texW, texH), cube.mirror)
             if (faceUvs.isEmpty()) return@mapNotNull null
-            val pivot = doubleArrayOf(
-                (cube.pivot[0] - centerX) * scale,
+            val pivotD = doubleArrayOf(
+                -(cube.pivot[0] - centerX) * scale,
                 (cube.pivot[1] - minY) * scale,
                 (cube.pivot[2] - centerZ) * scale,
             )
-            Cube(from, to, faceUvs, cube.rotation.copyOf(), pivot, cube.mirror)
+            Cube(from, to, faceUvs, cube.rotation.copyOf(), pivotD, cube.mirror)
         }
         return Geometry(
             cubes = cubes,
@@ -979,21 +992,88 @@ object PokemonModels {
         return null
     }
 
-    /** True when a Bedrock cube rotation cannot be represented by one Java element. */
-    private fun needsSeparateCube(cube: RawCube): Boolean {
-        var axes = 0
-        var angle = 0.0
-        for (axis in 0..2) {
-            if (kotlin.math.abs(cube.rotation[axis]) > 1e-6) {
-                axes++
-                angle = cube.rotation[axis]
-            }
-        }
-        if (axes > 1) return true
-        return axes == 1 && kotlin.math.abs(angle) > 45.0 + 1e-6
+    /** True when a Bedrock cube has its own rotation and needs a separate ItemDisplay. */
+    private fun hasCubeRotation(cube: RawCube): Boolean =
+        cube.rotation.any { kotlin.math.abs(it) > 1e-6 }
+
+    /**
+     * Converts a point in original Bedrock geometry space into the D model space used
+     * by generated vanilla item models: Y up, Z unchanged, X negated (the original
+     * Cobblemon Java renderer applies a root (-1, -1, 1) transform).
+     */
+    private fun dPoint(point: DoubleArray, geometry: Geometry): DoubleArray = doubleArrayOf(
+        -(point[0] - geometry.centerX) * geometry.fit,
+        (point[1] - geometry.minY) * geometry.fit,
+        (point[2] - geometry.centerZ) * geometry.fit,
+    )
+
+    private fun dRawCubeBounds(cube: RawCube, geometry: Geometry): Pair<DoubleArray, DoubleArray> {
+        val inflate = cube.inflate
+        val minX = min(cube.origin[0], cube.origin[0] + cube.size[0]) - inflate
+        val maxX = max(cube.origin[0], cube.origin[0] + cube.size[0]) + inflate
+        val minY = min(cube.origin[1], cube.origin[1] + cube.size[1]) - inflate
+        val maxY = max(cube.origin[1], cube.origin[1] + cube.size[1]) + inflate
+        val minZ = min(cube.origin[2], cube.origin[2] + cube.size[2]) - inflate
+        val maxZ = max(cube.origin[2], cube.origin[2] + cube.size[2]) + inflate
+        val from = doubleArrayOf(
+            -(maxX - geometry.centerX) * geometry.fit,
+            (minY - geometry.minY) * geometry.fit,
+            (minZ - geometry.centerZ) * geometry.fit,
+        )
+        val to = doubleArrayOf(
+            -(minX - geometry.centerX) * geometry.fit,
+            (maxY - geometry.minY) * geometry.fit,
+            (maxZ - geometry.centerZ) * geometry.fit,
+        )
+        return from to to
     }
 
-    /** Mirrors Bedrock/Javacube face UVs across the cube's X plane. */
+    private fun dBonePivot(bone: Bone, geometry: Geometry): DoubleArray =
+        dPoint(bone.pivot, geometry)
+
+    private fun dCubePivot(cube: RawCube, geometry: Geometry): DoubleArray =
+        dPoint(cube.pivot, geometry)
+
+    private fun boundsCenter(from: DoubleArray, to: DoubleArray): DoubleArray = doubleArrayOf(
+        (from[0] + to[0]) / 2.0,
+        (from[1] + to[1]) / 2.0,
+        (from[2] + to[2]) / 2.0,
+    )
+
+    private fun subtract(from: DoubleArray, pivot: DoubleArray): DoubleArray = doubleArrayOf(
+        from[0] - pivot[0],
+        from[1] - pivot[1],
+        from[2] - pivot[2],
+    )
+
+    private fun flipU(uv: DoubleArray): DoubleArray = doubleArrayOf(uv[2], uv[1], uv[0], uv[3])
+
+    private fun flipV(uv: DoubleArray): DoubleArray = doubleArrayOf(uv[0], uv[3], uv[2], uv[1])
+
+    private fun flipUV(uv: DoubleArray): DoubleArray = doubleArrayOf(uv[2], uv[3], uv[0], uv[1])
+
+    /**
+     * Translates Bedrock face UVs into the face UVs of a vanilla block/item
+     * element whose geometry is in the D coordinate space. The original Java
+     * renderer converts the Bedrock cube with CubeListBuilder (Y down, then a
+     * root (-1, -1, 1) transform) into this same world orientation.
+     */
+    private fun toDModelFaceUvs(
+        base: Map<String, DoubleArray>,
+        mirror: Boolean,
+    ): Map<String, DoubleArray> {
+        val source = if (mirror) mirroredFaceUvs(base) else base
+        val result = linkedMapOf<String, DoubleArray>()
+        source["up"]?.let { result["up"] = flipU(it) }
+        source["down"]?.let { result["down"] = flipU(it) }
+        source["north"]?.let { result["north"] = flipUV(it) }
+        source["south"]?.let { result["south"] = flipUV(it) }
+        source["east"]?.let { result["west"] = flipV(it) }
+        source["west"]?.let { result["east"] = flipV(it) }
+        return result
+    }
+
+    /** Mirrors Bedrock/Javacube face UVs across the cube's X plane (CubeListBuilder.mirror). */
     private fun mirroredFaceUvs(faceUvs: Map<String, DoubleArray>): Map<String, DoubleArray> {
         val result = linkedMapOf<String, DoubleArray>()
         for ((face, uv) in faceUvs) {
@@ -1067,6 +1147,15 @@ object PokemonModels {
         )
     }
 
+    private fun addArrays(a: DoubleArray, b: DoubleArray): DoubleArray =
+        doubleArrayOf(a[0] + b[0], a[1] + b[1], a[2] + b[2])
+
+    /** Shift that puts the model bounds center at the vanilla item model center (8, 8, 8). */
+    private fun centerShift(min: DoubleArray, max: DoubleArray): DoubleArray {
+        val center = boundsCenter(min, max)
+        return doubleArrayOf(8.0 - center[0], 8.0 - center[1], 8.0 - center[2])
+    }
+
     private fun buildModelJson(geometry: Geometry, texture: String): JsonObject {
         val root = JsonObject()
         root.add("textures", JsonObject().apply {
@@ -1074,27 +1163,31 @@ object PokemonModels {
             addProperty("particle", texture)
         })
         val elements = JsonArray()
+        if (geometry.cubes.isEmpty()) {
+            root.add("elements", elements)
+            return root
+        }
+        val min = doubleArrayOf(
+            geometry.cubes.minOf { it.from[0] },
+            geometry.cubes.minOf { it.from[1] },
+            geometry.cubes.minOf { it.from[2] },
+        )
+        val max = doubleArrayOf(
+            geometry.cubes.maxOf { it.to[0] },
+            geometry.cubes.maxOf { it.to[1] },
+            geometry.cubes.maxOf { it.to[2] },
+        )
+        val shift = centerShift(min, max)
         for (cube in geometry.cubes) {
-            val from = cube.from.copyOf()
-            val to = cube.to.copyOf()
-            var faceUvs = cube.faceUvs
-            if (cube.mirror) {
-                val pivotX = cube.pivot[0]
-                val mirroredFrom = 2.0 * pivotX - to[0]
-                val mirroredTo = 2.0 * pivotX - from[0]
-                from[0] = mirroredFrom
-                to[0] = mirroredTo
-                faceUvs = mirroredFaceUvs(faceUvs)
-            }
-            val rotation = cube.rotation.copyOf()
-            bakeQuarterTurns(from, to, cube.pivot, rotation)
+            val from = addArrays(cube.from, shift)
+            val to = addArrays(cube.to, shift)
             val element = JsonObject()
             element.add("from", numberArray(from))
             element.add("to", numberArray(to))
-            addElementRotation(element, rotation, cube.pivot)
+            addElementRotation(element, cube.rotation, addArrays(cube.pivot, shift))
             val faces = JsonObject()
             for (face in FACES) {
-                val uv = faceUvs[face] ?: continue
+                val uv = cube.faceUvs[face] ?: continue
                 faces.add(face, JsonObject().apply {
                     addProperty("texture", "#layer0")
                     add("uv", numberArray(uv))
@@ -1109,52 +1202,46 @@ object PokemonModels {
     }
 
     /**
-     * Java item model elements can only rotate around one axis by at most 45
-     * degrees. Exact quarter-turn rotations are baked into the element bounds
-     * (which stays axis aligned), the remaining non-representable static
-     * rotations are approximated by the dominant axis clamped to the Java
-     * limit. Rigged Pokémon render non-representable cube rotations exactly
-     * through separate ItemDisplays instead.
+     * Static fallback item model element rotation. Bedrock/Java angles are
+     * converted to the D coordinate space and emitted with the 1.21.11
+     * multi-axis rotation fields when required (the single-axis angle limit
+     * was removed in 1.21.11).
      */
     private fun addElementRotation(element: JsonObject, rotation: DoubleArray, pivot: DoubleArray) {
-        var axisIndex = -1
-        var axisCount = 0
-        var angle = 0.0
-        for (axis in 0..2) {
-            if (kotlin.math.abs(rotation[axis]) > 1e-6) {
-                axisCount++
-                axisIndex = axis
-                if (kotlin.math.abs(rotation[axis]) > kotlin.math.abs(angle)) {
-                    angle = rotation[axis]
-                }
-            }
-        }
-        if (axisCount == 0 || axisIndex < 0) return
+        val rx = -rotation[0]
+        val ry = -rotation[1]
+        val rz = rotation[2]
+        val axes = listOf(rx, ry, rz).map { kotlin.math.abs(it) > 1e-6 }
+        if (axes.none { it }) return
         element.add("rotation", JsonObject().apply {
             add("origin", numberArray(pivot))
-            addProperty("axis", listOf("x", "y", "z")[axisIndex])
-            addProperty("angle", round(angle.coerceIn(-45.0, 45.0)))
+            if (axes.count { it } == 1) {
+                val index = axes.indexOfFirst { it }
+                addProperty("axis", listOf("x", "y", "z")[index])
+                addProperty("angle", round(listOf(rx, ry, rz)[index]))
+            } else {
+                addProperty("x", round(rx))
+                addProperty("y", round(ry))
+                addProperty("z", round(rz))
+            }
         })
     }
 
     /**
-     * Bakes rotations whose components are all multiples of 90 degrees into
-     * the cube bounds. Such rotations keep the cuboid axis aligned, so the
-     * result is exact and avoids the Java element rotation limit.
+     * Per-bone item model: cubes without their own rotation are stored relative
+     * to the bone pivot in normalized D model units and centered at the
+     * vanilla item model center (8, 8, 8). Cube face UVs already include the
+     * original Bedrock mirror flag and the Java root coordinate conversion.
+     * The server sends the animated bone transformation for this model.
      */
-    private fun bakeQuarterTurns(from: DoubleArray, to: DoubleArray, pivot: DoubleArray, rotation: DoubleArray) {
-        var any = false
-        for (axis in 0..2) {
-            val angle = rotation[axis]
-            if (kotlin.math.abs(angle) < 1e-6) continue
-            val quarter = angle / 90.0
-            if (kotlin.math.abs(quarter - Math.round(quarter)) > 1e-6) return
-            any = true
-        }
-        if (!any) return
-        val rx = rotation[0]
-        val ry = rotation[1]
-        val rz = rotation[2]
+    private fun buildBoneModelJson(geometry: Geometry, bone: Bone, texture: String): JsonObject {
+        val root = JsonObject()
+        root.add("textures", JsonObject().apply {
+            addProperty("layer0", texture)
+            addProperty("particle", texture)
+        })
+        val bonePivot = dBonePivot(bone, geometry)
+        val entries = mutableListOf<Triple<DoubleArray, DoubleArray, Map<String, DoubleArray>>>()
         val lower = doubleArrayOf(
             Double.POSITIVE_INFINITY,
             Double.POSITIVE_INFINITY,
@@ -1165,138 +1252,55 @@ object PokemonModels {
             Double.NEGATIVE_INFINITY,
             Double.NEGATIVE_INFINITY,
         )
-        for (corner in 0 until 8) {
-            val x = if ((corner and 1) == 0) from[0] else to[0]
-            val y = if ((corner and 2) == 0) from[1] else to[1]
-            val z = if ((corner and 4) == 0) from[2] else to[2]
-            var vector = doubleArrayOf(x - pivot[0], y - pivot[1], z - pivot[2])
-            vector = rotateQuarterTurn(vector, 0, rx)
-            vector = rotateQuarterTurn(vector, 1, ry)
-            vector = rotateQuarterTurn(vector, 2, rz)
-            val wx = vector[0] + pivot[0]
-            val wy = vector[1] + pivot[1]
-            val wz = vector[2] + pivot[2]
-            lower[0] = min(lower[0], wx)
-            lower[1] = min(lower[1], wy)
-            lower[2] = min(lower[2], wz)
-            upper[0] = max(upper[0], wx)
-            upper[1] = max(upper[1], wy)
-            upper[2] = max(upper[2], wz)
-        }
-        for (axis in 0..2) {
-            from[axis] = lower[axis]
-            to[axis] = upper[axis]
-            rotation[axis] = 0.0
-        }
-    }
-
-    /** Rotates a vector around an axis by a multiple of 90 degrees (X then Y then Z). */
-    private fun rotateQuarterTurn(vector: DoubleArray, axis: Int, degrees: Double): DoubleArray {
-        val quarter = (((Math.round(degrees / 90.0) % 4L) + 4L) % 4L).toInt()
-        if (quarter == 0) return vector
-        val x = vector[0]
-        val y = vector[1]
-        val z = vector[2]
-        return when (axis) {
-            0 -> when (quarter) {
-                1 -> doubleArrayOf(x, -z, y)
-                2 -> doubleArrayOf(x, -y, -z)
-                else -> doubleArrayOf(x, z, -y)
-            }
-            1 -> when (quarter) {
-                1 -> doubleArrayOf(z, y, -x)
-                2 -> doubleArrayOf(-x, y, -z)
-                else -> doubleArrayOf(-z, y, x)
-            }
-            else -> when (quarter) {
-                1 -> doubleArrayOf(-y, x, z)
-                2 -> doubleArrayOf(-x, -y, z)
-                else -> doubleArrayOf(y, -x, z)
-            }
-        }
-    }
-
-    /**
-     * Per-bone item model: cubes are stored relative to the bone pivot in
-     * normalized model units and keep their original per-cube rotation when it
-     * can be represented by a Java model element (one axis, at most 45 degrees).
-     * Mirrored cubes use mirrored geometry and UVs. Non-representable cubes
-     * are emitted separately by [buildExtraCubeModelJson] and rendered by the
-     * server-side rig with the full rotation matrix. Bone bind rotations and
-     * animation transforms are applied by the server through the ItemDisplay
-     * transformation.
-     */
-    private fun buildBoneModelJson(geometry: Geometry, bone: Bone, texture: String): JsonObject {
-        val root = JsonObject()
-        root.add("textures", JsonObject().apply {
-            addProperty("layer0", texture)
-            addProperty("particle", texture)
-        })
-        val fit = geometry.fit
-        val pivot = doubleArrayOf(
-            (bone.pivot[0] - geometry.centerX) * fit,
-            (bone.pivot[1] - geometry.minY) * fit,
-            (bone.pivot[2] - geometry.centerZ) * fit,
-        )
-        val elements = JsonArray()
         for (cube in bone.cubes) {
-            if (needsSeparateCube(cube)) continue
-            val minX = min(cube.origin[0], cube.origin[0] + cube.size[0]) - cube.inflate
-            val minY = min(cube.origin[1], cube.origin[1] + cube.size[1]) - cube.inflate
-            val minZ = min(cube.origin[2], cube.origin[2] + cube.size[2]) - cube.inflate
-            val maxX = max(cube.origin[0], cube.origin[0] + cube.size[0]) + cube.inflate
-            val maxY = max(cube.origin[1], cube.origin[1] + cube.size[1]) + cube.inflate
-            val maxZ = max(cube.origin[2], cube.origin[2] + cube.size[2]) + cube.inflate
-            val from = doubleArrayOf(
-                (minX - geometry.centerX) * fit - pivot[0],
-                (minY - geometry.minY) * fit - pivot[1],
-                (minZ - geometry.centerZ) * fit - pivot[2],
+            if (hasCubeRotation(cube)) continue
+            val bounds = dRawCubeBounds(cube, geometry)
+            val from = subtract(bounds.first, bonePivot)
+            val to = subtract(bounds.second, bonePivot)
+            if (from[0] == to[0] && from[1] == to[1] && from[2] == to[2]) continue
+            val faceUvs = toDModelFaceUvs(
+                faceUvs(cube, geometry.textureWidth, geometry.textureHeight),
+                cube.mirror,
             )
-            val to = doubleArrayOf(
-                (maxX - geometry.centerX) * fit - pivot[0],
-                (maxY - geometry.minY) * fit - pivot[1],
-                (maxZ - geometry.centerZ) * fit - pivot[2],
-            )
-            val localPivot = doubleArrayOf(
-                (cube.pivot[0] - bone.pivot[0]) * fit,
-                (cube.pivot[1] - bone.pivot[1]) * fit,
-                (cube.pivot[2] - bone.pivot[2]) * fit,
-            )
-            var faceUvs = faceUvs(cube, geometry.textureWidth, geometry.textureHeight)
             if (faceUvs.isEmpty()) continue
-            if (cube.mirror) {
-                val pivotX = localPivot[0]
-                val mirroredFrom = 2.0 * pivotX - to[0]
-                val mirroredTo = 2.0 * pivotX - from[0]
-                from[0] = mirroredFrom
-                to[0] = mirroredTo
-                faceUvs = mirroredFaceUvs(faceUvs)
+            for (axis in 0..2) {
+                lower[axis] = min(lower[axis], from[axis])
+                upper[axis] = max(upper[axis], to[axis])
             }
-            val element = JsonObject()
-            element.add("from", numberArray(from))
-            element.add("to", numberArray(to))
-            addElementRotation(element, cube.rotation, localPivot)
-            val faces = JsonObject()
-            for (face in FACES) {
-                val uv = faceUvs[face] ?: continue
-                faces.add(face, JsonObject().apply {
-                    addProperty("texture", "#layer0")
-                    add("uv", numberArray(uv))
-                })
+            entries.add(Triple(from, to, faceUvs))
+        }
+        val elements = JsonArray()
+        if (entries.isNotEmpty()) {
+            val shift = centerShift(lower, upper)
+            for (entry in entries) {
+                val from = addArrays(entry.first, shift)
+                val to = addArrays(entry.second, shift)
+                val faceUvs = entry.third
+                val element = JsonObject()
+                element.add("from", numberArray(from))
+                element.add("to", numberArray(to))
+                val faces = JsonObject()
+                for (face in FACES) {
+                    val uv = faceUvs[face] ?: continue
+                    faces.add(face, JsonObject().apply {
+                        addProperty("texture", "#layer0")
+                        add("uv", numberArray(uv))
+                    })
+                }
+                if (faces.size() == 0) continue
+                element.add("faces", faces)
+                elements.add(element)
             }
-            if (faces.size() == 0) continue
-            element.add("faces", faces)
-            elements.add(element)
         }
         root.add("elements", elements)
         return root
     }
 
     /**
-     * Per-cube model for a cube with a non-representable rotation. Geometry is
-     * relative to the cube pivot; the server composes the cube pivot
-     * translation and full three-axis cube rotation with the animated bone
-     * matrix before sending the ItemDisplay transformation matrix.
+     * Per-cube model for a cube with its own Bedrock rotation. Geometry is in
+     * cube-local D model space and centered at the item model center; the
+     * server composes the cube pivot, cube rotation and animated bone matrix
+     * before sending the ItemDisplay transformation matrix.
      */
     private fun buildExtraCubeModelJson(
         geometry: Geometry,
@@ -1309,39 +1313,18 @@ object PokemonModels {
             addProperty("layer0", texture)
             addProperty("particle", texture)
         })
-        val fit = geometry.fit
-        val minX = min(cube.origin[0], cube.origin[0] + cube.size[0]) - cube.inflate
-        val minY = min(cube.origin[1], cube.origin[1] + cube.size[1]) - cube.inflate
-        val minZ = min(cube.origin[2], cube.origin[2] + cube.size[2]) - cube.inflate
-        val maxX = max(cube.origin[0], cube.origin[0] + cube.size[0]) + cube.inflate
-        val maxY = max(cube.origin[1], cube.origin[1] + cube.size[1]) + cube.inflate
-        val maxZ = max(cube.origin[2], cube.origin[2] + cube.size[2]) + cube.inflate
-        val cubePivot = doubleArrayOf(
-            (cube.pivot[0] - geometry.centerX) * fit,
-            (cube.pivot[1] - geometry.minY) * fit,
-            (cube.pivot[2] - geometry.centerZ) * fit,
+        val cubePivot = dCubePivot(cube, geometry)
+        val bounds = dRawCubeBounds(cube, geometry)
+        val localFrom = subtract(bounds.first, cubePivot)
+        val localTo = subtract(bounds.second, cubePivot)
+        val shift = centerShift(localFrom, localTo)
+        val faceUvs = toDModelFaceUvs(
+            faceUvs(cube, geometry.textureWidth, geometry.textureHeight),
+            cube.mirror,
         )
-        val from = doubleArrayOf(
-            (minX - geometry.centerX) * fit - cubePivot[0],
-            (minY - geometry.minY) * fit - cubePivot[1],
-            (minZ - geometry.centerZ) * fit - cubePivot[2],
-        )
-        val to = doubleArrayOf(
-            (maxX - geometry.centerX) * fit - cubePivot[0],
-            (maxY - geometry.minY) * fit - cubePivot[1],
-            (maxZ - geometry.centerZ) * fit - cubePivot[2],
-        )
-        var faceUvs = faceUvs(cube, geometry.textureWidth, geometry.textureHeight)
-        if (cube.mirror) {
-            val mirroredFrom = -to[0]
-            val mirroredTo = -from[0]
-            from[0] = mirroredFrom
-            to[0] = mirroredTo
-            faceUvs = mirroredFaceUvs(faceUvs)
-        }
         val element = JsonObject()
-        element.add("from", numberArray(from))
-        element.add("to", numberArray(to))
+        element.add("from", numberArray(addArrays(localFrom, shift)))
+        element.add("to", numberArray(addArrays(localTo, shift)))
         val faces = JsonObject()
         for (face in FACES) {
             val uv = faceUvs[face] ?: continue

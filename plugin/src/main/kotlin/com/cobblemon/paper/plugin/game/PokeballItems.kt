@@ -39,6 +39,8 @@ object PokeballItems {
         "ultra_ball" to "Ultra Ball",
         "master_ball" to "Master Ball",
         "safari_ball" to "Safari Ball",
+        "sport_ball" to "Sport Ball",
+        "park_ball" to "Park Ball",
         "premier_ball" to "Premier Ball",
         "luxury_ball" to "Luxury Ball",
         "heal_ball" to "Heal Ball",
@@ -165,7 +167,8 @@ object PokeballItems {
         if (id == "master_ball") return BallBonus(255F, guaranteed = true)
         val bonus = when (id) {
             "great_ball" -> 1.5F
-            "ultra_ball", "safari_ball" -> 2F
+            "ultra_ball" -> 2F
+            "safari_ball", "sport_ball", "park_ball" -> 1.5F
             "net_ball" -> if (pokemon.form.types.any { it.path == "water" || it.path == "bug" }) 3.5F else 1F
             "dive_ball" -> if (context.inWater || context.isFishing) 3.5F else 1F
             "dusk_ball" -> if (context.isNight || context.lightLevel <= 8) 3.5F else 1F

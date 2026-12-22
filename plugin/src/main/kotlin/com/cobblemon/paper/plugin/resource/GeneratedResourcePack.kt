@@ -4,6 +4,7 @@ import com.cobblemon.paper.engine.cooking.CookingRegistry
 import com.cobblemon.paper.engine.data.SpeciesRegistry
 import com.cobblemon.paper.engine.items.GameItems
 import com.cobblemon.paper.engine.pokemon.Species
+import com.cobblemon.paper.plugin.game.PokeballItems
 import org.bukkit.NamespacedKey
 import java.awt.Color
 import java.awt.Graphics2D
@@ -50,13 +51,79 @@ data class PreparedPack(
  */
 object GeneratedResourcePack {
     const val NAMESPACE = "cobblemonpaper"
-    const val PACK_VERSION = 3
+    const val PACK_VERSION = 4
     private const val ORIGINAL_NAMESPACE = "cobblemon"
-    private const val PACK_FORMAT = 34
+    private const val PACK_FORMAT = 75
     private const val ORIGINAL_INDEX_PATH = "META-INF/cobblemon/paper/original-asset-files.txt"
     private const val POKEMON_MODEL_INDEX_PATH = "META-INF/cobblemon/paper/pokemon-model-files.txt"
     private const val ORIGINAL_RESOURCE_ROOT = "data/cobblemon/port-assets/"
     private const val ORIGINAL_COMMIT = "5aba9a9c58f657037e336151589ef5fed2e11421"
+
+    /**
+     * 1.21.11 loads item model sprites from the dedicated `minecraft:items`
+     * atlas. The vanilla file is replaced by this pack, so all vanilla sources
+     * are repeated here and the original Cobblemon Pokémon, NPC, GUI wallpaper
+     * and particle texture directories are added.
+     */
+    private val ITEM_ATLAS_JSON: String = """
+        {
+          "sources": [
+            {
+              "type": "minecraft:directory",
+              "prefix": "item/",
+              "source": "item"
+            },
+            {
+              "type": "minecraft:paletted_permutations",
+              "palette_key": "minecraft:trims/color_palettes/trim_palette",
+              "permutations": {
+                "amethyst": "minecraft:trims/color_palettes/amethyst",
+                "copper": "minecraft:trims/color_palettes/copper",
+                "copper_darker": "minecraft:trims/color_palettes/copper_darker",
+                "diamond": "minecraft:trims/color_palettes/diamond",
+                "diamond_darker": "minecraft:trims/color_palettes/diamond_darker",
+                "emerald": "minecraft:trims/color_palettes/emerald",
+                "gold": "minecraft:trims/color_palettes/gold",
+                "gold_darker": "minecraft:trims/color_palettes/gold_darker",
+                "iron": "minecraft:trims/color_palettes/iron",
+                "iron_darker": "minecraft:trims/color_palettes/iron_darker",
+                "lapis": "minecraft:trims/color_palettes/lapis",
+                "netherite": "minecraft:trims/color_palettes/netherite",
+                "netherite_darker": "minecraft:trims/color_palettes/netherite_darker",
+                "quartz": "minecraft:trims/color_palettes/quartz",
+                "redstone": "minecraft:trims/color_palettes/redstone",
+                "resin": "minecraft:trims/color_palettes/resin"
+              },
+              "textures": [
+                "minecraft:trims/items/helmet_trim",
+                "minecraft:trims/items/chestplate_trim",
+                "minecraft:trims/items/leggings_trim",
+                "minecraft:trims/items/boots_trim"
+              ]
+            },
+            {
+              "type": "minecraft:directory",
+              "prefix": "pokemon/",
+              "source": "pokemon"
+            },
+            {
+              "type": "minecraft:directory",
+              "prefix": "npcs/",
+              "source": "npcs"
+            },
+            {
+              "type": "minecraft:directory",
+              "prefix": "gui/pc/wallpaper/",
+              "source": "gui/pc/wallpaper"
+            },
+            {
+              "type": "minecraft:directory",
+              "prefix": "particle/",
+              "source": "particle"
+            }
+          ]
+        }
+    """.trimIndent()
 
     /** Machine block item ids and the vanilla block model each one uses as a fallback. */
     val BLOCK_MODELS: Map<String, String> = linkedMapOf(
@@ -212,6 +279,10 @@ object GeneratedResourcePack {
         }
         itemIds.addAll(MEDICINE_IDS)
         itemIds.add("blank_tm")
+        // Poké Ball item models/definitions: the original Cobblemon item models
+        // and textures are copied into the pack, so vanilla clients resolve the
+        // real Poké Ball models instead of missing model placeholders.
+        itemIds.addAll(PokeballItems.BALLS.keys)
         try {
             CookingRegistry.loadFromClasspath(GameItems.berries.all()).recipes.forEach { recipe ->
                 if (recipe.result.namespace == ORIGINAL_NAMESPACE) itemIds.add(recipe.result.path)
@@ -325,10 +396,16 @@ object GeneratedResourcePack {
                     }
                     put(
                         "pack.mcmeta",
-                        ("""{"pack":{"pack_format":$PACK_FORMAT,"supported_formats":[$PACK_FORMAT,99],""" +
+                        ("""{"pack":{"min_format":$PACK_FORMAT,"max_format":$PACK_FORMAT,""" +
                             """"description":"Cobblemon Paper Port generated item pack"}}"""
                             ).toByteArray(Charsets.UTF_8),
                     )
+                    if (useOriginal) {
+                        put(
+                            "assets/minecraft/atlases/items.json",
+                            ITEM_ATLAS_JSON.toByteArray(Charsets.UTF_8),
+                        )
+                    }
                     if (useOriginal) {
                         // Stream original assets straight from the JAR into the
                         // ZIP so the full 100+ MB pack never sits in memory twice.
