@@ -35,6 +35,15 @@ database data kept and local file left untouched`, `MySQL storage connected`,
 (`sort=nearest,distance=..8`) вместо произвольного `@e[type=horse,limit=1]`,
 поэтому wild-лошадь в мире не мешает проверке движения.
 
+Встроенный Resource Pack Host открыт для PokeLand (`0.0.0.0:20005`,
+`http://66.51.120.246:20005/cobblemon-paper-generated.zip`) и PokeDuel
+(`0.0.0.0:20004`, `http://66.51.120.246:20004/cobblemon-paper-generated.zip`)
+на выделенных Network Allocation; `20003` не занят. Внешняя загрузка обоих
+ZIP с отдельного хоста `fr2` (PokeVelo) подтвердила размер `169237450`
+байт и SHA-1 `492181cf8ecd0771144388a0ec52d4bb71bcd640`; временные файлы
+на PokeVelo удалены. Minecraft-клиентам URL и SHA-1 отправляются
+существующим механизмом `PlayerConnectionListener.sendResourcePack`.
+
 Дополнительно устранена блокировка main-thread при генерации resource
 pack: подготовка, генерация моделей/ZIP, публикация и fingerprint теперь
 выполняются в фоновом `ResourcePackBuildService` (staging-файл и атомарный
@@ -522,8 +531,8 @@ MySQL вместо локального fallback:
   `validationTimeout: 5000`, `keepaliveTime: 300000`,
   `maxLifetime: 1800000`, `idleTimeout: 600000`, `startupAttempts: 3`,
   `startupRetryDelay: 2000`; `storage.type` переключён с `auto` на `mysql`
-  после миграции. `resourcePack.host.enabled: false`, `bind: 127.0.0.1`,
-  `port: 8123`, `publicUrl: ""` и остальные секции не менялись.
+  после миграции. Настройки публичного Resource Pack Host перечислены ниже;
+  остальные секции не менялись.
 - **PokeDuel** (`storage.type: auto`, затем `mysql`):
   `CobblemonPaper-MySQL - Starting...` в 05:29:00, `Start completed.` в
   05:29:05, schema-миграции `1`, `2`, `3` применены в 05:29:05, engine
@@ -557,10 +566,15 @@ MySQL вместо локального fallback:
   `player_pokedex` `269` байт. Read-back проверка мигратора сравнила все
   слоты/payloads, Pokédex и PC-боксы; рестарт сохранил строки MySQL и не
   перезаписал их из локального JSON.
-- **Сеть и аллокации**: у каждого сервера только locked primary:
+- **Сеть и аллокации**: primary-аллокации не менялись и остаются locked:
   PokeHub `0.0.0.0:20000`, PokeDuel `0.0.0.0:20001`, PokeLand
-  `0.0.0.0:20002`, PokeVelo `0.0.0.0:30014`; новые аллокации не
-  создавались, `20003` не занят. DNS: `gb1.plugged.host` →
+  `0.0.0.0:20002`, PokeVelo `0.0.0.0:30014`. Через панель добавлены две
+  отдельные HTTP-аллокации: PokeLand `20005` (UUID
+  `f50e9bc9-20e7-43ea-a300-eeefdb54c75b`), PokeDuel `20004` (UUID
+  `6785773e-475c-495e-bf91-dabcaf58abe0`), обе `0.0.0.0` /
+  `gb1.plugged.host` с заметкой `Cobblemon Resource Pack Host HTTP`.
+  Панель сначала выдала `20003` для PokeLand; эта аллокация освобождена,
+  поэтому `20003` свободен и не занят. DNS: `gb1.plugged.host` →
   `66.51.120.246`, `fr2.plugged.host` → `51.159.221.195`,
   `db.plugged.host` → `45.90.98.181`. `velocity.toml` (не менялся):
   bind `0.0.0.0:30014`, `poke = "66.51.120.246:20002"`,
@@ -569,9 +583,33 @@ MySQL вместо локального fallback:
   cobblemonpaper:duel, server Duels)`, `Listening on ...:30014`, `Done`;
   PokeHub загрузил FancyNpcs 2.13.0 и MCKotlin-Paper 1.5.1 и стартовал на
   `0.0.0.0:20000` с `Done`; PokeLand/PokeDuel сообщают `Cobblemon engine
-  ready: 1025 species loaded, MySQL storage connected, Showdown ready=true.`
-  и `Built-in resource pack host started` на `127.0.0.1:8123`, без
-  MySQL fallback предупреждений и без Watchdog.
+  ready: 1025 species loaded, MySQL storage connected, Showdown ready=true.`,
+  без MySQL fallback предупреждений и без Watchdog.
+- **Публичный Resource Pack Host**: в обоих `config.yml` (mode `600`)
+  установлены `resourcePack.host.enabled: true`, `bind: "0.0.0.0"`,
+  `publicUrl` и пустые внешние `modernUrl`/`viaUrl`/`legacyUrl`:
+  - PokeLand: port `20005`, `publicUrl:
+    "http://66.51.120.246:20005/cobblemon-paper-generated.zip"`; свежий лог
+    08:26:11: `Built-in resource pack host started at
+    http://66.51.120.246:20005/cobblemon-paper-generated.zip
+    (0.0.0.0:20005, 248817 files, SHA1
+    492181cf8ecd0771144388a0ec52d4bb71bcd640)`.
+  - PokeDuel: port `20004`, `publicUrl:
+    "http://66.51.120.246:20004/cobblemon-paper-generated.zip"`; свежий лог
+    08:26:49: `Built-in resource pack host started at
+    http://66.51.120.246:20004/cobblemon-paper-generated.zip
+    (0.0.0.0:20004, 248817 files, SHA1
+    492181cf8ecd0771144388a0ec52d4bb71bcd640)`.
+  - **Внешняя загрузка подтверждена**: PokeVelo (`fr2`) скачал оба
+    публичных URL через panel `files/pull`; оба ZIP весят ровно `169237450`
+    байт, SHA-1 скачанных байтов — `492181cf8ecd0771144388a0ec52d4bb71bcd640`
+    (совпадает с логом/CI). Временные файлы `/public-pack-pokeland.zip` и
+    `/public-pack-pokeduel.zip` на PokeVelo удалены.
+  - Minecraft-клиенты получают URL и hash через существующий
+    `PlayerConnectionListener.sendResourcePack`: `ResourcePackHost.urlFor()`
+    возвращает настроенный `publicUrl`, а `player.setResourcePack(url,
+    resourcePackHostSha1)` передаёт SHA-1; HTTP-хост отдаёт
+    `/cobblemon-paper-generated.zip` с `X-Pack-SHA1`.
 - **Ранее (история)**: тест PokeDuel со свежим кэшем и развёртывание
   `fedc46c` выполнялись до MySQL-миграции с локальным file storage
   (MySQL `127.0.0.1:3306` тогда был недоступен); их логи и JAR сохранены
@@ -614,15 +652,17 @@ MySQL вместо локального fallback:
   `Done`. В `velocity.toml` зарегистрированы `poke`, `Duels`, `lobby`,
   `try = ["lobby"]` (имя сервера исправлено на `Duels`, которое ищет
   Velocity-плагин).
-- Встроенный pack host слушает `127.0.0.1:8123`; для обычных клиентов
-  ещё нужен публичный порт или `resourcePack.host.publicUrl`.
+- Встроенный pack host теперь слушает `0.0.0.0:20005` (PokeLand) и
+  `0.0.0.0:20004` (PokeDuel) с публичными URL выше; внешняя загрузка обоих
+  ZIP подтверждена по размеру и SHA-1. Хост по-прежнему работает по plain
+  HTTP без CDN/HTTPS termination.
 - Live-проверка выполнена через panel API (`/resources`, `/logs`,
   `/files/stat`, `/files/contents`, `/files/copy`, `/files/delete`,
-  `/files/pull`, `/power`, `/command`, `/allocations` и read-only
-  `/explorer/schema` + `/explorer/query`) и DNS over HTTPS: все четыре
-  сервера в состоянии `running`. Реальный графический Minecraft-клиент на
-  live-серверах не запускался; клиентская проверка остаётся протокольным
-  ботом в CI.
+  `/files/download`, `/files/pull`, `/files/list`, `/files/chmod`, `/power`,
+  `/command`, `/allocations` и read-only `/explorer/schema` +
+  `/explorer/query`) и DNS over HTTPS: все четыре сервера в состоянии
+  `running`. Реальный графический Minecraft-клиент на live-серверах не
+  запускался; клиентская проверка остаётся протокольным ботом в CI.
 
 ## 1. Что реализовано и проверено CI
 
@@ -995,9 +1035,9 @@ MySQL вместо локального fallback:
   запись fingerprint только после успешной генерации, `isActive`/`cancel`/
   `close`, логи прогресса/ошибок; не использует Bukkit/Paper API.
 - `ResourcePackHost`: встроенный JDK `com.sun.net.httpserver.HttpServer`
-  (по умолчанию выключен: `resourcePack.host.enabled: false`,
-  `bind: 127.0.0.1`, `port: 8123`, `publicUrl: ""`, но авто-стартует для
-  старых конфигов без внешнего URL), планирует фоновую сборку и сразу
+  (значения по умолчанию: `resourcePack.host.enabled: true`,
+  `bind: 0.0.0.0`, `port: 8123`, `publicUrl: ""`; старые конфиги с
+  `enabled: false` без внешнего URL тоже авто-стартуют), планирует фоновую сборку и сразу
   возвращается, не блокируя main-thread; генерирует или переиспользует по
   fingerprint
   `plugins/Cobblemon/resourcepack/cobblemon-paper-generated.zip` (sidecar
@@ -1274,9 +1314,12 @@ MySQL вместо локального fallback:
   выполняется только при заданных `migration.autoWorldDirectory`/
   `autoDatabaseDirectory`/`autoDatabasePlayer`.
 - **Resource pack**: встроенный HTTP-хостинг (`com.sun.net.httpserver.
-  HttpServer`) есть, переиспользует ZIP по fingerprint, но выключен по
-  умолчанию, без CDN и HTTPS; для внешних игроков нужен `publicUrl` или
-  доступный bind, а также открытый firewall-порт.
+  HttpServer`) переиспользует ZIP по fingerprint; на live PokeLand и
+  PokeDuel он включён и доступен по публичным аллокациям `20005`/`20004`
+  (`bind: 0.0.0.0`, явный `publicUrl`), внешняя загрузка обоих ZIP
+  подтверждена по размеру и SHA-1. Ограничения: нет CDN и HTTPS
+  termination; на других серверах/конфигах по умолчанию хост всё ещё
+  требует `publicUrl` или доступного bind и открытого firewall-порта.
 - **Duels через Velocity**: Paper-часть, приглашение/принятие/отказ, выбор
   в два клика, экраны ожидания/отсчёта, отправка `cobblemonpaper:duel` с
   обоими выборами и уведомления обоим игрокам проверены в реальном Paper
@@ -1360,11 +1403,20 @@ MySQL вместо локального fallback:
       Cobblemon; все четыре сервера `running`, свежие логи PokeLand/PokeDuel
       содержат `Cobblemon engine ready` (1025 species, MySQL storage
       connected, Showdown ready=true), лог PokeVelo — `Duel router ready`
-      (`Duels`) и `Listening on ...:30014`; аллокации 20000/20001/20002/
-      30014 не менялись, `20003` не занят.
-- [ ] Публичный resource-pack URL/порт для PokeLand/PokeDuel (сейчас
-      встроенный pack host слушает `127.0.0.1:8123`; нужен проброс порта
-      или `resourcePack.host.publicUrl`).
+      (`Duels`) и `Listening on ...:30014`; primary-аллокации
+      20000/20001/20002/30014 не менялись, добавлены 20005 (PokeLand) и
+      20004 (PokeDuel), `20003` свободен.
+- [x] Публичный resource-pack URL/порт для PokeLand/PokeDuel: PokeLand
+      `http://66.51.120.246:20005/cobblemon-paper-generated.zip`
+      (`bind: 0.0.0.0`, allocation `20005`), PokeDuel
+      `http://66.51.120.246:20004/cobblemon-paper-generated.zip`
+      (`bind: 0.0.0.0`, allocation `20004`); `resourcePack.host.enabled:
+      true`. Внешняя загрузка с PokeVelo (`fr2`) через panel `files/pull`
+      скачала оба ZIP: `169237450` байт, SHA-1
+      `492181cf8ecd0771144388a0ec52d4bb71bcd640`; временные файлы удалены.
+      URL и SHA-1 передаются Minecraft-клиентам через
+      `PlayerConnectionListener.sendResourcePack` (`ResourcePackHost.urlFor()`
+      → `publicUrl`, `setResourcePack(url, resourcePackHostSha1)`).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
@@ -1398,14 +1450,19 @@ MySQL вместо локального fallback:
       `store_slots=2`, `player_data=1`, `player_pokedex=1`, `PARTY` slot 0
       Pikachu Lv.100 и `PC` slot 0 Pikachu Lv.1, payload version 1;
       целостность payload подтверждена read-back проверкой мигратора.
-- [x] Сеть/аллокации: PokeHub `20000`, PokeDuel `20001`, PokeLand `20002`,
-      PokeVelo `30014` (только locked primary, `20003` не занят, аллокации
-      не менялись); DNS `gb1.plugged.host=66.51.120.246`,
+- [x] Сеть/аллокации: primary PokeHub `20000`, PokeDuel `20001`, PokeLand
+      `20002`, PokeVelo `30014` (locked, не менялись); добавлены HTTP
+      аллокации PokeDuel `20004` (UUID `6785773e-475c-495e-bf91-dabcaf58abe0`)
+      и PokeLand `20005` (UUID `f50e9bc9-20e7-43ea-a300-eeefdb54c75b`),
+      обе `0.0.0.0`/`gb1.plugged.host`, заметка `Cobblemon Resource Pack
+      Host HTTP`; временно выданная `20003` освобождена, `20003` не занят.
+      DNS `gb1.plugged.host=66.51.120.246`,
       `fr2.plugged.host=51.159.221.195`, `db.plugged.host=45.90.98.181`;
       `velocity.toml` маршрутизирует `poke`/`Duels`/`lobby` на реальные
       адреса, `try=["lobby"]`; свежие логи PokeVelo/PokeHub/PokeLand/
-      PokeDuel подтверждают `Duel router ready`, `Done`, MySQL storage и
-      отсутствие ошибок маршрутизации/портов.
+      PokeDuel подтверждают `Duel router ready`, `Done`, MySQL storage,
+      публичный pack host на `0.0.0.0:20005`/`0.0.0.0:20004` и отсутствие
+      ошибок маршрутизации/портов.
 - [x] Smoke riding-шаг выбирает управляемую лошадь под всадником
       (`sort=nearest,distance=..8`), а не произвольный `@e`, поэтому
       wild-лошадь в smoke-мире не ломает проверку движения; CI `dbfa595`

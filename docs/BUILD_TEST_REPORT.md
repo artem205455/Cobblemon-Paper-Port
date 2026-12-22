@@ -30,6 +30,15 @@ player_pokedex; исходный локальный JSON (`2935` байт) и ba
 выбирается ближайшая лошадь под всадником (`sort=nearest,distance=..8`),
 поэтому wild-лошадь в мире не мешает проверке движения.
 
+Встроенный Resource Pack Host открыт на PokeLand (`0.0.0.0:20005`,
+`http://66.51.120.246:20005/cobblemon-paper-generated.zip`) и PokeDuel
+(`0.0.0.0:20004`, `http://66.51.120.246:20004/cobblemon-paper-generated.zip`)
+на выделенных Network Allocation; `20003` не занят. Внешняя загрузка обоих
+ZIP с PokeVelo (`fr2`) через panel `files/pull` подтвердила `169237450`
+байт и SHA-1 `492181cf8ecd0771144388a0ec52d4bb71b640`; временные файлы
+на PokeVelo удалены. URL и SHA-1 передаются Minecraft-клиентам через
+`PlayerConnectionListener.sendResourcePack`.
+
 Исправлена блокировка main-thread генерацией resource pack: подготовка,
 генерация моделей/ZIP, подсчёт SHA-1, запись fingerprint и публикация
 вынесены в фоновый `ResourcePackBuildService`; ZIP пишется в staging-файл
@@ -842,10 +851,12 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   игрока в имени/пути требуют `migrate file <player>` или override.
 - Встроенный хостинг resource pack: JDK `HttpServer` отдаёт пак по
   `resourcePack.host.bind:port` или `publicUrl`; генерация/публикация идёт
-  в фоновом executor'е и хост стартует только после готового архива, но
-  сам хост выключен по умолчанию (авто-старт для старых конфигов без
-  внешнего URL), без CDN и HTTPS; на live PokeLand/PokeDuel слушает
-  `127.0.0.1:8123`, нужен публичный порт или `resourcePack.host.publicUrl`.
+  в фоновом executor'е и хост стартует только после готового архива. На
+  live PokeLand/PokeDuel он включён и слушает `0.0.0.0:20005`/`0.0.0.0:20004`
+  с публичными URL выше; внешняя загрузка обоих ZIP подтверждена по размеру
+  и SHA-1. Ограничения: нет CDN и HTTPS termination; на других
+  серверах/конфигах по умолчанию хост всё ещё требует `publicUrl` или
+  доступного bind и открытого firewall-порта.
 - Длительная работа под нагрузкой и утечки потоков/соединений (проверены
   запуск, reload, клиентский сценарий и остановка).
 - **Duels через Velocity**: живой Velocity-прокси в CI не поднимался;

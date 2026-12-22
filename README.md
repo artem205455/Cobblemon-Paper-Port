@@ -889,9 +889,8 @@ database instead of the local-file fallback:
   `validationTimeout: 5000`, `keepaliveTime: 300000`,
   `maxLifetime: 1800000`, `idleTimeout: 600000`, `startupAttempts: 3`,
   `startupRetryDelay: 2000`; `storage.type` was switched from `auto` to
-  `mysql` after the migration. `resourcePack.host.enabled: false`,
-  `bind: 127.0.0.1`, `port: 8123`, `publicUrl: ""` and the other sections
-  are unchanged.
+  `mysql` after the migration. The public Resource Pack Host settings are
+  listed below; all other sections are unchanged.
 - **PokeDuel deployment** (`storage.type: auto` first, then `mysql`):
   `CobblemonPaper-MySQL - Starting...` at 05:29:00 and `Start completed.`
   at 05:29:05; schema migrations `1`, `2` and `3` applied at 05:29:05;
@@ -928,10 +927,15 @@ database instead of the local-file fallback:
   migrator's read-back integrity check covered store slots/payloads, Pokédex
   and PC boxes, and the restart kept the database rows without re-copying or
   overwriting them from the local JSON file.
-- **Network and allocations**: each server has only its locked primary
-  allocation: PokeHub `0.0.0.0:20000`, PokeDuel `0.0.0.0:20001`, PokeLand
-  `0.0.0.0:20002`, PokeVelo `0.0.0.0:30014`; no allocation was created or
-  changed and `20003` is not allocated. DNS: `gb1.plugged.host` →
+- **Network and allocations**: primary game allocations are unchanged and
+  remain locked: PokeHub `0.0.0.0:20000`, PokeDuel `0.0.0.0:20001`, PokeLand
+  `0.0.0.0:20002`, PokeVelo `0.0.0.0:30014`. Two dedicated HTTP allocations
+  were added through the panel: PokeLand `20005` (UUID
+  `f50e9bc9-20e7-43ea-a300-eeefdb54c75b`) and PokeDuel `20004` (UUID
+  `6785773e-475c-495e-bf91-dabcaf58abe0`), both `0.0.0.0` /
+  `gb1.plugged.host`, note `Cobblemon Resource Pack Host HTTP`. The panel
+  first auto-assigned `20003` to PokeLand; that allocation was released, so
+  `20003` is free and not occupied. DNS: `gb1.plugged.host` →
   `66.51.120.246`, `fr2.plugged.host` → `51.159.221.195`,
   `db.plugged.host` → `45.90.98.181`. `velocity.toml` (unchanged) binds
   `0.0.0.0:30014` and routes `poke = "66.51.120.246:20002"`,
@@ -941,8 +945,34 @@ database instead of the local-file fallback:
   PokeHub loads FancyNpcs 2.13.0 and MCKotlin-Paper 1.5.1 and starts on
   `0.0.0.0:20000` with `Done`; PokeLand and PokeDuel fresh logs report
   `Cobblemon engine ready: 1025 species loaded, MySQL storage connected,
-  Showdown ready=true.` and `Built-in resource pack host started` on
-  `127.0.0.1:8123`, with no MySQL fallback warnings and no Watchdog lines.
+  Showdown ready=true.`, with no MySQL fallback warnings and no Watchdog.
+- **Public Resource Pack Host**: both live configs (`config.yml`, mode
+  `-rw-------`/`600`) now have `resourcePack.host.enabled: true`,
+  `bind: "0.0.0.0"`, `publicUrl` set, and the other `resourcePack` URLs
+  empty:
+  - PokeLand: port `20005`, `publicUrl:
+    "http://66.51.120.246:20005/cobblemon-paper-generated.zip"`; fresh log
+    at 08:26:11: `Built-in resource pack host started at
+    http://66.51.120.246:20005/cobblemon-paper-generated.zip
+    (0.0.0.0:20005, 248817 files, SHA1
+    492181cf8ecd0771144388a0ec52d4bb71bcd640)`.
+  - PokeDuel: port `20004`, `publicUrl:
+    "http://66.51.120.246:20004/cobblemon-paper-generated.zip"`; fresh log
+    at 08:26:49: `Built-in resource pack host started at
+    http://66.51.120.246:20004/cobblemon-paper-generated.zip
+    (0.0.0.0:20004, 248817 files, SHA1
+    492181cf8ecd0771144388a0ec52d4bb71bcd640)`.
+  - **External download verified**: PokeVelo (separate `fr2` host) downloaded
+    both public URLs through the panel `files/pull` endpoint; both ZIPs were
+    exactly `169237450` bytes and SHA-1 of the downloaded bytes was
+    `492181cf8ecd0771144388a0ec52d4bb71bcd640` (matching the CI/log
+    archive). The temporary PokeVelo test files were deleted afterwards.
+  - Clients receive the URL and hash through the existing plugin mechanism:
+    `PlayerConnectionListener.sendResourcePack` calls
+    `ResourcePackHost.urlFor()` (which returns the configured `publicUrl`
+    when non-blank) and `player.setResourcePack(url,
+    resourcePackHostSha1)`; the HTTP host still serves
+    `/cobblemon-paper-generated.zip` with `X-Pack-SHA1`.
 - **Earlier deployments (history)**: the PokeDuel fresh-cache test and the
   `fedc46c` deployment ran before the MySQL migration with local file
   storage (MySQL `127.0.0.1:3306` was not available); those logs and JARs
@@ -988,14 +1018,16 @@ database instead of the local-file fallback:
   Duels)` and `Done`. `velocity.toml` registers `poke`, `Duels` and `lobby`,
   with `try = ["lobby"]`.
 
-The built-in pack host still binds `127.0.0.1:8123` on PokeLand and PokeDuel;
-a public port or `resourcePack.host.publicUrl` is needed before ordinary
-clients can download the pack from those two servers. Live checks were done
-through the panel API (`/resources`, `/logs`, `/files/stat`, `/files/contents`,
-`/files/copy`, `/files/delete`, `/files/pull`, `/power`, `/command`,
-`/allocations` and read-only `/explorer/schema` + `/explorer/query`) and DNS
-over HTTPS; a real graphical Minecraft client was not available, so the
-protocol-bot CI smoke remains the client-side verification.
+The built-in pack host is now exposed on PokeLand (`0.0.0.0:20005`) and
+PokeDuel (`0.0.0.0:20004`) with the public URLs above, and external
+downloads of both ZIPs were verified (size and SHA-1). The host still uses
+plain HTTP without CDN/HTTPS termination. Live checks were done through the
+panel API (`/resources`, `/logs`, `/files/stat`, `/files/contents`,
+`/files/copy`, `/files/delete`, `/files/download`, `/files/pull`, `/power`,
+`/command`, `/allocations`, `/files/chmod` and read-only
+`/explorer/schema` + `/explorer/query`) and DNS over HTTPS; a real graphical
+Minecraft client was not available, so the protocol-bot CI smoke remains the
+client-side verification.
 
 ## Known remaining work
 
@@ -1136,9 +1168,11 @@ protocol-bot CI smoke remains the client-side verification.
   paths are configured.
 - The built-in resource pack host uses `com.sun.net.httpserver.HttpServer`
   with no CDN or HTTPS termination; pack generation runs on the background
-  executor and the host binds only after the archive is complete, but for
-  remote players `publicUrl` or a reachable bind (`0.0.0.0` by default) must
-  be configured/exposed.
+  executor and the host binds only after the archive is complete. On the live
+  PokeLand/PokeDuel servers it is now exposed on the dedicated public
+  allocations (`20005`/`20004`, bind `0.0.0.0`, explicit `publicUrl`), and
+  external ZIP downloads with matching size/SHA-1 were verified; other
+  deployments still need `publicUrl` or a reachable bind/exposed port.
 - Legal notices record Cobblemon (MPL-2.0), Showdown (MIT), GraalJS
   (UPL-1.0) and Velocity API (MIT, compileOnly); a final legal review
   before redistribution outside CI is still recommended, and the repository
