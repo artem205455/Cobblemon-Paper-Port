@@ -2,11 +2,33 @@
 
 ## Статус
 
-**РЕАЛЬНАЯ СБОРКА, 250 ТЕСТОВ, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
+**РЕАЛЬНАЯ СБОРКА, 253 ТЕСТА, SHADOW JAR, VELOCITY JAR, PAPER 1.21.11 +
 MYSQL 8.4, ФОНОВАЯ ГЕНЕРАЦИЯ RESOURCE PACK (БЕЗ БЛОКИРОВКИ MAIN THREAD),
 ВСТРОЕННЫЙ PACK HOST, РЕАЛЬНЫЙ КЛИЕНТСКИЙ БОТ (ВКЛЮЧАЯ ПРИГЛАШЕНИЕ, ДВА
 КЛИКА, ЭКРАН ОЖИДАНИЯ И ОТСЧЁТ /duel, WILD-ПОВЕДЕНИЕ) И ПЕРЕЗАПУСК
 СЕРВЕРА ВЫПОЛНЕНЫ В GITHUB ACTIONS И УСПЕШНО ПРОШЛИ.**
+
+MySQL-хранилище переведено с локального fallback на реальную базу
+`db.plugged.host:3306` (`s90c21cb8_cobblemon_port`, пользователь
+`u90c21cb8_eowpKv2qnl`; пароль только в защищённом `config.yml` и панели,
+не в репозитории/логах/отчётах): добавлены проверка соединения и
+schema-миграций при старте, пул с `connectionTimeout=10000`,
+`socketTimeout=30000`, `validationTimeout=5000`, `keepaliveTime=300000`,
+`maxLifetime=1800000`, `idleTimeout=600000`, `startupAttempts=3`,
+`startupRetryDelay=2000` и JDBC `connectTimeout`/`socketTimeout`/
+`tcpKeepAlive=true`, повтор transient-ошибок (SQLState `08`, connect/socket/
+DNS), безопасный перенос локальных JSON в MySQL с read-back проверкой и
+сохранением исходных файлов. Live PokeLand: `storage.type: auto` →
+миграция `copied 1 player(s) to MySQL` (2 Pokémon), затем
+`storage.type: mysql` и рестарт → `MySQL already has data ... database
+data kept and local file left untouched`, `MySQL storage connected`, 0
+fallback-предупреждений; PokeDuel подключён к MySQL без локальных данных.
+В MySQL подтверждены schema-миграции 1–3, 1 player, 2 Pokémon
+(PARTY slot 0 Pikachu Lv.100, PC slot 0 Pikachu Lv.1), player_data и
+player_pokedex; исходный локальный JSON (`2935` байт) и backup сохранены.
+Исправлен smoke-выбор маунта: вместо произвольного `@e[type=horse,limit=1]`
+выбирается ближайшая лошадь под всадником (`sort=nearest,distance=..8`),
+поэтому wild-лошадь в мире не мешает проверке движения.
 
 Исправлена блокировка main-thread генерацией resource pack: подготовка,
 генерация моделей/ZIP, подсчёт SHA-1, запись fingerprint и публикация
@@ -21,8 +43,11 @@ MYSQL 8.4, ФОНОВАЯ ГЕНЕРАЦИЯ RESOURCE PACK (БЕЗ БЛОКИР�
 без оригинального poser (например Combee) с движущимся ArmorStand, а
 `paper-smoke.py` теперь ждёт настоящую строку `Built-in resource pack host
 started at ...` (а не информационное `wait for ...`) перед запуском
-клиентского бота. Финальный JAR `fedc46c` (`105774114` байт, SHA-256
-`e3381246a3120378ae941f12a953fa1ac348128afae1085c2df090f8a99dff9a`)
+клиентского бота. Предыдущий JAR `fedc46c` (`105774114` байт, SHA-256
+`e3381246a3120378ae941f12a953fa1ac348128afae1085c2df090f8a99dff9a`) и
+его local-file deployment сохранены как история; текущий JAR `dbfa595`
+(`105785330` байт, SHA-256
+`d74b5ec2d81c7fa95cb147b6256105bf98e94fdb25b2b53e9d832c65e3e69286`)
 развёрнут на PokeLand и PokeDuel.
 
 Финальный этап добавил полный Kotlin MoLang runtime, generic
@@ -34,23 +59,32 @@ brain к Pasture/Wild/Follower runtime и полный жизненный цик
 
 - Репозиторий: `https://github.com/artem205455/Cobblemon-Paper-Port`
 - Workflow: `.github/workflows/ci.yml`
-- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50922379152
-- Коммит проверки: `fedc46c`
-- Job: `Build, test and verify JAR` (`157194045571`)
-- Результат: **success** за 4m 31s (сборка/250 тестов, проверка результатов,
+- Успешный запуск: https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50979728732
+- Коммит проверки: `dbfa595`
+- Job: `Build, test and verify JAR` (`157384659482`)
+- Результат: **success** за 4m 0s (сборка/253 теста, проверка результатов,
   Shadow JAR, Velocity JAR, проверка целостности ресурсов и SHA-256,
-  Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0,
-  фоновой генерацией resource pack без блокировки main-thread, синхронизацией
-  статичных fallback-дисплеев маркеров, запуском клиентского бота только
+  Paper 1.21.11 runtime smoke test на JDK 25 с GraalJS 25.0.0 и MySQL 8.4:
+  пул/HikariCP, schema-миграции, `MySQL storage connected`,
+  фоновая генерация resource pack без блокировки main-thread, синхронизация
+  статичных fallback-дисплеев маркеров, запуск клиентского бота только
   после настоящей строки `Built-in resource pack host started at ...`,
-  финальный MoLang/BehaviourBrain/lifecycle, Stage 5 owned/pasture/follower
-  AI, slathered saccharine logs, environment-тики saccharine leaves и wool
+  выбор ближайшей лошади под всадником в riding-шаге, финальный
+  MoLang/BehaviourBrain/lifecycle, Stage 5 owned/pasture/follower AI,
+  slathered saccharine logs, environment-тики saccharine leaves и wool
   visibility, shearing/eats-grass/fox berry harvest/bee pollination/Alpha
   level matching, follower send/follow/recall с маркером и ItemDisplay,
   wild-маркер `cobblemonpaper_wild`, сгенерированный pack с моделями блоков
   `saccharine_leaves`/`saccharine_log`/`saccharine_log_slathered`,
   переиспользование кэша при перезапуске; в логе 0 `Watchdog` /
-  `The server has not responded`)
+  `The server has not responded`; `CLIENT_SMOKE_RESULT PASSED` и
+  `RESTART_SMOKE_RESULT PASSED`)
+- Live MySQL: `db.plugged.host:3306` (`s90c21cb8_cobblemon_port`,
+  пользователь `u90c21cb8_eowpKv2qnl`); PokeLand/PokeDuel переведены на
+  `storage.type: mysql`, миграция PokeLand `copied 1 player(s) to MySQL`
+  (2 Pokémon), в MySQL `schema_migrations` 1–3, 1 player, 2 Pokémon
+  (PARTY Lv.100 / PC Lv.1 Pikachu), `player_data`, `player_pokedex`;
+  исходный JSON `2935` байт сохранён; 0 MySQL fallback-предупреждений.
 
 Локально на телефоне нет shell/JDK/Docker, поэтому проверка выполнялась
 в CI на Ubuntu runner с JDK 21, Node.js 22 и Docker. CI загружает проверенные
@@ -111,19 +145,18 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   `config.yml` с `database` и `resourcePack.host.enabled: true`
   (`bind: 127.0.0.1`, `port: 8123`);
 - сервер запущен на JDK 25 с `COBBLEMON_DB_*` переменными;
-- в логе подтверждены `Done (19.572s)`, отправленный после `Done`
+- в логе подтверждены `Done (`, отправленный после `Done`
   `/pokemon reload` — `Configuration reloaded.` (во время фоновой генерации),
-  `Showdown ready:`, `Cobblemon engine ready: 1025 species loaded,
-  MySQL storage connected, Showdown ready=true.`,
-  `Resource pack: scheduled background build ...`, прогресс
-  `Resource pack: N entries generated so far` (23:13:44–23:14:18),
+  `CobblemonPaper-MySQL - Start completed.`, `Showdown ready:`,
+  `Cobblemon engine ready: 1025 species loaded, MySQL storage connected,
+  Showdown ready=true.`, `Resource pack: scheduled background build ...`,
   `published cobblemon-paper-generated.zip (248817 files, SHA1
   492181cf8ecd0771144388a0ec52d4bb71bcd640)` и `Built-in resource pack
   host started at http://127.0.0.1:8123/cobblemon-paper-generated.zip`;
   клиентский бот запущен только после настоящей строки `Built-in resource
-  pack host started at ...` (23:14:18), а не после информационного
-  сообщения `wait for 'Built-in resource pack host started'`; в smoke-логе
-  0 строк `Watchdog` / `The server has not responded`;
+  pack host started at ...`, а не после информационного сообщения
+  `wait for 'Built-in resource pack host started'`; в smoke-логе 0 строк
+  `Watchdog` / `The server has not responded`;
 - pack host переиспользовал ZIP по fingerprint при перезапуске
   (`Reusing generated resource pack ...`);
 - после этого запущен реальный клиентский бот `node scripts/client-smoke.mjs`
@@ -171,12 +204,15 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   6. `/pokemon give CobbleBot garchomp 50` → `/cobblemon ride 2` →
      `Now riding Garchomp Lv.50`, `(LAND)`, `The mount is a real horse
      entity.`, маунт-сущность `horse` с именем `Garchomp ... (LAND)` и
-     видимой `ItemDisplay`-моделью покемона рядом с маунтом; 24 пакета
-     `vehicle_move` по 0.125 блока (3 блока) → позиция лошади через
-     `/data get entity @e[type=horse,limit=1] Pos` меняется с `4.5` на
-     `7.5` по x; `/cobblemon dismount` → `Dismounted Garchomp Lv.50`,
-     маунт и его `ItemDisplay` удаляются; Garchomp shift-click переносится
-     в PC slot 1.
+     видимой `ItemDisplay`-моделью покемона рядом с маунтом; проверка
+     выбирает ближайшую лошадь под всадником
+     (`@e[type=horse,limit=1,sort=nearest,distance=..8]`), потому что в
+     smoke-мире может быть wild-лошадь; серверная позиция лошади
+     подтверждается через `/data get entity ... Pos`, затем отправляются
+     `vehicle_move` по 0.125 блока от подтверждённой позиции (17 пакетов
+     в зелёном прогоне, `5.5` → `7.625` по x); `/cobblemon dismount` →
+     `Dismounted Garchomp Lv.50`, маунт и его `ItemDisplay` удаляются;
+     Garchomp shift-click переносится в PC slot 1.
   7. **Party/PC GUI** `/pokemon`: заголовок `Pokémon Storage`, звук
      `pc.on`; выбор Garchomp (PC slot 1) → `Selected Garchomp Lv.50`,
      звук `pc.grab`; клик по party slot 1 → `Swapped Garchomp Lv.50`,
@@ -271,14 +307,16 @@ verify-jar и Paper runtime smoke с реальным клиентским бо�
   скрипт отправил `/stop`, сервер штатно завершился, контейнер MySQL
   удалён.
 
-Результат smoke test: **PASSED** (job `157194045571`, run `50922379152` —
-4m 31s; smoke-шаг 2m 57s, фоновая генерация 23:13:44–23:14:18, клиент
-запущен после настоящей строки `Built-in resource pack host started at ...`,
-0 строк `Watchdog` / `The server has not responded`).
+Результат smoke test: **PASSED** (job `157384659482`, run `50979728732` —
+4m 0s; smoke-шаг 2m 44s, MySQL 8.4 ready в 05:19:35, клиентский бот
+получил `CLIENT_SMOKE_RESULT PASSED` в 05:21:36, после перезапуска —
+`RESTART_SMOKE_RESULT PASSED` в 05:21:54, pack host переиспользовал ZIP в
+05:21:49; клиент запущен после настоящей строки `Built-in resource pack
+host started at ...`, 0 строк `Watchdog` / `The server has not responded`).
 JAR опубликованы в workflow artifact `cobblemon-paper-jars` и prerelease
 `ci-latest`; live-развёртывание выполнено через panel API `files/pull`.
-Paper JAR: `105774114` байт, SHA-256
-`e3381246a3120378ae941f12a953fa1ac348128afae1085c2df090f8a99dff9a`;
+Paper JAR: `105785330` байт, SHA-256
+`d74b5ec2d81c7fa95cb147b6256105bf98e94fdb25b2b53e9d832c65e3e69286`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`.
 Размер и SHA-256
@@ -295,11 +333,11 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 | Модуль | Тестовых методов | Результат |
 |---|---:|---|
 | `engine` | 182 | Все прошли |
-| `storage-mysql` | 16 | Все прошли, MySQL 8.4 Testcontainers |
+| `storage-mysql` | 19 | Все прошли, MySQL 8.4 Testcontainers |
 | `plugin` | 30 | Все прошли |
 | `duel-protocol` | 14 | Все прошли |
 | `velocity` | 8 | Все прошли |
-| **Итого** | **250** | **0 failed, 0 errors, 0 skipped** |
+| **Итого** | **253** | **0 failed, 0 errors, 0 skipped** |
 
 Проверенные наборы:
 
@@ -369,9 +407,13 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   SNBT + NDJSON Mongo, Mongo-документ с party+pc массивами, бинарный
   gzip-NBT Pokémon-файл).
 - `storage-mysql`: `MysqlPokemonStoreRepositoryTest` (12),
-  `MysqlConfigTest` (4: host из букв/цифр/точек/дефиса/подчёркивания,
+  `MysqlConfigTest` (7: host из букв/цифр/точек/дефиса/подчёркивания,
   `sslMode=PREFERRED` и `allowPublicKeyRetrieval` в JDBC URL, разбор
-  `host:port` и `jdbc:mysql://...`, отказ при недопустимом host/port).
+  `host:port` и `jdbc:mysql://...`, отказ при недопустимом host/port;
+  новые проверки пула по умолчанию с `connectTimeout`/`socketTimeout`/
+  `tcpKeepAlive=true`, валидации timeout/keepalive/maxLifetime/idleTimeout/
+  startupAttempts/startupRetryDelay и классификации transient-ошибок
+  запуска против ошибок аутентификации).
 - `plugin`: `PlayerSessionTest` (6, включая party second tick:
   пробуждение/лечение/fullness/cooldowns вне боя и sleep-heal партии),
   `GameplayServiceTest` (5),
@@ -456,7 +498,7 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   дублирующихся записей, точное совпадение файлов port-assets с обоими
   индексами, наличие обязательных исходных файлов, пороги количеств,
   `Index: ... sha256=...`) и напечатал размер и SHA-256 JAR, а также
-  `PORT_ASSETS_SHA256` (`JAR: ... sha256=e3381246a3120378ae941f12a953fa1ac348128afae1085c2df090f8a99dff9a`;
+  `PORT_ASSETS_SHA256` (`JAR: ... sha256=d74b5ec2d81c7fa95cb147b6256105bf98e94fdb25b2b53e9d832c65e3e69286`;
   `PORT_ASSETS_SHA256` напечатан в логе проверки);
 - `scripts/verify-velocity-jar.sh` проверил
   `velocity/build/libs/CobblemonPaperVelocity-0.1.0-SNAPSHOT.jar`
@@ -487,6 +529,29 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
 В этой итерации реальные сборки/тесты/клиентский бот CI нашли и
 исправили:
 
+- **MySQL startup/retry и перенос локальных данных**: старый плагин падал
+  на недоступной MySQL или молча уходил в local file; добавлены
+  `MysqlConfig` timeouts/keepalive/maxLifetime/idleTimeout и
+  `startupAttempts`/`startupRetryDelay`, повтор только transient-ошибок
+  (SQLState `08`, connect/socket/DNS), проверка `connection.isValid` и
+  schema-миграций в `openChecked`, а `PluginConfig` читает новые ключи
+  `database.pool.*`. `LocalStorageMigrator` переносит
+  `plugins/Cobblemon/playerdata/*.json` в MySQL: пропускает уже
+  существующих игроков, сбрасывает revision новых строк в 0, сохраняет
+  через MySQL-репозиторий, читает обратно и сравнивает store slots/
+  payloads/Покедекс/PC-боксы (revision игнорируется), не изменяет и не
+  удаляет исходные файлы. Добавлены 3 теста `MysqlConfigTest` (всего 19
+  тестов `storage-mysql`). Live PokeLand мигрировал 1 игрока (2 Pokémon),
+  после рестарта `MySQL already has data ... database data kept and local
+  file left untouched`.
+- **Smoke не двигал маунта из-за wild-лошади**: CI `9f837c1` выбирал
+  `@e[type=horse,limit=1]`, а `@e` вернул другую (wild) лошадь в
+  `-48.05, -60, -7.006`, тогда как управляемый Garchomp был под
+  всадником в `7.5, -60, 2.5`; сервер отклонял `vehicle_move` с
+  `moved too quickly` (67 пакетов), хотя маунт был исправен. В `dbfa595`
+  селектор стал `@e[type=horse,limit=1,sort=nearest,distance=..8]` (плюс
+  лог позиций бота и маунта); зелёный прогон сдвинул маунт с `5.5` на
+  `7.625` за 17 пакетов и прошёл `PASS riding`.
 - **Блокировка main-thread генерацией resource pack / Leaf Watchdog**:
   `GeneratedResourcePack.generate` и `ResourcePackHost.start()`
   выполнялись в основном потоке Paper: 169237450-байтный ZIP с 248817

@@ -10,7 +10,29 @@ saccharine logs, environment-тики saccharine leaves, wool visibility) И
 ФИНАЛЬНЫЙ ЭТАП (полный Kotlin MoLang runtime, generic BehaviourBrain с
 реальным исполнением оригинальных скриптов, полный жизненный цикл
 покемонов) РЕАЛИЗОВАНЫ И ПОДТВЕРЖДЕНЫ ЗЕЛЁНЫМ CI С РЕАЛЬНЫМ
-КЛИЕНТСКИМ БОТОМ, ВКЛЮЧАЯ ПЕРЕЗАПУСК СЕРВЕРА.**
+КЛИЕНТСКИМ БОТОМ, ВКЛЮЧАЯ ПЕРЕЗАПУСК СЕРВЕРА. MySQL-ХРАНИЛИЩЕ
+ПЕРЕВЕДЕНО С ЛОКАЛЬНОГО FALLBACK НА РЕАЛЬНУЮ БАЗУ PANEL.PLUGGED.HOST.**
+
+MySQL-хранилище переведено на реальную базу `db.plugged.host:3306`
+(`s90c21cb8_cobblemon_port`, пользователь `u90c21cb8_eowpKv2qnl`; пароль
+только в защищённом `config.yml` и панели, не в репозитории/логах/отчётах):
+добавлены проверка соединения и schema-миграций при старте, пул с
+`connectionTimeout=10000`, `socketTimeout=30000`, `validationTimeout=5000`,
+`keepaliveTime=300000`, `maxLifetime=1800000`, `idleTimeout=600000`,
+`startupAttempts=3`, `startupRetryDelay=2000`, `connectTimeout`/
+`socketTimeout`/`tcpKeepAlive=true` в JDBC URL, повтор transient-ошибок
+(SQLState `08`, connect/socket/DNS), безопасный перенос локальных JSON в
+MySQL с read-back проверкой и сохранением исходных файлов. Live PokeLand:
+`storage.type: auto` → миграция `copied 1 player(s) to MySQL` (2 Pokémon),
+затем `storage.type: mysql` и рестарт → `MySQL already has data ...
+database data kept and local file left untouched`, `MySQL storage connected`,
+0 fallback-предупреждений; PokeDuel подключён к MySQL без локальных данных.
+В MySQL подтверждены `schema_migrations` 1–3, 1 player, 2 Pokémon
+(PARTY slot 0 Pikachu Lv.100, PC slot 0 Pikachu Lv.1), `player_data` и
+`player_pokedex`; исходный локальный JSON (`2935` байт) и backup сохранены.
+Исправлен smoke-выбор маунта: выбирается ближайшая лошадь под всадником
+(`sort=nearest,distance=..8`) вместо произвольного `@e[type=horse,limit=1]`,
+поэтому wild-лошадь в мире не мешает проверке движения.
 
 Дополнительно устранена блокировка main-thread при генерации resource
 pack: подготовка, генерация моделей/ZIP, публикация и fingerprint теперь
@@ -25,12 +47,14 @@ pack: подготовка, генерация моделей/ZIP, публик�
 оригинального poser (например Combee) синхронизируются с движущимся
 wild/pasture/follower-маркером каждый тик, а smoke-скрипт ждёт реальную
 строку `Built-in resource pack host started at ...` перед запуском
-клиентского бота. Финальный JAR `fedc46c` (`105774114` байт, SHA-256
-`e3381246a3120378ae941f12a953fa1ac348128afae1085c2df090f8a99dff9a`)
-развёрнут на **PokeLand** и **PokeDuel** (23:20 и 23:23, кэш пака
-переиспользован, 0 Watchdog); `timeout-time` остаётся `60`;
-**PokeHub** (лобби без Cobblemon) и **PokeVelo** (Velocity,
-`Duel router ready`, backend `Duels`) продолжают работать.
+клиентского бота. Предыдущий JAR `fedc46c` (`105774114` байт, SHA-256
+`e3381246a3120378ae941f12a953fa1ac348128afae1085c2df090f8a99dff9a`) и
+его local-file deployment — история; текущий JAR `dbfa595` (`105785330`
+байт, SHA-256
+`d74b5ec2d81c7fa95cb147b6256105bf98e94fdb25b2b53e9d832c65e3e69286`)
+развёрнут на **PokeLand** и **PokeDuel** с MySQL; **PokeHub** (лобби без
+Cobblemon) и **PokeVelo** (Velocity, `Duel router ready`, backend `Duels`)
+продолжают работать.
 
 Текущее дерево содержит серверный движок с оригинальными видами (1025),
 Pokédex-данными, спавн-пулами, тегами, настоящими боями Showdown в GraalJS,
@@ -60,8 +84,9 @@ Cobblemon в resource pack (геометрия покемонов, форм, shi
 конвертируется в Java-модели и отображается ItemDisplay) и встроенным
 HTTP-хостингом этого пака с переиспользованием по fingerprint.
 
-Всё это подтверждено зелёным CI (сборка, **250 тестов**, включая
-`ResourcePackBuildServiceTest` на фоновую сборку/кэш/отмену, Shadow JAR,
+Всё это подтверждено зелёным CI (сборка, **253 теста**, включая
+`MysqlConfigTest` на пул/timeouts/retry и live-миграцию, `ResourcePackBuildServiceTest`
+на фоновую сборку/кэш/отмену, Shadow JAR,
 проверка целостности ресурсов и SHA-256, smoke-запуск на реальном Paper
 1.21.11 build 133 с MySQL 8.4, Showdown, `/pokemon reload`, фоновая
 генерация пака без блокировки main-thread, встроенный pack host и
@@ -390,11 +415,12 @@ PC GUI, а не полным фоном; часть условий спавна/
 - Видимость: публичный; перевод в Private не выполнялся (нужно отдельное
   подтверждение владельца GitHub).
 - **CI (зелёный, проверенное дерево):**
-  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50922379152
-  (job `157194045571`, коммит `fedc46c`, 250 тестов, Shadow JAR,
+  https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50979728732
+  (job `157384659482`, коммит `dbfa595`, 253 теста, Shadow JAR,
   Velocity JAR, проверка целостности/SHA-256, Paper 1.21.11 runtime smoke
-  test на JDK 25 с GraalJS 25.0.0, фоновая генерация resource pack без
-  блокировки main-thread, синхронизация статичных fallback-дисплеев
+  test на JDK 25 с GraalJS 25.0.0 и MySQL 8.4: пул/HikariCP,
+  schema-миграции, `MySQL storage connected`, фоновая генерация resource
+  pack без блокировки main-thread, синхронизация статичных fallback-дисплеев
   движущихся wild/pasture/follower маркеров, реальный клиентский бот,
   запускаемый только после настоящей строки `Built-in resource pack host
   started at ...`, включая стартовый покебол, меню яиц призыва, модели
@@ -406,15 +432,19 @@ PC GUI, а не полным фоном; часть условий спавна/
   оригинальные скелетные rig-анимации с исправленным масштабом,
   locator-позициями, pose-условиями и quirk-клипами, throttling дальних
   rig, Snowstorm-частицы/action effects, extra-cube модели и зеркальные
-  кубы, приглашение/два клика/экран ожидания/отсчёт `/duel` и проверка
-  перезапуска с переиспользованием кэша — success, 4m 31s; smoke-шаг
-  2m 57s, фоновая генерация 23:13:44–23:14:18, клиент стартовал после
-  хоста; 0 строк `Watchdog` / `The server has not responded`).
+  кубы, riding-шаг с выбором ближайшей лошади под всадником
+  (`sort=nearest,distance=..8`; в зелёном прогоне маунт сдвинулся с `5.5`
+  на `7.625` за 17 `vehicle_move`-пакетов), приглашение/два клика/экран
+  ожидания/отсчёт `/duel` и проверка перезапуска с переиспользованием
+  кэша — success, 4m 0s; smoke-шаг 2m 44s, MySQL 8.4 ready в 05:19:35,
+  `CLIENT_SMOKE_RESULT PASSED` в 05:21:36, `RESTART_SMOKE_RESULT PASSED`
+  в 05:21:54, pack host переиспользовал ZIP в 05:21:49; 0 строк
+  `Watchdog` / `The server has not responded`).
 - Итоговый Paper JAR в CI: `plugin/build/libs/CobblemonPaper-0.1.0-SNAPSHOT.jar`
   (SHA-256
-  `e3381246a3120378ae941f12a953fa1ac348128afae1085c2df090f8a99dff9a`;
+  `d74b5ec2d81c7fa95cb147b6256105bf98e94fdb25b2b53e9d832c65e3e69286`;
   собран и проверен `scripts/verify-jar.sh` и `scripts/verify-integrity.py`;
-  `105774114` байт; загружается как workflow artifact
+  `105785330` байт; загружается как workflow artifact
   `cobblemon-paper-jars` (7 дней) и публикуется в prerelease `ci-latest`;
   live-серверы получили его через panel `files/pull`).
 - Итоговый Velocity JAR в CI:
@@ -428,8 +458,9 @@ PC GUI, а не полным фоном; часть условий спавна/
   fingerprint `49d2202f888899a7ab30d579ae8e405529f0c70cbb601a65b44e106d5a21396d`;
   проверены `testzip`, уникальность имён, обязательные записи
   и ссылки моделей/родителей/текстур).
-- Обязательные проверки CI: **250 тестов** (engine 182, storage-mysql 16,
+- Обязательные проверки CI: **253 теста** (engine 182, storage-mysql 19,
   plugin 30, duel-protocol 14, velocity 8), 0 failed/errors/skipped;
+  `MysqlConfigTest` (7: пул/timeouts/retry и transient-ошибки),
   `ResourcePackBuildServiceTest` (6: фоновая отправка без блокировки
   вызывающего потока, отказ дублирующей отправки, переиспользование кэша
   без генератора, публикация fingerprint только после успеха,
@@ -457,26 +488,94 @@ PC GUI, а не полным фоном; часть условий спавна/
   переиспользовал ZIP по fingerprint, сгенерированный ZIP прошёл проверку
   целостности, а второй бот напечатал `RESTART_SMOKE_RESULT PASSED`.
 
-### Live-развёртывание (2026-12-21)
+### Live-развёртывание
 
-Проверенные JAR из prerelease `ci-latest` опубликованы на
-`panel.plugged.host` через panel API `files/pull` и запущены на всех четырёх
-серверах:
+Текущий проверенный билд —
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50979728732
+(job `157384659482`, коммит `dbfa595`, Paper JAR `105785330` байт, SHA-256
+`d74b5ec2d81c7fa95cb147b6256105bf98e94fdb25b2b53e9d832c65e3e69286`);
+все четыре сервера `running`, а **PokeLand** и **PokeDuel** используют
+MySQL вместо локального fallback:
 
+- **MySQL-база**: создана через панель под PokeVelo (только у PokeVelo
+  был доступен database host): `db.plugged.host:3306`, база
+  `s90c21cb8_cobblemon_port`, пользователь `u90c21cb8_eowpKv2qnl` (UUID
+  `4ab4dfe7-4c92-4094-a4a4-0e5f51cd7a5a`, host UUID
+  `96ba1fce-d6fc-4fe3-9721-bf7e3d1714ee`, DNS `45.90.98.181`). Пароль
+  хранится только в защищённом `config.yml` на PokeLand и PokeDuel и в
+  панели; в репозитории/логах/отчётах его нет. Оба игровых сервера
+  успешно подключились к `db.plugged.host:3306`.
 - **PokeLand** (main, `gb1:20002`) и **PokeDuel** (duels, `gb1:20001`):
-  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar` `105774114` байт (SHA-256
-  `e3381246a3120378ae941f12a953fa1ac348128afae1085c2df090f8a99dff9a`);
+  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar` `105785330` байт (SHA-256
+  `d74b5ec2d81c7fa95cb147b6256105bf98e94fdb25b2b53e9d832c65e3e69286`);
   предыдущие JAR сохранены на обоих как
-  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar.before-async.bak` (`105741130`
-  байт) и `...jar.before-display-sync.bak` (`105773181` байт);
-  `/files/stat` подтвердил точный размер. `spigot.yml` `timeout-time`
-  возвращён на `60` на обоих (значение `300` было лишь обходом блокировки
-  main-thread). Логи обоих сообщают `Cobblemon engine ready: 1025 species
-  loaded, local file storage connected, Showdown ready=true.` и
-  `Built-in resource pack host started` на `127.0.0.1:8123`; PokeLand
-  работает на существующем мире и локальном файловом хранилище
-  (MySQL `127.0.0.1:3306` недоступен).
-- **PokeDuel, тест со свежим кэшем и `timeout-time: 60`** (build
+  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar.before-mysql.bak`
+  (`105774114` байт), `...jar.before-async.bak` (`105741130` байт) и
+  `...jar.before-display-sync.bak` (`105773181` байт); конфигурация до
+  MySQL сохранена как `/plugins/Cobblemon/config.yml.before-mysql.bak`.
+  `spigot.yml` `timeout-time` остаётся `60`.
+- **Настройки подключения и миграции** на обоих серверах: host
+  `db.plugged.host`, port `3306`, name `s90c21cb8_cobblemon_port`,
+  username `u90c21cb8_eowpKv2qnl`; `database.pool`: `maximumPoolSize: 10`,
+  `minimumIdle: 2`, `connectionTimeout: 10000`, `socketTimeout: 30000`,
+  `validationTimeout: 5000`, `keepaliveTime: 300000`,
+  `maxLifetime: 1800000`, `idleTimeout: 600000`, `startupAttempts: 3`,
+  `startupRetryDelay: 2000`; `storage.type` переключён с `auto` на `mysql`
+  после миграции. `resourcePack.host.enabled: false`, `bind: 127.0.0.1`,
+  `port: 8123`, `publicUrl: ""` и остальные секции не менялись.
+- **PokeDuel** (`storage.type: auto`, затем `mysql`):
+  `CobblemonPaper-MySQL - Starting...` в 05:29:00, `Start completed.` в
+  05:29:05, schema-миграции `1`, `2`, `3` применены в 05:29:05, engine
+  ready в 05:29:27 с `MySQL storage connected` и Showdown ready=true, без
+  local-fallback предупреждения, кэш пака переиспользован. После
+  переключения на `storage.type: mysql` и рестарта MySQL подключился в
+  05:31:56, engine ready в 05:32:17 с `MySQL storage connected`;
+  миграция не требовалась — локальных данных на PokeDuel не было.
+- **PokeLand** (`storage.type: auto` сначала): MySQL подключился в
+  05:30:15; в 05:30:16 мигратор записал
+  `Local storage migration: copied 96ffa7af-23e2-33a4-accf-129b1c8e78bc to MySQL (2 Pokémon); source file kept`
+  и `Local storage migration: copied 1 player(s) to MySQL; original JSON files kept`;
+  engine ready в 05:30:22 с `MySQL storage connected`. После переключения
+  на `storage.type: mysql` и рестарта MySQL подключился в 05:31:31, в
+  05:31:32 мигратор записал
+  `MySQL already has data for 96ffa7af-23e2-33a4-accf-129b1c8e78bc; database data kept and local file left untouched`,
+  engine ready в 05:31:38 с `MySQL storage connected`. Исходный локальный
+  файл
+  `/plugins/Cobblemon/playerdata/96ffa7af-23e2-33a4-accf-129b1c8e78bc.json`
+  остался `2935` байт (modified 2026-12-20T16:05:03Z), его
+  `.before-mysql.bak` — `2935` байт, backup конфигурации — `3217` байт.
+- **Проверка данных в MySQL** (read-only database explorer панели на базе
+  PokeVelo): `schema_migrations` содержит версии `1`, `2`, `3` (applied
+  2026-12-22 05:29:05); таблицы `players`, `pokemon`, `stores`,
+  `store_slots`, `player_pokedex`, `player_data`, `schema_migrations`;
+  `players=1`, `pokemon=2`, `stores=2`, `store_slots=2`, `player_data=1`,
+  `player_pokedex=1`. Слоты: `PARTY` slot `0` → `cobblemon:pikachu` Lv.100
+  (`form Normal`) и `PC` slot `0` → `cobblemon:pikachu` Lv.1
+  (`form Normal`); store/pokemon revisions — `1`. Payload version `1`,
+  размеры payload: Pokémon `826`/`1137` байт, `player_data` `12` байт,
+  `player_pokedex` `269` байт. Read-back проверка мигратора сравнила все
+  слоты/payloads, Pokédex и PC-боксы; рестарт сохранил строки MySQL и не
+  перезаписал их из локального JSON.
+- **Сеть и аллокации**: у каждого сервера только locked primary:
+  PokeHub `0.0.0.0:20000`, PokeDuel `0.0.0.0:20001`, PokeLand
+  `0.0.0.0:20002`, PokeVelo `0.0.0.0:30014`; новые аллокации не
+  создавались, `20003` не занят. DNS: `gb1.plugged.host` →
+  `66.51.120.246`, `fr2.plugged.host` → `51.159.221.195`,
+  `db.plugged.host` → `45.90.98.181`. `velocity.toml` (не менялся):
+  bind `0.0.0.0:30014`, `poke = "66.51.120.246:20002"`,
+  `Duels = "66.51.120.246:20001"`, `lobby = "66.51.120.246:20000"`,
+  `try = ["lobby"]`. Свежие логи: PokeVelo `Duel router ready (channel
+  cobblemonpaper:duel, server Duels)`, `Listening on ...:30014`, `Done`;
+  PokeHub загрузил FancyNpcs 2.13.0 и MCKotlin-Paper 1.5.1 и стартовал на
+  `0.0.0.0:20000` с `Done`; PokeLand/PokeDuel сообщают `Cobblemon engine
+  ready: 1025 species loaded, MySQL storage connected, Showdown ready=true.`
+  и `Built-in resource pack host started` на `127.0.0.1:8123`, без
+  MySQL fallback предупреждений и без Watchdog.
+- **Ранее (история)**: тест PokeDuel со свежим кэшем и развёртывание
+  `fedc46c` выполнялись до MySQL-миграции с локальным file storage
+  (MySQL `127.0.0.1:3306` тогда был недоступен); их логи и JAR сохранены
+  ниже как история.
+- **Ранее: PokeDuel, тест со свежим кэшем и `timeout-time: 60`** (build
   `62c4d31`, JAR `105773181` байт): старый JAR и кэш пака сохранены в
   `.before-async.bak`, `cobblemon-paper-generated.zip` и fingerprint
   удалены, JAR скачан из `ci-latest`. Сервер дошёл до `Done (49.623s)`,
@@ -492,7 +591,7 @@ PC GUI, а не полным фоном; часть условий спавна/
   (`Reusing generated resource pack ...`), перезапустил хост и сообщил
   `Generated ... 248817 files for 1586 items. SHA1 ...`. Сервер остался
   `running`, без Watchdog.
-- **Финальное развёртывание `fedc46c`**: PokeDuel и PokeLand остановлены,
+- **Ранее: развёртывание `fedc46c`**: PokeDuel и PokeLand остановлены,
   предыдущие JAR `105773181` сохранены как `.before-display-sync.bak`,
   новый JAR `105774114` байт скачан из `ci-latest`, валидный кэш пака
   оставлен. PokeDuel дошёл до `Done (49.185s)` в 23:20:02, `Showdown
@@ -518,9 +617,11 @@ PC GUI, а не полным фоном; часть условий спавна/
   ещё нужен публичный порт или `resourcePack.host.publicUrl`.
 - Live-проверка выполнена через panel API (`/resources`, `/logs`,
   `/files/stat`, `/files/contents`, `/files/copy`, `/files/delete`,
-  `/files/pull`, `/power`, `/command`): все четыре сервера в состоянии
-  `running`. Реальный графический Minecraft-клиент на live-серверах не
-  запускался; клиентская проверка остаётся протокольным ботом в CI.
+  `/files/pull`, `/power`, `/command`, `/allocations` и read-only
+  `/explorer/schema` + `/explorer/query`) и DNS over HTTPS: все четыре
+  сервера в состоянии `running`. Реальный графический Minecraft-клиент на
+  live-серверах не запускался; клиентская проверка остаётся протокольным
+  ботом в CI.
 
 ## 1. Что реализовано и проверено CI
 
@@ -719,12 +820,41 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ### `storage-mysql`
 
-- Без изменений: `MysqlConfig`, `Uuids`, `SchemaMigrations` (версии 1–3),
-  HikariCP-пул и отдельный executor; таблицы `players`, `pokemon`,
+- `MysqlConfig`: host/port/name/username/password + `maximumPoolSize`,
+  `minimumIdle`, `connectionTimeout`, `socketTimeout`, `validationTimeout`,
+  `keepaliveTime`, `maxLifetime`, `idleTimeout`, `startupAttempts`,
+  `startupRetryDelay`; JDBC URL добавляет `connectTimeout`,
+  `socketTimeout`, `tcpKeepAlive=true`; валидация диапазонов;
+  transient-классификация (`SQLTransientException`,
+  `SQLNonTransientConnectionException`, `ConnectException`,
+  `SocketTimeoutException`, `UnknownHostException`, SQLState `08`).
+- `MysqlPokemonStoreRepository`: `open` повторяет transient-ошибки
+  `startupAttempts` раз с `startupRetryDelay` и сообщает
+  `Could not connect to MySQL at ... after N attempt(s)`; `openChecked`
+  проверяет `connection.isValid(validationTimeout)` и выполняет
+  `SchemaMigrations` (версии 1–3); пул с validation/idle/maxLifetime/
+  keepalive; закрытие пула/executor в `close()`.
+- `LocalStorageMigrator`: сканирует `plugins/Cobblemon/playerdata/*.json`,
+  пропускает игроков, уже существующих в MySQL, сбрасывает revision
+  новых строк в 0, сохраняет через `MysqlPokemonStoreRepository` и
+  читает обратно, сравнивая store slots/payloads/Покедекс/PC-боксы без
+  revisions; при расхождении —
+  `Local storage migration verification failed for <owner>; source file kept`;
+  исходные файлы не меняются и не удаляются, лог —
+  `Local storage migration: copied <uuid> to MySQL (<n> Pokémon); source file kept`
+  и `copied <n> player(s) to MySQL; original JSON files kept`.
+- `SchemaMigrations` (версии 1–3), таблицы `players`, `pokemon`,
   `stores`, `store_slots`, `player_pokedex`, `player_data`,
   `schema_migrations`; `load`/`save` party+PC+Pokédex+PC-боксов одной
   транзакцией с `SELECT ... FOR UPDATE`, проверкой revision, upsert и
-  очисткой сирот; 12 тестов Testcontainers.
+  очисткой сирот; 19 тестов Testcontainers (`MysqlPokemonStoreRepositoryTest`
+  12 + `MysqlConfigTest` 7: пул/timeouts/keepalive/maxLifetime/idleTimeout/
+  startupAttempts/startupRetryDelay, JDBC URL и transient-ошибки).
+- Live MySQL: `db.plugged.host:3306/s90c21cb8_cobblemon_port`; PokeLand
+  мигрировал 1 player / 2 Pokémon, после рестарта данные в MySQL
+  сохранены, исходный JSON `2935` байт не тронут; PokeDuel — без
+  локальных данных; `schema_migrations` 1–3; в логах
+  `MySQL storage connected`, 0 `MySQL is unavailable`.
 
 ### `plugin`
 
@@ -738,6 +868,12 @@ PC GUI, а не полным фоном; часть условий спавна/
   хоста и перезапускает только при изменении bind/port/publicUrl,
   `stop` отменяет и закрывает executor, `/cobblemon resourcepack`
   запускает сборку в фоне и печатает итог в main-thread),
+  `openStorage` в `MYSQL`-режиме после открытия запускает
+  `LocalStorageMigrator`, в `AUTO` — мигрирует при успешном MySQL или
+  откатывается на `FilePokemonStoreRepository` с предупреждением
+  `MySQL is unavailable: ...; using local file storage at ...`;
+  `PluginConfig` читает `database.pool.*` (socket/validation/keepalive/
+  maxLifetime/idleTimeout/startupAttempts/startupRetryDelay),
   `LegacyMigrationService` (создаётся после готовности движка,
   авто-миграция по `migration.*`), команды и события Paper.
 - `GameService`: wild/PvP/trainer бои (включая doubles), захват в бою и
@@ -1002,9 +1138,13 @@ PC GUI, а не полным фоном; часть условий спавна/
   6. `/pokemon give CobbleBot garchomp 50` → `/cobblemon ride 2` →
      `Now riding Garchomp Lv.50`, `(LAND)`, `The mount is a real horse
      entity.`, маунт-сущность `horse` с именем `Garchomp ... (LAND)` и
-     видимой `ItemDisplay`-моделью покемона рядом с маунтом; бот шлёт 24
-     `vehicle_move` пакета по 0.125 блока (3 блока), читает позицию лошади
-     через `/data get entity @e[type=horse,limit=1] Pos` (x меняется на +3),
+     видимой `ItemDisplay`-моделью покемона рядом с маунтом; бот выбирает
+     ближайшую лошадь под всадником
+     (`@e[type=horse,limit=1,sort=nearest,distance=..8]`), чтобы
+     wild-лошадь в smoke-мире не перехватила проверку, затем шлёт
+     `vehicle_move` по 0.125 блока от подтверждённой сервером позиции
+     (в зелёном прогоне 17 пакетов, `5.5` → `7.625` по x) и проверяет
+     серверную позицию через `/data get entity ... Pos`;
      `/cobblemon dismount` → `Dismounted Garchomp Lv.50`, маунт и его
      `ItemDisplay` удаляются; Garchomp shift-click переносится в PC slot 1.
   7. Party/PC GUI `/pokemon`: заголовок `Pokémon Storage`; звук
@@ -1164,11 +1304,12 @@ PC GUI, а не полным фоном; часть условий спавна/
 
 ## 3. Критерии завершения
 
-- [x] Модули компилируются в реальном CI (run `50922379152`, коммит
-      `fedc46c`).
-- [x] Обязательные написанные тесты выполняются и проходят (250 тестов,
-      engine 182 / storage-mysql 16 / plugin 30 / duel-protocol 14 /
+- [x] Модули компилируются в реальном CI (run `50979728732`, коммит
+      `dbfa595`).
+- [x] Обязательные написанные тесты выполняются и проходят (253 теста,
+      engine 182 / storage-mysql 19 / plugin 30 / duel-protocol 14 /
       velocity 8), включая `StarterSelectorTest`, `ConfigTextTest`,
+      `MysqlConfigTest` (7: пул/timeouts/retry/transient-ошибки),
       `VisualAnimationTest` (реальные poser/клипы Slowpoke/Slaking/Bulbasaur
       и Molang), `FollowerNavigationTest` (7 тестов движения/препятствий/
       воды/полёта/телепорта/скорости), `FollowerDataTest` (реальные
@@ -1182,36 +1323,42 @@ PC GUI, а не полным фоном; часть условий спавна/
       вызывающего потока, отказ дубликата, переиспользование кэша,
       fingerprint только после успеха, сохранение архива/fingerprint при
       ошибке и отмене).
-- [x] CI успешно завершён (run `50922379152`, job `157194045571`, 4m 31s;
-      smoke-шаг 2m 57s, фоновая генерация 23:13:44–23:14:18, клиентский
-      бот запущен только после настоящей строки `Built-in resource pack
-      host started at ...`, 0 строк `Watchdog` / `The server has not
-      responded`; включая Paper runtime smoke на JDK 25, финальный
+- [x] CI успешно завершён (run `50979728732`, job `157384659482`, 4m 0s;
+      smoke-шаг 2m 44s, MySQL 8.4 ready 05:19:35, `CLIENT_SMOKE_RESULT
+      PASSED` 05:21:36, `RESTART_SMOKE_RESULT PASSED` 05:21:54, pack host
+      переиспользовал ZIP 05:21:49; riding-шаг выбрал ближайшую лошадь под
+      всадником и сдвинул её с `5.5` на `7.625` за 17 `vehicle_move`
+      пакетов; 0 строк `Watchdog` / `The server has not responded`;
+      включая Paper runtime smoke на JDK 25, финальный
       MoLang/Brain/lifecycle, Stage 5 и wild-поведение).
 - [x] Проверенные JAR опубликованы в prerelease `ci-latest` и развёрнуты
       через panel API `files/pull`: PokeLand и PokeDuel обновлены до
-      `105774114` байт (SHA-256
-      `e3381246a3120378ae941f12a953fa1ac348128afae1085c2df090f8a99dff9a`),
-      старые JAR сохранены как `.before-async.bak` и
-      `.before-display-sync.bak`; `timeout-time` возвращён на `60`.
-      PokeDuel прошёл fresh-cache тест на build `62c4d31` (JAR `105773181`
-      байт: фоновая генерация 22:23:16–22:24:58, 0 Watchdog, публикация
-      248817 файлов, `/pokemon reload` и `/cobblemon resourcepack` с
-      переиспользованием кэша); финальный build `fedc46c` развёрнут на
-      PokeDuel в 23:20 (Done 49.185s, Showdown ready/engine ready 23:20:28,
-      кэш переиспользован 23:20:29–30, хост поднят 23:20:30) и на PokeLand
-      в 23:23 (Done 20.060s, Showdown ready/engine ready 23:23:14, кэш и
-      хост 23:23:14–15); PokeVelo получил Velocity JAR, PokeHub запущен
-      без Cobblemon; все четыре сервера `running`, логи PokeLand/PokeDuel
-      содержат `Cobblemon engine ready` (1025 species, local file storage,
-      Showdown ready=true), лог PokeVelo — `Duel router ready` (`Duels`).
+      `105785330` байт (SHA-256
+      `d74b5ec2d81c7fa95cb147b6256105bf98e94fdb25b2b53e9d832c65e3e69286`),
+      старые JAR сохранены как `.before-mysql.bak` (`105774114` байт),
+      `.before-async.bak` и `.before-display-sync.bak`; конфигурация до
+      MySQL сохранена как `config.yml.before-mysql.bak`; `timeout-time`
+      остаётся `60`. PokeDuel/PokeLand переведены с локального fallback
+      на `db.plugged.host:3306` (`s90c21cb8_cobblemon_port`,
+      `u90c21cb8_eowpKv2qnl`), миграция PokeLand скопировала 1 player
+      (2 Pokémon) с read-back проверкой и сохранила исходный JSON
+      (`2935` байт); рестарт подтвердил `MySQL already has data ...
+      database data kept and local file left untouched`; в MySQL
+      `schema_migrations` 1–3, `players=1`, `pokemon=2` (PARTY Lv.100 /
+      PC Lv.1 Pikachu), `player_data=1`, `player_pokedex=1`, `stores=2`,
+      `store_slots=2`; PokeVelo получил Velocity JAR, PokeHub запущен без
+      Cobblemon; все четыре сервера `running`, свежие логи PokeLand/PokeDuel
+      содержат `Cobblemon engine ready` (1025 species, MySQL storage
+      connected, Showdown ready=true), лог PokeVelo — `Duel router ready`
+      (`Duels`) и `Listening on ...:30014`; аллокации 20000/20001/20002/
+      30014 не менялись, `20003` не занят.
 - [ ] Публичный resource-pack URL/порт для PokeLand/PokeDuel (сейчас
       встроенный pack host слушает `127.0.0.1:8123`; нужен проброс порта
       или `resourcePack.host.publicUrl`).
 - [x] Shadow JAR собирается и проверяется в CI; `verify-integrity.py`
       проверяет целостность, точный набор port-assets и печатает SHA-256
       JAR
-      (`e3381246a3120378ae941f12a953fa1ac348128afae1085c2df090f8a99dff9a`)
+      (`d74b5ec2d81c7fa95cb147b6256105bf98e94fdb25b2b53e9d832c65e3e69286`)
       и `PORT_ASSETS_SHA256`; отдельный Velocity JAR проверен
       `scripts/verify-velocity-jar.sh`.
 - [x] Нет Fabric/Forge/NeoForge runtime dependencies в JAR.
@@ -1223,9 +1370,36 @@ PC GUI, а не полным фоном; часть условий спавна/
 - [x] MySQL-хранилище Party/PC/Pokédex/PC-боксов подтверждено тестами;
       подключение поддерживает host из букв/цифр, IP или `host:port`,
       предпочитает TLS (`sslMode=PREFERRED`), upsert-запросы совместимы с
-      MySQL 5.7/8 и MariaDB; локальный файловый fallback
+      MySQL 5.7/8 и MariaDB; пул с bounded timeouts, keepalive/maxLifetime/
+      idleTimeout и transient-retry; локальный файловый fallback
       (`storage.type: auto|mysql|file`, `plugins/Cobblemon/playerdata`)
       позволяет плагину запускаться без MySQL и также покрыт тестами.
+- [x] Live MySQL: база создана через панель под PokeVelo
+      (`db.plugged.host:3306/s90c21cb8_cobblemon_port`,
+      `u90c21cb8_eowpKv2qnl`); PokeLand мигрировал локальный JSON
+      (`copied 1 player(s) to MySQL`, 2 Pokémon) с read-back проверкой и
+      сохранением исходного файла (`2935` байт), после рестарта на
+      `storage.type: mysql` — `MySQL already has data ... database data
+      kept and local file left untouched`; PokeDuel подключён к MySQL без
+      локальных данных; оба сервера логируют `MySQL storage connected`
+      (0 fallback-предупреждений), все 4 сервера `running`.
+- [x] Проверка данных через read-only database explorer панели:
+      `schema_migrations` 1–3, `players=1`, `pokemon=2`, `stores=2`,
+      `store_slots=2`, `player_data=1`, `player_pokedex=1`, `PARTY` slot 0
+      Pikachu Lv.100 и `PC` slot 0 Pikachu Lv.1, payload version 1;
+      целостность payload подтверждена read-back проверкой мигратора.
+- [x] Сеть/аллокации: PokeHub `20000`, PokeDuel `20001`, PokeLand `20002`,
+      PokeVelo `30014` (только locked primary, `20003` не занят, аллокации
+      не менялись); DNS `gb1.plugged.host=66.51.120.246`,
+      `fr2.plugged.host=51.159.221.195`, `db.plugged.host=45.90.98.181`;
+      `velocity.toml` маршрутизирует `poke`/`Duels`/`lobby` на реальные
+      адреса, `try=["lobby"]`; свежие логи PokeVelo/PokeHub/PokeLand/
+      PokeDuel подтверждают `Duel router ready`, `Done`, MySQL storage и
+      отсутствие ошибок маршрутизации/портов.
+- [x] Smoke riding-шаг выбирает управляемую лошадь под всадником
+      (`sort=nearest,distance=..8`), а не произвольный `@e`, поэтому
+      wild-лошадь в smoke-мире не ломает проверку движения; CI `dbfa595`
+      сдвинул маунта на сервере и прошёл `PASS riding`.
 - [x] Реальный smoke-запуск на Paper 1.21.11 (MySQL 8.4, Shadow JAR,
       Showdown, фоновая генерация resource pack без блокировки main-thread,
       `/pokemon reload` во время генерации, штатная остановка) подтверждён CI.

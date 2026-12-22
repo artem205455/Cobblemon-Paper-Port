@@ -419,12 +419,21 @@ features.
   parent and texture reference, and prints its size and SHA-256).
 - **Storage** — MySQL 8/HikariCP persistence of party, PC, PC box
   configuration and Pokédex (`player_pokedex`, `player_data`) with
-  revision-checked transactions; Testcontainers integration tests. A local
+  revision-checked transactions; Testcontainers integration tests. Startup
+  validates the connection, runs schema migrations 1–3 and retries transient
+  connection failures (`startupAttempts`/`startupRetryDelay`; transient
+  SQLState `08`, connect/socket timeouts and DNS errors; bad credentials and
+  schema errors are not retried). The pool has bounded connection, socket and
+  validation timeouts, keepalive, max-lifetime and idle eviction (the JDBC URL
+  adds `connectTimeout`, `socketTimeout` and `tcpKeepAlive=true`). A local
   JSON file backend (`plugins/Cobblemon/playerdata/<uuid>.json`, atomic
   writes, same revision checks) is used automatically when MySQL is not
   reachable (`storage.type: auto`), so the plugin starts on hosts without a
   database; `storage.type: mysql` requires MySQL and `storage.type: file`
-  skips the database connection entirely.
+  skips the database connection entirely. When MySQL is opened, existing
+  local JSON files are copied into MySQL with a read-back integrity check
+  (store slots and payloads, Pokédex and PC boxes), players already present
+  in MySQL are skipped and the source JSON files are kept as a backup.
 - **Starter Poké Ball** — on the first completed join (when the player's
   Party and PC are empty) the plugin chooses a random common implemented
   species from the original species data (legendary, mythical, restricted,
@@ -711,14 +720,28 @@ features.
   tolerant parser (`ConfigText`) instead of disabling itself; the 4
   `ConfigTextTest` cases cover this exact broken-YAML scenario.
 - Storage is configured in `plugins/Cobblemon/config.yml`: `storage.type`
-  (`auto` by default, or `mysql` / `file`) and `storage.directory`
-  (`playerdata` under `plugins/Cobblemon`). With `auto`, an unreachable MySQL
-  logs a short warning and the plugin continues with local JSON files; no
-  database server is needed for the plugin to start. `database.host` accepts
-  a host name with letters and digits (`mysql123.hosting.example.com`), an
-  IP address, or `host:port`; MySQL connections prefer TLS
-  (`sslMode=PREFERRED`) and allow public key retrieval for
-  `caching_sha2_password`, and the queries work on MySQL 5.7/8 and MariaDB.
+  (`auto` by default, or `mysql` / `file`), `storage.directory`
+  (`playerdata` under `plugins/Cobblemon`), `database.host/port/name/username`
+  and `database.password` (or `COBBLEMON_DB_*` environment variables; the
+  password is never logged). With `auto`, an unreachable MySQL logs a short
+  warning and the plugin continues with local JSON files; no database server
+  is needed for the plugin to start, while `mysql` requires it.
+  `database.host` accepts a host name with letters and digits
+  (`mysql123.hosting.example.com`), an IP address, or `host:port`; MySQL
+  connections prefer TLS (`sslMode=PREFERRED`) and allow public key retrieval
+  for `caching_sha2_password`, and the queries work on MySQL 5.7/8 and MariaDB.
+  `database.pool` supports `maximumPoolSize` (10), `minimumIdle` (2),
+  `connectionTimeout` (10000 ms), `socketTimeout` (30000 ms),
+  `validationTimeout` (5000 ms), `keepaliveTime` (300000 ms),
+  `maxLifetime` (1800000 ms), `idleTimeout` (600000 ms), `startupAttempts`
+  (3) and `startupRetryDelay` (2000 ms). Transient startup failures are
+  retried (transient SQL exceptions, SQLState `08`, connect/socket timeouts
+  and DNS errors; authentication and schema errors fail immediately), the
+  pool is validated before use and closed on shutdown. Opening MySQL while
+  local JSON files exist runs a safe migration: players already in MySQL are
+  skipped, new rows start at revision 0, every copied slot/payload, Pokédex
+  and PC box is read back and compared (revisions ignored), and the original
+  JSON files are never modified or deleted.
 
 ## Local verification
 
@@ -759,10 +782,12 @@ the pinned Cobblemon data (including `ride_settings`, `seasonings` and
 scripts`), builds all modules with the Gradle Wrapper, runs engine tests
 (including real Showdown battles in GraalJS), MySQL Testcontainers tests,
 plugin tests, duel protocol tests and Velocity router tests, verifies that
-the mandatory suites actually executed (**250 tests**: engine 182,
-storage-mysql 16, plugin 30, duel-protocol 14, velocity 8, including the
-`ResourcePackBuildServiceTest` async/cache/cancellation cases and the
-`GeneratedResourcePackTest` staging/atomic-publish case), and verifies the
+the mandatory suites actually executed (**253 tests**: engine 182,
+storage-mysql 19, plugin 30, duel-protocol 14, velocity 8, including the
+`MysqlConfigTest` pool/timeouts/retry cases and the local-JSON-to-MySQL
+migration/read-back tests, the `ResourcePackBuildServiceTest`
+async/cache/cancellation cases and the `GeneratedResourcePackTest`
+staging/atomic-publish case), and verifies the
 resulting Shadow JAR (relocations, original data resources and indexes,
 converted Pokémon/NPC geometry index, Showdown archive, no
 Fabric/Forge/NeoForge classes, no server-provided Paper/SLF4J classes) and
@@ -794,56 +819,134 @@ and, on pushes to `main`, publishes them to the `ci-latest` prerelease so the
 owner's servers can pull the exact verified build. The live deployment to
 `panel.plugged.host` used those release assets through the panel file-pull API.
 
-Latest green run (250 tests: engine 182, storage-mysql 16, plugin 30,
-duel-protocol 14, velocity 8, including the async resource-pack service
-tests and the static-marker display sync/smoke host-start fixes; final stage
-full Kotlin MoLang runtime, generic BehaviourBrain executing original
-scripts, Pokémon fullness/metabolism/sleep/cooldowns lifecycle, Stage 5
-owned/pasture/follower AI, slathered saccharine logs, saccharine leaves
-environment ticks and wool visibility, plus Stage 4 wild behaviour, Shadow
-JAR and Velocity plugin JAR, resource integrity/SHA-256 checks, Paper
-1.21.11 runtime smoke test on JDK 25 with GraalJS 25.0.0 and the resource
-pack generated/published on a background thread, real client bot including
-starter ball, spawn egg menu, Poké Ball models, caught Pokémon follower
-send/follow/10-block owner teleport/recall with persistent carrier and
-visible ItemDisplay, original skeletal rig animation with rig-scale
-correction, locator origins, pose conditions and quirk playback/far-rig
-throttling, `cobblemonpaper_wild` wild behaviour marker with static
-fallback display synchronization, `/duel` invitation, two-click selection,
-waiting screen and shared countdown, and restart persistence with cached
-pack reuse; the generated pack includes the saccharine leaves and
-log/slathered log block item models):
-https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50922379152
-(job `157194045571`, commit `fedc46c`, success 4m 31s; Paper smoke step
-2m 57s with 0 Watchdog / `has not responded` lines and background
-generation from 23:13:44 to 23:14:18, with the client started only after
-the real host-start line; Paper JAR `105774114` bytes, SHA-256
-`e3381246a3120378ae941f12a953fa1ac348128afae1085c2df090f8a99dff9a`;
+Latest green run (253 tests: engine 182, storage-mysql 19, plugin 30,
+duel-protocol 14, velocity 8, including the MySQL pool/timeout/retry tests,
+the local-JSON-to-MySQL migration read-back tests and the riding smoke
+nearest-horse selection fix; final stage full Kotlin MoLang runtime, generic
+BehaviourBrain executing original scripts, Pokémon fullness/metabolism/sleep/
+cooldowns lifecycle, Stage 5 owned/pasture/follower AI, slathered saccharine
+logs, saccharine leaves environment ticks and wool visibility, plus Stage 4
+wild behaviour, Shadow JAR and Velocity plugin JAR, resource
+integrity/SHA-256 checks, Paper 1.21.11 runtime smoke test on JDK 25 with
+GraalJS 25.0.0 and the resource pack generated/published on a background
+thread, real client bot including starter ball, spawn egg menu, Poké Ball
+models, caught Pokémon follower send/follow/10-block owner teleport/recall
+with persistent carrier and visible ItemDisplay, original skeletal rig
+animation with rig-scale correction, locator origins, pose conditions and
+quirk playback/far-rig throttling, `cobblemonpaper_wild` wild behaviour
+marker with static fallback display synchronization, `/duel` invitation,
+two-click selection, waiting screen and shared countdown, real riding mount
+(the bot selects the horse under the rider so a wild horse in the smoke
+world cannot be picked), and restart persistence with cached pack reuse;
+the generated pack includes the saccharine leaves and log/slathered log block
+item models):
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50979728732
+(job `157384659482`, commit `dbfa595`, success 4m 0s; Paper smoke step
+2m 44s with `CLIENT_SMOKE_RESULT PASSED` (the riding mount moved from
+`5.5` to `7.625` with 17 `vehicle_move` packets) and
+`RESTART_SMOKE_RESULT PASSED`, 0 Watchdog / `has not responded` lines;
+Paper JAR `105785330` bytes, SHA-256
+`d74b5ec2d81c7fa95cb147b6256105bf98e94fdb25b2b53e9d832c65e3e69286`;
 Velocity JAR SHA-256
 `ff6658eb1d4895f121495e88820bf99704d6ed4fa7f8c44f18c52d6a4f2ab0c0`;
 generated pack `169237450` bytes, SHA-256
 `18d24e70ba9c025048cabb14df25061a4f4af24403fdcd71e3cce5d3f3fdc563`,
 `files=248817 item_definitions=118189 models=117637`).
 
-### Live servers (2026-12-21)
+### Live servers
 
-The verified `ci-latest` assets (Paper JAR `105774114` bytes, SHA-256
-`e3381246a3120378ae941f12a953fa1ac348128afae1085c2df090f8a99dff9a`) are
-deployed on the owner's `panel.plugged.host` servers; all four are running:
+The currently deployed verified `ci-latest` build is
+https://github.com/artem205455/Cobblemon-Paper-Port/actions/runs/50979728732
+(job `157384659482`, commit `dbfa595`, Paper JAR `105785330` bytes, SHA-256
+`d74b5ec2d81c7fa95cb147b6256105bf98e94fdb25b2b53e9d832c65e3e69286`); all
+four servers are running. PokeLand and PokeDuel now use the panel MySQL
+database instead of the local-file fallback:
 
-- **PokeLand** (main, `gb1:20002`) and **PokeDuel** (duels, `gb1:20001`):
-  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar` is `105774114` bytes; previous
-  builds are kept on both as
-  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar.before-async.bak` (`105741130`
-  bytes) and `...jar.before-display-sync.bak` (`105773181` bytes).
-  `spigot.yml` `timeout-time` is restored to the default `60` on both
-  (the previous `300` value was only a workaround for blocked pack
-  generation). Both logs report `Cobblemon engine ready: 1025 species loaded,
-  local file storage connected, Showdown ready=true.` and
-  `Built-in resource pack host started` on `127.0.0.1:8123`; PokeLand uses
-  its existing world and local file storage (MySQL `127.0.0.1:3306` is not
-  available).
-- **PokeDuel fresh-cache test** (async pack build `62c4d31`, JAR `105773181`
+- **MySQL database**: created through the panel under PokeVelo (only
+  PokeVelo exposed the database host): `db.plugged.host:3306`, database
+  `s90c21cb8_cobblemon_port`, username `u90c21cb8_eowpKv2qnl` (UUID
+  `4ab4dfe7-4c92-4094-a4a4-0e5f51cd7a5a`, host UUID
+  `96ba1fce-d6fc-4fe3-9721-bf7e3d1714ee`, DNS `45.90.98.181`). The password
+  is stored only in the protected `config.yml` on PokeLand and PokeDuel and
+  in the panel's database details; it is not in this repository, logs or
+  reports. Both game servers connected successfully to
+  `db.plugged.host:3306`.
+- **PokeLand** (`main`, `gb1:20002`) and **PokeDuel** (`duels`, `gb1:20001`):
+  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar` is `105785330` bytes (SHA-256
+  `d74b5ec2d81c7fa95cb147b6256105bf98e94fdb25b2b53e9d832c65e3e69286`);
+  previous builds are kept on both as
+  `/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar.before-mysql.bak`
+  (`105774114` bytes), `...jar.before-async.bak` (`105741130` bytes) and
+  `...jar.before-display-sync.bak` (`105773181` bytes). The pre-MySQL
+  configuration is kept on both as
+  `/plugins/Cobblemon/config.yml.before-mysql.bak`. `spigot.yml`
+  `timeout-time` remains `60`.
+- **Connection and migration settings** on both servers: host
+  `db.plugged.host`, port `3306`, name `s90c21cb8_cobblemon_port`,
+  username `u90c21cb8_eowpKv2qnl`; `database.pool`: `maximumPoolSize: 10`,
+  `minimumIdle: 2`, `connectionTimeout: 10000`, `socketTimeout: 30000`,
+  `validationTimeout: 5000`, `keepaliveTime: 300000`,
+  `maxLifetime: 1800000`, `idleTimeout: 600000`, `startupAttempts: 3`,
+  `startupRetryDelay: 2000`; `storage.type` was switched from `auto` to
+  `mysql` after the migration. `resourcePack.host.enabled: false`,
+  `bind: 127.0.0.1`, `port: 8123`, `publicUrl: ""` and the other sections
+  are unchanged.
+- **PokeDuel deployment** (`storage.type: auto` first, then `mysql`):
+  `CobblemonPaper-MySQL - Starting...` at 05:29:00 and `Start completed.`
+  at 05:29:05; schema migrations `1`, `2` and `3` applied at 05:29:05;
+  engine ready at 05:29:27 with `MySQL storage connected` and
+  `Showdown ready=true`; no local-fallback warning; the cached pack ZIP was
+  reused. After switching to `storage.type: mysql` and restarting, MySQL
+  connected again at 05:31:56 and engine ready at 05:32:17 with
+  `MySQL storage connected`; no migration was needed because PokeDuel had no
+  local player data.
+- **PokeLand deployment** (`storage.type: auto` first): MySQL connected at
+  05:30:15; at 05:30:16 the migrator logged
+  `Local storage migration: copied 96ffa7af-23e2-33a4-accf-129b1c8e78bc to MySQL (2 Pokémon); source file kept`
+  and `Local storage migration: copied 1 player(s) to MySQL; original JSON files kept`;
+  engine ready at 05:30:22 with `MySQL storage connected`. After switching
+  to `storage.type: mysql` and restarting, MySQL connected at 05:31:31 and at
+  05:31:32 the migrator logged
+  `MySQL already has data for 96ffa7af-23e2-33a4-accf-129b1c8e78bc; database data kept and local file left untouched`;
+  engine ready at 05:31:38 with `MySQL storage connected`. The original
+  local file
+  `/plugins/Cobblemon/playerdata/96ffa7af-23e2-33a4-accf-129b1c8e78bc.json`
+  is still `2935` bytes (modified 2026-12-20T16:05:03Z), its
+  `.before-mysql.bak` is `2935` bytes and the pre-MySQL config backup is
+  `3217` bytes.
+- **MySQL data verification** (read-only panel database explorer on
+  PokeVelo's database): `schema_migrations` has versions `1`, `2`, `3`
+  (applied 2026-12-22 05:29:05); tables `players`, `pokemon`, `stores`,
+  `store_slots`, `player_pokedex`, `player_data`, `schema_migrations`;
+  `players=1`, `pokemon=2`, `stores=2`, `store_slots=2`, `player_data=1`,
+  `player_pokedex=1`. The slots contain `PARTY` slot `0` →
+  `cobblemon:pikachu` Lv.100 (`form Normal`) and `PC` slot `0` →
+  `cobblemon:pikachu` Lv.1 (`form Normal`); store and Pokémon revisions
+  are `1`. Payload versions are `1`, payload sizes: Pokémon `826`/`1137`
+  bytes, `player_data` `12` bytes, `player_pokedex` `269` bytes. The
+  migrator's read-back integrity check covered store slots/payloads, Pokédex
+  and PC boxes, and the restart kept the database rows without re-copying or
+  overwriting them from the local JSON file.
+- **Network and allocations**: each server has only its locked primary
+  allocation: PokeHub `0.0.0.0:20000`, PokeDuel `0.0.0.0:20001`, PokeLand
+  `0.0.0.0:20002`, PokeVelo `0.0.0.0:30014`; no allocation was created or
+  changed and `20003` is not allocated. DNS: `gb1.plugged.host` →
+  `66.51.120.246`, `fr2.plugged.host` → `51.159.221.195`,
+  `db.plugged.host` → `45.90.98.181`. `velocity.toml` (unchanged) binds
+  `0.0.0.0:30014` and routes `poke = "66.51.120.246:20002"`,
+  `Duels = "66.51.120.246:20001"`, `lobby = "66.51.120.246:20000"`,
+  `try = ["lobby"]`. Fresh logs: PokeVelo `Duel router ready (channel
+  cobblemonpaper:duel, server Duels)`, `Listening on ...:30014`, `Done`;
+  PokeHub loads FancyNpcs 2.13.0 and MCKotlin-Paper 1.5.1 and starts on
+  `0.0.0.0:20000` with `Done`; PokeLand and PokeDuel fresh logs report
+  `Cobblemon engine ready: 1025 species loaded, MySQL storage connected,
+  Showdown ready=true.` and `Built-in resource pack host started` on
+  `127.0.0.1:8123`, with no MySQL fallback warnings and no Watchdog lines.
+- **Earlier deployments (history)**: the PokeDuel fresh-cache test and the
+  `fedc46c` deployment ran before the MySQL migration with local file
+  storage (MySQL `127.0.0.1:3306` was not available); those logs and JARs
+  are kept below as history.
+- **Earlier PokeDuel fresh-cache test** (async pack build `62c4d31`, JAR `105773181`
   bytes, SHA-256
   `3a32811a7633088b9075e4956f7ad0d091377a8585c5170446377c4f3f9fedf4`):
   with the old JAR and pack cache backed up,
@@ -861,7 +964,7 @@ deployed on the owner's `panel.plugged.host` servers; all four are running:
   (`Reusing generated resource pack ...`), restarted the host and reported
   `Generated ... 248817 files for 1586 items. SHA1 ...`. The server stayed
   running with no Watchdog lines.
-- **Final deployment `fedc46c`**: PokeDuel and PokeLand were stopped, their
+- **Earlier deployment `fedc46c`**: PokeDuel and PokeLand were stopped, their
   previous `105773181`-byte JARs backed up as `.before-display-sync.bak`, the
   new `105774114`-byte JAR pulled from `ci-latest`, and both started with the
   valid pack cache retained. PokeDuel reached `Done (49.185s)`, `Showdown
@@ -888,9 +991,10 @@ The built-in pack host still binds `127.0.0.1:8123` on PokeLand and PokeDuel;
 a public port or `resourcePack.host.publicUrl` is needed before ordinary
 clients can download the pack from those two servers. Live checks were done
 through the panel API (`/resources`, `/logs`, `/files/stat`, `/files/contents`,
-`/files/copy`, `/files/delete`, `/files/pull`, `/power`, `/command`); a real
-graphical Minecraft client was not available, so the protocol-bot CI smoke
-remains the client-side verification.
+`/files/copy`, `/files/delete`, `/files/pull`, `/power`, `/command`,
+`/allocations` and read-only `/explorer/schema` + `/explorer/query`) and DNS
+over HTTPS; a real graphical Minecraft client was not available, so the
+protocol-bot CI smoke remains the client-side verification.
 
 ## Known remaining work
 
