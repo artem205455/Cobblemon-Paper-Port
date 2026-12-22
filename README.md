@@ -442,15 +442,24 @@ features.
   player's persistent data so a restart never gives a second starter.
   Right-clicking the occupied ball opens it into Party or PC. Existing
   players with stored Pokémon are marked without receiving a new starter.
-- **Spawn eggs and creative menu** — `/pokemon eggs` (alias
-  `/pokemon creative`) opens a paged creative-inventory style menu with a
-  spawn egg for every implemented species; clicking an egg puts it in the
-  inventory and right-clicking a block spawns that wild Pokémon at Lv.5.
-  Egg textures are deterministic minimalist 16x16 cube/egg sprites coloured
-  by the original species types (the original repository has no spawn egg
-  textures). `/pokemon give <player> <species> [level]` uses the separate
-  `cobblemon.command.give` permission, so it works for OP and through
-  LuckPerms without restricting it to OP-only players.
+- **Spawn eggs and creative menus** — `/pokemon eggs [page]` opens a paged
+  creative-inventory style menu with a spawn egg for every implemented
+  species; clicking an egg puts it in the inventory and right-clicking a block
+  spawns that wild Pokémon at Lv.5. Egg textures are deterministic
+  minimalist 16x16 cube/egg sprites coloured by the original species types
+  (the original repository has no spawn egg textures). `/pokemon creative`
+  (alias `/pokemon balls`) opens the "Creative Inventory — Poké Balls" menu
+  with all 46 original Poké Ball items and their original Cobblemon sprites;
+  `/cobblemon ball <ball> [count]` and `/cobblemon giveball <player>
+  <ball> [count]` give real Poké Ball items directly. `/pokemon give
+  <player> <species> [level]` uses the separate `cobblemon.command.give`
+  permission, so it works for OP and through LuckPerms without restricting
+  it to OP-only players. Paper 1.21.11 has no writable item registry in
+  `RegistryEvents`, so custom Cobblemon item IDs cannot be added to the
+  vanilla Creative inventory without a client mod; the plugin's
+  `/pokemon creative` menu and `/cobblemon ball` are the in-game source of
+  the original Poké Ball items (verified in a graphical Minecraft 1.21.11
+  client, including the hotbar, inventory and held-item view).
 - **Poké Balls** — all original Poké Ball items (including Ancient balls)
   are packaged with their original Cobblemon item models/textures in the
   generated pack; world and battle throws animate the original ball model in
@@ -600,6 +609,11 @@ features.
   `/pokemon flee` and `/pokemon forfeit` end it.
 - `/pokemon give <player> <species> [level]` — admin Pokémon creation with a
   level-appropriate moveset.
+- `/pokemon eggs [page]` — open the paged spawn egg menu for every
+  implemented species.
+- `/pokemon creative [page]` (alias `/pokemon balls [page]`) — open the
+  "Creative Inventory — Poké Balls" menu with all 46 original Poké Ball
+  items; clicking a ball puts it in the inventory.
 - `/pokemon send <slot>` (`/pokemon follow <slot>`) — send a party Pokémon
   out as a world follower; `/pokemon recall` returns it to its Poké Ball.
 - `/pokemon reload` — reload configuration (database settings require a
@@ -621,7 +635,8 @@ features.
   <name>`), breeding (`breed <slotA> <slotB>`), TMs (`tm <slot> <move>`),
   game items (`usegameitem <slot> <item> [move]`), berries (`useberry <slot>
   <berry>`), fossils (`fossil` with main/off hand), fishing (`fish [lure]`
-  holding a Poké Rod), NPC trainer battles (`trainer <npc>` or `trainer <npc>
+  holding a Poké Rod), Poké Balls (`ball <ball> [count]`, admin
+  `giveball <player> <ball> [count]`), NPC trainer battles (`trainer <npc>` or `trainer <npc>
   doubles`), riding (`ride <slot>`, `dismount`), followers (`send <slot>`,
   `recall`), cooking (`cook <recipe>
   [seasonings]`, `usecooked <slot>`), world NPCs (`npc spawn <npc>`, `npc
@@ -973,6 +988,33 @@ database instead of the local-file fallback:
     when non-blank) and `player.setResourcePack(url,
     resourcePackHostSha1)`; the HTTP host still serves
     `/cobblemon-paper-generated.zip` with `X-Pack-SHA1`.
+- **Rig/display deployment and graphical verification (current)**: the
+  D-space rig fix JAR from commit `8763dc9` (`105793097` bytes, SHA-256
+  `b3b803d4b60fb1d0a7148be34f3d9e0920b493fc6905de316720430e7eb4920d`,
+  CI job `157551495572` passed) was pulled to PokeDuel
+  (`/plugins/CobblemonPaper-0.1.0-SNAPSHOT.jar`; the old `105785330`-byte
+  JAR and the config/server.properties/ops are kept as backups). PokeDuel
+  generated the new pack (`cobblemon-paper-generated.zip`, 265,992 files,
+  174,966,581 bytes, SHA-1
+  `f37dcb9c6237a52471d93efc934f52f35dbe25e5`, fingerprint
+  `fe34c4b6cb737b0b1e2350b0c4f9e0012b2e0a0c1f4d1ad6dd245af46c51d645`)
+  and its host now serves it at `http://66.51.120.246:20004/...` (the host
+  reuses the ZIP after restarts). The graphical verification workflow
+  (`Visual client verification`) uses this PokeDuel deployment through
+  PokeVelo. A temporary `VisualCheck` OP was added for the graphical runs
+  and removed afterwards (`/ops.json` restored from
+  `/ops.json.before-visual-check.bak` and verified to contain only
+  `artem205455`; PokeDuel restarted and reused the same pack at 12:06:59).
+  The same JAR was then deployed to PokeLand: the old `105785330`-byte JAR
+  is kept as `.before-rig-dspace.bak`, `config.yml`/`server.properties`
+  are backed up, JAR `105793097` was pulled from `ci-latest` at 12:13:52,
+  PokeLand reached `Done (19.962s)` at 12:14:14, engine ready with `MySQL
+  storage connected` at 12:14:21, generated the same 265,992-file pack in
+  the background and published it at 12:15:47 (`Built-in resource pack
+  host started at http://66.51.120.246:20005/cobblemon-paper-generated.zip`,
+  SHA1 `f37dcb9c6237a52471d93efc934f52f35dbe25e5`). `VisualCheck`'s MySQL
+  test data (shiny Pikachu, Galar Slowpoke, Sealeo in Party, Slaking in PC)
+  remains as test data for that test player only.
 - **Earlier deployments (history)**: the PokeDuel fresh-cache test and the
   `fedc46c` deployment ran before the MySQL migration with local file
   storage (MySQL `127.0.0.1:3306` was not available); those logs and JARs
@@ -1025,9 +1067,12 @@ plain HTTP without CDN/HTTPS termination. Live checks were done through the
 panel API (`/resources`, `/logs`, `/files/stat`, `/files/contents`,
 `/files/copy`, `/files/delete`, `/files/download`, `/files/pull`, `/power`,
 `/command`, `/allocations`, `/files/chmod` and read-only
-`/explorer/schema` + `/explorer/query`) and DNS over HTTPS; a real graphical
-Minecraft client was not available, so the protocol-bot CI smoke remains the
-client-side verification.
+`/explorer/schema` + `/explorer/query`) and DNS over HTTPS. A real graphical
+Minecraft 1.21.11 client is also launched by the `Visual client verification`
+GitHub Actions workflow (`scripts/visual/`): it runs Minecraft under Xvfb
+with Mesa llvmpipe, connects to PokeVelo, moves to PokeDuel with `/duels`,
+accepts the server resource pack prompt, runs in-game commands and saves
+screenshots and client logs to the `visual-verify` release.
 
 ## Known remaining work
 
@@ -1080,10 +1125,24 @@ client-side verification.
   token-based resolver over the original geometry/texture names, so a form
   without matching tokens can fall back to the closest original model. Box
   wallpapers are visually previewed in the box-info slot of the PC GUI, not
-  rendered as the full box background. Final visual positioning/scale, bone
-  rotations, particle timing and textures still need a check in a graphical
-  Minecraft client (CI's client bot verifies the pack and that the display
-  entities exist, not the rendered pixels).
+  rendered as the full box background. The graphical verification workflow
+  ran a real Minecraft 1.21.11 client under Xvfb + llvmpipe (run 4, commit
+  `918de33`, release `visual-verify`): it joined PokeDuel through PokeVelo,
+  accepted the generated 265,992-file pack (SHA-1
+  `f37dcb9c6237a52471d93efc934f52f35dbe25e5`) and produced 1280x800
+  screenshots showing the 16384x8192 item atlas, the original Poké Ball
+  textures in the hotbar/inventory/held view and the `/pokemon creative`
+  menu, the assembled textured NPC trainer, and followers of six species on
+  a clean sky platform — Inkay, shiny Pikachu (orange shiny texture),
+  Garchomp, Bulbasaur, Slowpoke (Galar, pink/yellow texture) and Sealeo —
+  sent and recalled with `/cobblemon send`/`recall`. What the screenshots do
+  not yet prove: the third-person front screenshots put the camera inside
+  or right behind the follower, so those frames are not usable close-ups;
+  the Slowpoke (Galar) first-person frame fills the view at very close
+  range; Pikachu and Inkay are small at the crosshair distance; a distant
+  wild Lechonk nameplate was visible off the platform; bone animation
+  smoothness, particle timing, scales of every form and sounds still need
+  further graphical checks.
 - Followers use a server-side A* grid controller over a custom terrain
   sampler, not the original Minecraft/Paper `OmniPathNavigation` mob physics.
   They follow the owner (5-block start, 3-block stop, 32-block teleport,
@@ -1095,8 +1154,10 @@ client-side verification.
   displays; recall removes both. Follower/riding/battle interactions
   automatically recall the follower to avoid duplicate entities, and a
   follower is recalled when its Pokémon is fainted or moves out of the party.
-  The graphical appearance and smoothness of follower motion still need a
-  graphical Minecraft client check.
+  The six-species clean-platform screenshots confirm followers render with
+  original textures and assembled rigs (Garchomp, Bulbasaur, Sealeo, shiny
+  Pikachu, Galar Slowpoke, Inkay); smoothness of follower motion/animation
+  and close-up views of every species/form are still open.
 - Wild Pokémon use the same server-side grid controller for autonomous
   movement, wandering, hovering/water movement, obstacle avoidance, resting
   and herd following, not the original Minecraft `OmniPathNavigation`/Mob
@@ -1131,9 +1192,12 @@ client-side verification.
   particles approximate the original custom packet, and dispenser
   slathering/unsathering is not implemented. Original Java model pose
   customizations beyond the implemented Mareep/Wooloo/Dubwool wool visibility
-  and named clips are not applied to the converted JSON rig. Wild/owned/follower
-  graphical animation appearance and smoothness still need a graphical client
-  check.
+  and named clips are not applied to the converted JSON rig. The graphical
+  verification run captured idle spawned followers of six species (including
+  shiny Pikachu and Galar Slowpoke) with their original textures and
+  assembled rigs; wild/owned/follower animation smoothness, pose changes
+  during movement and close-ups of the remaining forms still need further
+  graphical client checks.
 - Riding mounts are real controlled entities (`Horse`, `OakBoat`,
   `HappyGhast`) that are invisible themselves and show a separate Pokémon
   `ItemDisplay` model; world NPC trainers show a converted original NPC
@@ -1141,10 +1205,13 @@ client-side verification.
   hitbox, have a name and right-click battle, but still have no NPC dialogue,
   skins beyond those four original models or training UI.
 - PC GUI interactions, search and the detailed screen are server-side
-  inventories verified through mineflayer's protocol client, not a graphical
-  Minecraft client; the same applies to sounds (verified as sound packets,
-  not heard) and to the exact screen-space rendering of the converted
-  Pokémon/NPC/block models.
+  inventories verified through mineflayer's protocol client; the graphical
+  Minecraft client check covered the hotbar, inventory screen, held Poké Ball,
+  the `/pokemon creative` Poké Ball menu, the NPC trainer and six follower
+  models, but not the PC storage GUI, its search/detailed screen or sounds
+  (verified as sound packets, not heard). Exact screen-space rendering of
+  every converted Pokémon/NPC/block model, scale and animation still needs
+  further graphical checks.
 - Duels: the Paper side, invitation/accept/decline, two-click selection,
   waiting/countdown screens, protocol payload with both selections and
   target notifications are verified in real Paper smoke; the pure state
@@ -1153,8 +1220,10 @@ client-side verification.
   by unit/integration tests and the Velocity JAR check. A live Velocity
   proxy is not started in CI, though PokeVelo on the live servers runs the
   Velocity plugin with the real routes, `Duel router ready` and listening
-  port (no live player transition through Velocity was exercised without a
-  graphical client). On a Duels server without the Paper plugin,
+  port; the graphical verification client joined PokeVelo and moved to
+  PokeDuel with the proxy `/duels` command and accepted the PokeDuel resource
+  pack prompt, but a two-player duel transition was not exercised. On a
+  Duels server without the Paper plugin,
   the server owner's plugin must listen to `cobblemonpaper:duel` START
   messages. The Duels-server battle start uses exactly the Pokémon each
   player confirmed (the legacy single-selection API still falls back to the

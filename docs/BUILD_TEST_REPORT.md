@@ -898,3 +898,84 @@ CI-скрипт `scripts/verify-test-results.py` проверил JUnit XML, о�
   неизвестные задачи записываются в `unknownTasks`; Java pose-кастомизации
   моделей (скрытие wool-костей при `sheared`) не применяются к JSON rig;
   внешний вид анимаций wild-покемонов не проверялся в графическом клиенте.
+
+## Графическая проверка в реальном клиенте Minecraft 1.21.11
+
+- Добавлен workflow `Visual client verification`
+  (`.github/workflows/visual-verify.yml`) и скрипты `scripts/visual/`:
+  `launch.mjs` запускает настоящий клиент Minecraft 1.21.11 через
+  `minecraft-launcher-core` (offline-аккаунт `VisualCheck`, окно 960x540,
+  Java из `JAVA_HOME`, лог клиента в `/tmp/cobblemon-visual/minecraft.log`),
+  `run.sh` работает под `xvfb-run` с Mesa llvmpipe, подключается к
+  PokeVelo (`51.159.221.195:30014`, `/duels` → PokeDuel), принимает
+  ресурспак-промпт (нажатия останавливаются, как только в логе клиента
+  появляется `Reloading ResourceManager: .*server/`), ждёт второй
+  `minecraft:textures/atlas/items.png-atlas` (атлас серверного пака) и
+  делает скриншоты 1280x800, которые вместе с `launcher.log`,
+  `minecraft.log` и `minecraft-tail.log` публикуются в prerelease
+  `visual-verify` (workflow `51039686217`/run 3 на `f102b58` и
+  `51049336117`/run 4 на `918de33`, оба зелёные; CI на `918de33` тоже
+  зелёный).
+- **Run 1** (`f102b58`): подтверждены запуск реального клиента под
+  Xvfb/llvmpipe, вход через PokeVelo (`/duels` → PokeDuel, `VisualCheck
+  joined the game`), установка и загрузка серверного пака (265992 файла,
+  SHA1 `f37dcb9c6237a52471d93efc934f52f35dbe25e5`, `Existing file ...
+  not found`, `Reloading ResourceManager: vanilla, server/...`, атлас
+  `16384x8192` `items.png-atlas`), `/cobblemon ball poke_ball|great_ball|
+  ultra_ball|master_ball 10` (реальные предметы, оригинальные спрайты в
+  хотбаре/инвентаре/руке и меню `/pokemon creative` — «Creative Inventory
+  — Poké Balls (1/2)», 46 шаров), стартовый шар (случайно открытый
+  левым кликом в старом цикле промпта: `Opened the Poké Ball: Inkay Lv.5
+  ... joined your Party slot 1`), NPC-тренер `Red (standard)`
+  (`/cobblemon npc spawn standard`/`remove standard`) и отправка/возврат
+  follower-ов (`/cobblemon send`/`recall`). Из-за стены спавна в run 1
+  follower-ы были видны лишь частично, поэтому был добавлен чистый
+  платформенный сценарий.
+- **Run 2** (`918de33`, workflow `51049336117`, job `157617159789`):
+  скрипт строит площадку `/fill 8 115 8 28 115 28
+  minecraft:light_gray_concrete`, телепортирует игрока на `18.5 116 18.5`
+  (yaw 0, pitch 24), отправляет и возвращает каждого из 6 follower-ов и
+  снимает first-person и third-person-front кадры. Серверный лог PokeDuel
+  подтверждает все команды (`Successfully filled 441 block(s)`,
+  `Teleported VisualCheck to 18.5, 116, 18.5`, `/cobblemon send 1..6`,
+  `/cobblemon recall`, возврат на спавн и `/fill ... minecraft:air`), лог
+  клиента — загрузку пака и атлас `16384x8192`, без ошибок моделей.
+  Для проверки формы/shiny данные тестового игрока `VisualCheck` в MySQL
+  были изменены (Pikachu `shiny=true`, Slowpoke `form='Galar'` в колонке и
+  payload, Sealeo из PC slot 1 в Party slot 6, Slaking в PC slot 1,
+  revision стора +1); изменения применялись через database explorer
+  панели (PokeVelo, MariaDB; explorer работает в read-only транзакции,
+  поэтому каждый UPDATE выполнялся как `COMMIT; SET TRANSACTION READ
+  WRITE; UPDATE ...`), итоговый SELECT подтвердил состав Party: Inkay,
+  shiny Pikachu, Garchomp, Bulbasaur, Slowpoke (Galar), Sealeo и Slaking
+  в PC.
+- **Что видно на скриншотах run 2** (файлы в release `visual-verify`:
+  `40-platform.png`, `50-follower-slot1..6-firstperson.png`,
+  `51-follower-slot1..6-thirdperson-front.png`, `60-final.png`):
+  чистая серая платформа под голубым небом, в хотбаре 4 стека по 10
+  оригинальных шаров (Poké/Great/Ultra/Master Ball); Garchomp
+  (`50-follower-slot3-firstperson.png`) — собранная оригинальная модель с
+  сине-фиолетовой текстурой, красной грудью и плавниками; Bulbasaur
+  (`slot4`) — бирюзовое тело с пятнами и зелёной луковицей; Sealeo
+  (`slot6`) — синее тело с кремовым животом/головой и ластами; shiny
+  Pikachu (`slot2`) — оранжевая shiny-текстура с ушами/хвостом; Slowpoke
+  (Galar) (`slot5`) — розовая текстура с жёлтым (галарская форма
+  выбрана); Inkay (`slot1`) — небольшой сине-голубой силуэт. Текстуры
+  оригинальные, «развалившихся» кубов нет.
+- **Ограничения графической проверки run 2**: кадры
+  `51-...-thirdperson-front.png` сняты камерой, оказавшейся внутри/вплотную
+  за follower-ом (в кадре огромные фрагменты Bulbasaur/Pikachu/Garchomp/
+  Slowpoke/Sealeo), поэтому как крупные планы они непригодны; кадр
+  Slowpoke (Galar) в first-person занял почти весь экран из-за очень
+  близкого расстояния; Pikachu и Inkay на дистанции прицела слишком
+  мелкие; сбоку от платформы виден nametag далёкого wild Lechonk. Для
+  точной проверки масштаба/позы/анимаций каждой формы и shiny нужны
+  дополнительные ракурсы (например, камера сбоку/сзади).
+- **Что ещё не проверено**: звук в графическом клиенте не слушался
+  (только sound-пакеты ботом), PC GUI/поиск/детальный экран, частицы и
+  плавность анимаций в реальном клиенте ещё не проверялись; ванильный
+  Creative inventory не показывает кастомные ID Cobblemon (в Paper
+  1.21.11 нет writable item registry в `RegistryEvents` — без клиентского
+  мода их не добавить), поэтому источник шаров в игре — меню
+  `/pokemon creative` (`/pokemon balls`) и команды `/cobblemon ball` /
+  `/cobblemon giveball`.

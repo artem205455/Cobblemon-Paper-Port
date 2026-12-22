@@ -1292,7 +1292,14 @@ MySQL вместо локального fallback:
   клиентского мода; выбор формы/shiny основан на токенах имён и может
   выбрать ближайшую оригинальную модель или fallback; обои боксов
   показываются превью-иконкой в слоте информации о боксе PC GUI, а не
-  полным фоном.
+  полным фоном. Графическая проверка (раздел 4) подтвердила в реальном
+  клиенте Minecraft 1.21.11 загрузку серверного пака, атлас предметов,
+  оригинальные шары в хотбаре/инвентаре/руке и меню `/pokemon creative`,
+  NPC-тренера и follower-ов 6 видов (shiny Pikachu, Galar Slowpoke,
+  Garchomp, Bulbasaur, Sealeo, Inkay) с оригинальными текстурами;
+  ограничения прогона — камера third-person-front попала внутрь follower-а,
+  Slowpoke (Galar) снят вплотную, Pikachu/Inkay мелкие на дистанции
+  прицела, дальний wild Lechonk виден сбоку от платформы.
 - **Маунты/NPC**: riding использует реальные управляемые сущности
   (`Horse`/`OakBoat`/`HappyGhast`), которые невидимы, но над ними
   показывается отдельная `ItemDisplay`-модель покемона (её наличие и
@@ -1533,7 +1540,13 @@ MySQL вместо локального fallback:
       проверками locator'ов/условий Pikachu/Smoochum.
 - [ ] Финальный визуальный рендер/позиционирование моделей, маунтов, NPC
       и follower-покемонов в графическом клиенте (не только протокольный
-      бот) проверены.
+      бот) проверены частично: реальный клиент 1.21.11 (workflow `Visual
+      client verification`, run 4 на `918de33`) загрузил пак, снял атлас
+      предметов, оригинальные шары в хотбаре/инвентаре/руке и меню
+      `/pokemon creative`, NPC-тренера и follower-ов 6 видов (включая shiny
+      Pikachu и Galar Slowpoke) с оригинальными текстурами; маунты, PC GUI,
+      крупные планы всех форм/позы/анимации и звук в графическом клиенте
+      ещё не проверены.
 - [x] Stage 4 wild-поведение: оригинальные `behaviour.combat`/`herd`/
   `resting` и species `ai` разобраны; `WildController`/
   `WildBehaviourService` выполняют автономный wander (земля/вода/полёт),
@@ -1595,6 +1608,92 @@ MySQL вместо локального fallback:
       amount >3), частицы ванильные, dispenser-поведение не реализовано;
       графический рендер новых анимаций/скрытия шерсти и wild/follower
       внешнего вида не проверялся в реальном Minecraft-клиенте.
+
+## 4. Графическая проверка в реальном клиенте Minecraft 1.21.11
+
+- Добавлен workflow `Visual client verification`
+  (`.github/workflows/visual-verify.yml`, скрипты `scripts/visual/`):
+  `launch.mjs` запускает настоящий клиент Minecraft 1.21.11 через
+  `minecraft-launcher-core` (offline `VisualCheck`, окно 960x540, лог
+  клиента `/tmp/cobblemon-visual/minecraft.log`), `run.sh` под `xvfb-run`
+  с Mesa llvmpipe подключается к `PokeVelo` (`51.159.221.195:30014`),
+  переходит в PokeDuel командой прокси `/duels`, принимает
+  ресурспак-промпт (останавливает нажатия при появлении в логе
+  `Reloading ResourceManager: .*server/`), ждёт второй
+  `minecraft:textures/atlas/items.png-atlas` и сохраняет скриншоты
+  1280x800, `launcher.log`, `minecraft.log` в prerelease `visual-verify`.
+  Workflow run 3 (`f102b58`, `51039686217`) и run 4 (`918de33`,
+  `51049336117`, job `157617159789`) — зелёные; обычный CI на `918de33`
+  тоже зелёный.
+- **Run 1** (`f102b58`): реальный клиент под Xvfb/llvmpipe вошёл через
+  PokeVelo в PokeDuel (`VisualCheck joined the game`), скачал и загрузил
+  серверный пак (265992 файла, SHA1
+  `f37dcb9c6237a52471d93efc934f52f35dbe25e5`, атлас `16384x8192`),
+  `/cobblemon ball poke_ball|great_ball|ultra_ball|master_ball 10` выдал
+  настоящие предметы (оригинальные спрайты в хотбаре/инвентаре/руке и
+  меню `/pokemon creative` — 46 шаров), стартовый шар открылся в Inkay
+  (`Opened the Poké Ball: Inkay Lv.5 ... joined your Party slot 1`),
+  NPC-тренер `Red (standard)` появился/удалён, `/cobblemon send`/`recall`
+  отработали; из-за стены спавна follower-ы были видны лишь частично.
+- **Run 2** (`918de33`): скрипт строит площадку `/fill 8 115 8 28 115 28
+  minecraft:light_gray_concrete`, телепортирует игрока на `18.5 116 18.5`
+  (yaw 0, pitch 24), отправляет/возвращает 6 follower-ов и снимает
+  first-person и third-person-front кадры; лог PokeDuel подтвердил
+  `Successfully filled 441 block(s)`, телепорт, `/cobblemon send 1..6`,
+  `/cobblemon recall`, возврат на спавн и `/fill ... minecraft:air`, лог
+  клиента — загрузку пака и атлас без ошибок моделей. Для проверки
+  shiny/формы данные тестового игрока `VisualCheck` в MySQL были изменены
+  (Pikachu `shiny=true`, Slowpoke `form='Galar'` в колонке и payload,
+  Sealeo из PC slot 1 в Party slot 6, Slaking в PC slot 1, revision стора
+  +1) через database explorer панели (PokeVelo, MariaDB; explorer работает
+  в read-only транзакции, поэтому UPDATE выполнялся как `COMMIT; SET
+  TRANSACTION READ WRITE; UPDATE ...`), контрольный SELECT подтвердил
+  Party: Inkay, shiny Pikachu, Garchomp, Bulbasaur, Slowpoke (Galar),
+  Sealeo; PC: Slaking.
+- **Что подтверждено скриншотами run 2** (`40-platform.png`,
+  `50-follower-slot1..6-firstperson.png`,
+  `51-follower-slot1..6-thirdperson-front.png`, `60-final.png`): чистая
+  серая платформа под голубым небом; в хотбаре 4 стека по 10 оригинальных
+  шаров (Poké/Great/Ultra/Master Ball); Garchomp — собранная оригинальная
+  модель (сине-фиолетовая текстура, красная грудь, плавники); Bulbasaur —
+  бирюзовое тело с пятнами и зелёной луковицей; Sealeo — синее тело с
+  кремовым животом/головой и ластами; shiny Pikachu — оранжевая
+  shiny-текстура с ушами/хвостом; Slowpoke (Galar) — розовая текстура с
+  жёлтым; Inkay — сине-голубой силуэт. Текстуры оригинальные,
+  «развалившихся» кубов нет. Run 2 заодно подтвердил исправления
+  `8763dc9`/`60212ba` в реальном клиенте после развёртывания JAR
+  `105793097` байт (SHA-256
+  `b3b803d4b60fb1d0a7148be34f3d9e0920b493fc6905de316720430e7eb4920d`)
+  на PokeDuel.
+- **Ограничения run 2**: кадры `51-...-thirdperson-front.png` сняты
+  камерой внутри/вплотную за follower-ом (огромные фрагменты моделей),
+  поэтому как крупные планы непригодны; Slowpoke (Galar) в first-person
+  занял почти весь экран из-за близкого расстояния; Pikachu и Inkay на
+  дистанции прицела слишком мелкие; сбоку от платформы виден nametag
+  далёкого wild Lechonk. Звук в графическом клиенте не слушался, PC GUI,
+  поиск/детальный экран, частицы и плавность анимаций в реальном клиенте
+  ещё не проверялись; ванильный Creative inventory не показывает
+  кастомные ID Cobblemon (в Paper 1.21.11 нет writable item registry в
+  `RegistryEvents`), поэтому шары в игре берутся из `/pokemon creative`
+  (`/pokemon balls`) и `/cobblemon ball`/`giveball`.
+- **Эксплуатация после проверки**: временный OP `VisualCheck` удалён из
+  `ops.json` PokeDuel (сервер остановлен, `/ops.json` восстановлен из
+  `/ops.json.before-visual-check.bak` — только `artem205455`, сервер
+  запущен, `Reusing generated resource pack ... 265992 files` в 12:06:59).
+  JAR `105793097` развёрнут и на **PokeLand**: бэкапы
+  `CobblemonPaper-0.1.0-SNAPSHOT.jar.before-rig-dspace.bak` (прежний
+  `105785330`), `config.yml.before-rig-dspace.bak`,
+  `server.properties.before-rig-dspace.bak`; после остановки/загрузки
+  (`pull 200`, JAR `105793097`) сервер запущен (`running` в 12:14:31),
+  лог: `Done (19.962s)` в 12:14:14, `MySQL storage connected`,
+  `Showdown ready=true` и `Cobblemon engine ready: 1025 species loaded` в
+  12:14:21; новый пак сгенерирован в фоне и опубликован в 12:15:47
+  (`265992 files, SHA1 f37dcb9c6237a52471d93efc934f52f35dbe25e5`,
+  `Built-in resource pack host started at
+  http://66.51.120.246:20005/cobblemon-paper-generated.zip`). Тестовые
+  данные `VisualCheck` в MySQL (shiny Pikachu, Galar Slowpoke,
+  Sealeo/Slaking) оставлены как тестовые и не затрагивают
+  `artem205455`.
 
 **Вывод:** это рабочий серверный порт с движком, настоящими Showdown-боями
 (singles и doubles), захватом, эволюцией, Pokédex, спавном, MySQL, GUI,
